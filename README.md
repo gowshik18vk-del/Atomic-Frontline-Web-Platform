@@ -29,12 +29,12 @@ No Manus, OpenRouter, or fal API key is required to run the local game. `npm ins
 
 ## Multiplayer (local network)
 
-Double-click the launcher on the host PC. Select **MULTIPLAYER**, enter the same room code on each PC, and connect. Share the host PC's local-network IP with the other players; they open `http://HOST-IP:5173`. The room relay uses port 8081. Windows Firewall may ask to allow Node.js on your private network. Each player gets a session player ID and a visible soldier avatar; movement is synchronized over WebSocket. Select **ENABLE VOICE** after joining and allow microphone access to use room voice.
+Double-click the launcher on the host PC and select **PLAY WITH FRIENDS**. The host chooses **HOST & INVITE**, then copies the invite link or room code to send to a friend. The friend opens the link or pastes the code into the join field. On a local network, share the host PC's local-network IP; friends open `http://HOST-IP:5173`. The room relay uses port 8081. Windows Firewall may ask to allow Node.js on the private network. Each player gets a session player ID and visible soldier avatar; movement is synchronized over WebSocket. Voice is optional: select **VOICE OFF** in the lobby to enable it and allow microphone access.
 
 This is real-time LAN multiplayer. Playing over the public internet requires deploying the relay on an internet-accessible server and configuring HTTPS/WSS plus TURN for networks that block peer-to-peer voice; no hosted relay account or paid service is included.
 
 ## Share with a friend over the internet
 
-Run `Share Atomic Frontline.bat`. Keep its tunnel window open; it prints a temporary public URL. Open that link, click **MULTIPLAYER → CREATE ROOM → SHARE INVITE**, and send the copied invite to your friend. Their invite opens the game and joins that room automatically. Both players can enable voice after joining.
+Run `Share Atomic Frontline.bat`. Keep its tunnel window open; it prints a temporary public URL. Open that link, click **PLAY WITH FRIENDS → HOST & INVITE**, and send the copied invite link to your friend. Their invite opens the game and joins that room automatically. Once both players are in the lobby, the host chooses **1 VS 1** or **TEAM DEATHMATCH**. Voice remains optional.
 
 The public link and room server work only while this PC is online and the share window is running. Quick Tunnel links are temporary and change each time you restart sharing. Do not share private information in room names; room codes are not passwords.

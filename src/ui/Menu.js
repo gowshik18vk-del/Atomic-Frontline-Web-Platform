@@ -53,6 +53,7 @@ const rankName = (lvl) => RANKS[Math.min(RANKS.length - 1, Math.floor((lvl - 1) 
 
 const NAV = [
   { act: 'tdm', label: 'Team Deathmatch', sub: 'Two squads · first to 50', play: true },
+  { act: 'multiplayer', label: 'Play With Friends', sub: 'Host or join · one invite link' },
   { act: 'gunsmith', label: 'Gunsmith', sub: 'Loadout & attachments' },
   { act: 'settings', label: 'Settings', sub: 'Mouse · video · audio · bots' },
   { act: 'controls', label: 'Controls', sub: 'Keys & field notes' },
@@ -106,6 +107,7 @@ export class Menu {
     this.el.querySelector('[data-act=resume]').style.display = paused ? '' : 'none';
     this.el.querySelector('[data-act=leave]').style.display = paused ? '' : 'none';
     this.el.querySelectorAll('.btn.play').forEach((b) => (b.style.display = paused ? 'none' : ''));
+    this.el.querySelector('[data-act="multiplayer"]').style.display = paused ? 'none' : '';
     this.el.querySelector('[data-act="gunsmith"]').style.display = paused ? 'none' : '';
     this.el.querySelector('#menuSub').textContent = paused ? `PAUSED · ${this.game.mode.name}` : 'ATOMIC FRONTLINE DEPOT · SELECT MODE';
     this.renderPage();
@@ -118,7 +120,10 @@ export class Menu {
 
   action(act) {
     const g = this.game;
-    if (act === 'tdm' || act === 'ffa') {
+    if (act === 'multiplayer') {
+      this.close();
+      g.multiplayer?.open();
+    } else if (act === 'tdm' || act === 'ffa') {
       this.close();
       g.startMatch(act);
       g.paused = false;

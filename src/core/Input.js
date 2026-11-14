@@ -21,6 +21,7 @@ export const DEFAULT_BINDINGS = {
   inspect: ['KeyI'],
   scoreboard: ['Tab'],
   gunsmith: ['KeyT'],
+  perspective: ['KeyP', 'KeyX'],
   laser: ['KeyL'],
   fire: ['Mouse0'],
   aim: ['Mouse2'],

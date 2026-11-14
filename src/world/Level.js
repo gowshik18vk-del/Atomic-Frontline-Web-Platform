@@ -75,7 +75,7 @@ export class Level {
     this.batches = new Map(); // material -> { geos: [{g, cast}] }
     this.navGeos = [];
     this.minimapShapes = [];
-    this.spawns = { 0: [], 1: [], ffa: [] };
+    this.spawns = { 0: [], 1: [], ffa: [], airdrop: { 0: [], 1: [], ffa: [] } };
     this.patrolPoints = [];
     this.dynamicProps = [];
     this.interiorLights = [];
@@ -707,7 +707,64 @@ export class Level {
     this.buildSpawnScreens();
     this.dressDecals();
     this.defineSpawns();
+    this.buildAirdropWarzone();
     this.finalize();
+  }
+
+  buildAirdropWarzone() {
+    const x0 = 72, x1 = 148, z0 = -42, z1 = 42;
+    this.box('asphalt', 110, 0.012, 0, 74, 0.025, 80, { uv: 5, collide: false, map: false });
+    this.box('concreteDirty', 110, 0.026, 0, 76, 0.05, 84, { uv: 4, map: false });
+    this.box('metalDark', 110, 0.04, 0, 76, 0.08, 84, { uv: 3, surface: 'concrete', map: false });
+
+    for (const [xA, zA, xB, zB] of [[x0, z0, x1, z0], [x1, z1, x0, z1], [x0, z1, x0, z0], [x1, z0, x1, z1]]) {
+      const cx = (xA + xB) / 2, cz = (zA + zB) / 2;
+      const alongX = Math.abs(xB - xA) > 1;
+      this.box('concreteWall', cx, 1.8, cz, alongX ? x1 - x0 : 0.7, 3.6, alongX ? 0.7 : z1 - z0, { uv: 2, map: false });
+      for (let t = 0; t <= 12; t++) {
+        const px = alongX ? x0 + t * (x1 - x0) / 12 : cx;
+        const pz = alongX ? cz : z0 + t * (z1 - z0) / 12;
+        this.box('metalDark', px, 2.05, pz, 0.22, 4.1, 0.22, { uv: 1, map: false });
+      }
+    }
+
+    const hangar = (x, z, w, d) => {
+      this.box('concrete', x, 2.4, z - d / 2, w, 4.8, 0.55, { uv: 2 });
+      this.box('concrete', x - w / 2, 2.4, z, 0.55, 4.8, d, { uv: 2 });
+      this.box('concrete', x + w / 2, 2.4, z, 0.55, 4.8, d, { uv: 2 });
+      this.box('metalDark', x, 4.85, z, w + 0.5, 0.3, d + 0.5, { uv: 1 });
+      this.box('concreteFloor', x, 0.06, z, w - 0.6, 0.12, d - 0.6, { uv: 2, collide: false, map: false });
+    };
+    hangar(110, -23, 24, 22);
+    hangar(88, 20, 12, 15);
+    hangar(134, 20, 12, 15);
+
+    const container = (x, z, rot = 0, color = 'metalPainted') => {
+      this.box(color, x, 1.35, z, 11.8, 2.7, 2.8, { rot, uv: 1.6, surface: 'metal' });
+      for (let i = -5; i <= 5; i++) {
+        const offset = i * 0.95;
+        const px = x + Math.cos(rot) * offset, pz = z - Math.sin(rot) * offset;
+        this.box('metalDark', px, 1.35, pz, 0.055, 2.45, 2.86, { rot, uv: 0.8, map: false });
+      }
+    };
+    container(91, -3, 0); container(105, 5, Math.PI / 2, 'brick');
+    container(126, -4, 0); container(113, 18, Math.PI / 2);
+    container(81, -22, 0, 'brick'); container(139, -20, Math.PI / 2);
+    for (const [x, z, rot] of [[100, -14, 0], [120, 12, Math.PI / 2], [83, 8, 0], [137, 8, Math.PI / 2]]) {
+      this.box('woodCrate', x, 0.55, z, 1.8, 1.1, 1.8, { rot, uv: 1 });
+      this.box('metalDark', x, 1.13, z, 1.86, 0.08, 1.86, { rot, map: false, nav: false, collide: false });
+    }
+
+    const face = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
+    for (let i = 0; i < 4; i++) {
+      const north = V(78, 0, -30 + i * 19), south = V(142, 0, -30 + i * 19);
+      this.spawns.airdrop[0].push({ pos: north, yaw: face(north, V(110, 0, 0)) });
+      this.spawns.airdrop[1].push({ pos: south, yaw: face(south, V(110, 0, 0)) });
+    }
+    for (const [x, z] of [[78, -37], [110, -37], [142, -37], [78, 37], [110, 37], [142, 37], [80, 0], [140, 0], [100, 0], [120, 0]]) {
+      const pos = V(x, 0, z);
+      this.spawns.airdrop.ffa.push({ pos, yaw: face(pos, V(110, 0, 0)) });
+    }
   }
 
   buildPerimeter() {

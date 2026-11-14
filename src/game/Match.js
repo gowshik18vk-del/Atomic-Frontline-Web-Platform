@@ -82,14 +82,15 @@ export class Match {
    */
   pickSpawn(actor) {
     const g = this.game, lvl = g.level, mode = g.mode;
-    const own = mode.teams ? lvl.spawns[actor.team === 0 ? 0 : 1] : null;
-    let list = mode.teams ? own : lvl.spawns.ffa;
+    const mapSpawns = g.selectedMap === 'airdrop' ? lvl.spawns.airdrop : lvl.spawns;
+    const own = mode.teams ? mapSpawns[actor.team === 0 ? 0 : 1] : null;
+    let list = mode.teams ? own : mapSpawns.ffa;
     // In TDM, allow mid-map spawns near teammates later in the match (flip resistance).
-    if (mode.teams) list = list.concat(lvl.spawns.ffa);
+    if (mode.teams) list = list.concat(mapSpawns.ffa);
     this.combat = this.combat.filter((c) => g.time - c.t < 10);
     const eye = new THREE.Vector3();
     let best = null, bestS = -Infinity;
-    const enemyBase = mode.teams ? lvl.spawns[actor.team === 0 ? 1 : 0] : null;
+    const enemyBase = mode.teams ? mapSpawns[actor.team === 0 ? 1 : 0] : null;
     for (const sp of list) {
       // TDM: a mid-map point inside/next to the enemy's base strip is never ours.
       if (enemyBase && !own.includes(sp) && enemyBase.some((e) => e.pos.distanceTo(sp.pos) < 14)) continue;

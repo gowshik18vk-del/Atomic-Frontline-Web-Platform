@@ -160,13 +160,13 @@ export class Airdrop {
     this.time = 0;
 
     const p = this.game.player;
-    p.position.set(0, 125, -20);
+    p.position.set(110, 125, -20);
     p.velocity.set(0, -18, 12);
     p.alive = true;
     p.grounded = false;
 
     if (this.plane) {
-      this.plane.position.set(0, 132, -35);
+      this.plane.position.set(110, 132, -35);
       this.plane.visible = true;
     }
     if (this.chute) this.chute.visible = false;

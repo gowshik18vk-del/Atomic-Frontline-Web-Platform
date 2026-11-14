@@ -243,7 +243,7 @@ export class Menu {
       <div class="card map-select-main">
         <div class="card-head-row">
           <h3>TACTICAL DEPLOYMENT MAP</h3>
-          <span class="active-map-pill">CURRENT: ${curMap === 'airdrop' ? 'MAP 02 (AIRDROP)' : 'MAP 01 (DOCKYARD)'}</span>
+          <span class="active-map-pill">CURRENT: ${curMap === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR'}</span>
         </div>
         <div class="map-cards-row">
           <div class="map-pick ${curMap === 'dockyard' ? 'active' : ''}" data-choose-map="dockyard">
@@ -548,7 +548,7 @@ export class Menu {
         g.selectedMap = mapKey;
         m.querySelectorAll('[data-choose-map]').forEach((b) => b.classList.toggle('active', b.dataset.chooseMap === mapKey));
         const pill = m.querySelector('.active-map-pill');
-        if (pill) pill.textContent = `CURRENT: ${mapKey === 'airdrop' ? 'MAP 02 (AIRDROP)' : 'MAP 01 (DOCKYARD)'}`;
+        if (pill) pill.textContent = `CURRENT: ${mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR'}`;
         g.audio?.ui('click');
       });
     });

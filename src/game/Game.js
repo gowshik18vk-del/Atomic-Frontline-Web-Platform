@@ -87,7 +87,6 @@ export class Game {
       this.gunModels.load([this.settings.loadout.primary, this.settings.loadout.secondary].map((id) => WEAPONS[id]?.model).filter(Boolean)),
       this.assets.model('soldier', 'models/characters/soldier.glb'),
       this.assets.model('soldierTac', 'models/characters/soldier_tac.glb'),
-      this.loadSounds(),
       lodReady,
       lodCacheLoad(),
     ]);
@@ -155,15 +154,20 @@ export class Game {
     // Perf/robustness: create the sun shadow map now. Passes that run before the first world pass (scope, light
     // probe) never update shadows, and a null map binds a compare-less fallback (GL sampler mismatch).
     this.renderer.primeShadows();
-    // Perf: compileAsync lets the driver compile/link programs in parallel (KHR_parallel_shader_compile) instead
-    // of stalling on each one; every material is still warmed before the menu (no first-use hitches).
-    const R = this.renderer, rr = R.renderer;
-    await Promise.all([rr.compileAsync(R.scene, R.camera), rr.compileAsync(R.viewScene, R.viewCamera)]);
-    this.perf.mark('shaders compiled');
     setInterval(lodCacheSave, 10000); // persist newly computed LODs (menu, match start) in the background (perf)
     onProgress?.(1, 'Ready');
     // Stream the remaining FP weapon rigs while the menu is up (startMatch awaits them).
     this.gunModels.loadRest().then(() => { this._rigsReady = true; });
+  }
+
+  finishStartup() {
+    this.loadSounds().catch((error) => console.warn('sound warmup failed', error));
+    setTimeout(() => {
+      const R = this.renderer, rr = R.renderer;
+      Promise.all([rr.compileAsync(R.scene, R.camera), rr.compileAsync(R.viewScene, R.viewCamera)])
+        .then(() => this.perf.mark('shaders compiled'))
+        .catch((error) => console.warn('shader warmup failed', error));
+    }, 1200);
   }
 
   async loadSounds() {

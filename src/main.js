@@ -56,6 +56,7 @@ async function boot() {
   const menu = new Menu(game);
   game.menu = menu;
   menu.open(false);
+  game.finishStartup();
 
   game.onMatchEnd = (result) => {
     game.paused = true;

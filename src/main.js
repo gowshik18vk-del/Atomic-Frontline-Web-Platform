@@ -17,39 +17,6 @@ const percent = loading.querySelector('.percent');
 const msg = loading.querySelector('.msg');
 const loadingVideo = loading.querySelector('.loader-film');
 const loaderStartedAt = performance.now();
-const deployWrap = loading.querySelector('#loaderDeployWrap');
-const btnDeploy = loading.querySelector('#btnDeployCta');
-
-// Wire up perspective toggle buttons on loading screen
-const btn1P = loading.querySelector('#btnPersp1P');
-const btn2P = loading.querySelector('#btnPersp2P');
-
-function syncLoadingPerspectiveUI() {
-  const is2P = settings.perspective === 'second';
-  if (btn1P) btn1P.classList.toggle('active', !is2P);
-  if (btn2P) btn2P.classList.toggle('active', is2P);
-}
-syncLoadingPerspectiveUI();
-
-if (btn1P) {
-  btn1P.addEventListener('click', () => {
-    settings.perspective = 'first';
-    saveSettings(settings);
-    syncLoadingPerspectiveUI();
-    if (game.setPerspective) game.setPerspective('first');
-    game.audio?.ui('click');
-  });
-}
-if (btn2P) {
-  btn2P.addEventListener('click', () => {
-    settings.perspective = 'second';
-    saveSettings(settings);
-    syncLoadingPerspectiveUI();
-    if (game.setPerspective) game.setPerspective('second');
-    game.audio?.ui('click');
-  });
-}
-
 const TIPS = [
   'Double-tap Shift to tactical sprint, then press C to slide.',
   'Press Space at a waist-high wall to vault without losing speed.',
@@ -80,33 +47,9 @@ async function boot() {
     return;
   }
 
-  // Once initialized, present the deployment CTA or auto-deploy
-  msg.textContent = 'SYSTEM READY · ALL WARZONE ASSETS SYNCHRONIZED';
-  bar.style.width = '100%';
-  percent.textContent = '100';
-  if (deployWrap) deployWrap.style.display = 'block';
-
-  await new Promise((resolve) => {
-    let resolved = false;
-    const finish = () => {
-      if (resolved) return;
-      resolved = true;
-      resolve();
-    };
-    if (btnDeploy) {
-      btnDeploy.addEventListener('click', () => {
-        game.audio?.ui('streak');
-        finish();
-      }, { once: true });
-    }
-    // Auto deploy after reasonable delay if user hasn't clicked CTA
-    const remainingTime = Math.max(0, 3600 - (performance.now() - loaderStartedAt));
-    setTimeout(finish, Math.max(remainingTime, 1600));
-  });
-
-  // Fade out loader smoothly
+  // Assets are loaded — immediate, fast transition to main menu
   loading.classList.add('fading');
-  await new Promise((r) => setTimeout(r, 400));
+  await new Promise((r) => setTimeout(r, 200));
   loading.remove();
   game.multiplayer = new Multiplayer(game);
   game.touchControls = new TouchControls(game);

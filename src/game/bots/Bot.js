@@ -43,8 +43,8 @@ export class Bot {
     this.diffKey = difficulty;
     this.diff = DIFFICULTY[difficulty];
     this.ping = 20 + ((Math.random() * 60) | 0);
-    this.maxHealth = 100;
-    this.health = 100;
+    this.maxHealth = 200;
+    this.health = this.maxHealth;
     this.alive = false;
     this.position = new THREE.Vector3();
     this.velocity = new THREE.Vector3();

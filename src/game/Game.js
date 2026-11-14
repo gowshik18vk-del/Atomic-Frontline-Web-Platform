@@ -31,6 +31,7 @@ import { DEG, clamp, rand } from '../core/MathUtil.js';
 import { AimRecoil } from './weapons/Recoil.js';
 import { Airdrop } from './Airdrop.js';
 import { Lobby } from './Lobby.js';
+import { LootDrops } from './LootDrops.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
 
@@ -135,6 +136,7 @@ export class Game {
     this.match = new Match(this);
     this.airdrop = new Airdrop(this);
     this.lobby = new Lobby(this);
+    this.lootDrops = new LootDrops(this);
     this.lobby.initCharacters(this.charTemplate, this.gunModels);
     this._wirePlayerEvents();
     this.buildLoadout();
@@ -306,6 +308,7 @@ export class Game {
       return this.gunModels.loadRest().then(() => { this._rigsReady = true; return this.startMatch(modeKey, mapKey); });
     }
     this.lobby?.show(false);
+    this.lootDrops?.reset();
     this.match.start(modeKey);
     this.started = true;
     this.hud.show(true);
@@ -467,6 +470,7 @@ export class Game {
 
   onActorKilled(victim, killer, info) {
     this.match.onKill(victim, killer, info);
+    if (victim !== this.player && this.match.state === 'live') this.lootDrops?.drop(victim.position, victim);
     if (victim === this.player) {
       this.deathInfo = {
         killer, weapon: info.weapon ? (WEAPONS[info.weapon]?.name ?? info.weapon) : info.type === 'grenade' ? 'Frag Grenade' : info.type === 'fall' ? 'Fall damage' : 'Melee',
@@ -782,6 +786,7 @@ export class Game {
       this.uavTime = Math.max(0, this.uavTime - dt);
     }
     this.physics.step(dt);
+    this.lootDrops?.update(dt, this.player, live && inp.justPressed('interact'));
 
     // Camera + viewmodel + soldier model.
     this.fpcam.update(dt, p, this.currentWeapon);
@@ -810,7 +815,7 @@ export class Game {
     this.lightPool?.update(dt);
     if (this.started) this.hud.update(live ? dt : 0); // HUD timers freeze while paused
     // Muffle on low health (visual + audio).
-    const lowHealth = p.alive ? clamp(1 - p.health / 40, 0, 1) : 0.6;
+    const lowHealth = p.alive ? clamp(1 - p.health / 80, 0, 1) : 0.6;
     this.audio.setMuffle(live || !this.started ? lowHealth * 0.55 : 0.75, dt);
     // QA harness hook: skip GPU work on frames that are only advancing the simulation.
     this.adaptive?.update(live);

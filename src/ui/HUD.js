@@ -76,7 +76,7 @@ export class HUD {
       <div id="banner"></div>
       <div id="health">
         <div class="streak"><span class="lbl">STREAK</span><span class="pips"></span><span class="uavtag">UAV</span></div>
-        <div class="row"><div class="hp">100</div><div class="bars"><div class="bar"><i class="ghost"></i><i class="fill"></i><div class="ticks"></div></div><div class="stamina"><i></i></div></div></div>
+        <div class="row"><div class="hp">200</div><div class="bars"><div class="bar"><i class="ghost"></i><i class="fill"></i><div class="ticks"></div></div><div class="stamina"><i></i></div></div></div>
       </div>
       <div id="ammo"><div class="weapon"><span class="name"></span><span class="mode"></span></div><div class="count"><span class="mag">30</span><span class="reserve">120</span></div><div class="bullets"></div><div class="equip"></div></div>
       <div id="death">
@@ -350,10 +350,10 @@ export class HUD {
     this._set(this.el.hp, 'hp', 'text', String(Math.ceil(hpv)));
     this._set(this.el.hfill, 'hf', 'transform', `scaleX(${(hpv / p.maxHealth).toFixed(3)})`);
     this._set(this.el.hghost, 'hg', 'transform', `scaleX(${(this.ghostHp / p.maxHealth).toFixed(3)})`);
-    const lowCls = p.health < 35 ? 'crit' : p.health < 60 ? 'low' : '';
+    const lowCls = p.health < 65 ? 'crit' : p.health < 100 ? 'low' : '';
     if (this._cache.hcls !== lowCls) { this._cache.hcls = lowCls; this.el.health.classList.toggle('low', lowCls === 'low'); this.el.health.classList.toggle('crit', lowCls === 'crit'); }
     this._set(this.el.stamina, 'st', 'transform', `scaleX(${(p.tacSprintTime / 4).toFixed(2)})`);
-    const low = p.alive ? Math.max(0, 1 - p.health / 45) : 0;
+    const low = p.alive ? Math.max(0, 1 - p.health / 90) : 0;
     this._set(this.el.blood, 'bv', 'opacity', Math.max(low * 0.9, g.renderer.damagePulse * 0.6).toFixed(2));
     if (this.flashV > 0.001) this.flashV *= Math.exp(-dt * 2.2); else this.flashV = 0;
     this._set(this.el.flash, 'fl', 'opacity', this.flashV.toFixed(3));

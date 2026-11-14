@@ -48,8 +48,8 @@ export class Player {
     this.team = 0;
     this.name = 'You';
     this.isPlayer = true;
-    this.maxHealth = 100;
-    this.health = 100;
+    this.maxHealth = 200;
+    this.health = this.maxHealth;
     this.alive = true;
     this.lastDamageTime = -99;
     this.spawnProtect = 0;

@@ -1,0 +1,24 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+where node >nul 2>nul
+if errorlevel 1 (
+  echo Node.js 20 or newer is required. Install it from https://nodejs.org/ and run this file again.
+  pause
+  exit /b 1
+)
+if not exist node_modules\vite\bin\vite.js (
+  echo Setting up Atomic Frontline for first launch...
+  call npm install
+  if errorlevel 1 (
+    echo Setup failed. Check your internet connection and run this file again.
+    pause
+    exit /b 1
+  )
+)
+call npm run build
+if errorlevel 1 pause & exit /b 1
+start "Atomic Frontline relay" /min cmd /c "node server\multiplayer.js"
+start "Atomic Frontline game" /min cmd /c "node_modules\.bin\vite.cmd preview"
+timeout /t 4 /nobreak >nul
+start "" http://localhost:5173

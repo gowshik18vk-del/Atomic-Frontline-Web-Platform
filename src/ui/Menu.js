@@ -54,10 +54,13 @@ const rankName = (lvl) => RANKS[Math.min(RANKS.length - 1, Math.floor((lvl - 1) 
 
 const NAV = [
   { act: 'quickmatch', label: 'Quick Match', sub: 'Instant action · 1-click battle', play: true },
+  { act: 'duel', label: '1 VS 1 Duel', sub: 'Friend showdown · first to 10', play: true },
   { act: 'tdm', label: 'Team Deathmatch', sub: 'Two squads · first to 50', play: true },
   { act: 'gungame', label: 'Gun Game', sub: 'Arms race · weapon per kill', play: true },
   { act: 'ffa', label: 'Free For All', sub: 'Solo combat · first to 25', play: true },
-  { act: 'multiplayer', label: 'Multiplayer & Comms', sub: 'Public matchmaking · voice mic · squads' },
+  { act: 'lobby', label: 'Squad Lobby & Mic', sub: 'Stand together in 3D · live voice' },
+  { act: 'social', label: 'Friends & Login', sub: 'Operator profile · search players' },
+  { act: 'multiplayer', label: 'Multiplayer & Comms', sub: 'Public matchmaking · squads' },
   { act: 'gunsmith', label: 'Gunsmith', sub: 'Loadout & attachments' },
   { act: 'settings', label: 'Settings', sub: 'Perspective · video · audio · bots' },
   { act: 'controls', label: 'Controls', sub: 'Keys & field notes' },
@@ -115,11 +118,20 @@ export class Menu {
     this.el.querySelector('[data-act="gunsmith"]').style.display = paused ? 'none' : '';
     this.el.querySelector('#menuSub').textContent = paused ? `PAUSED · ${this.game.mode.name}` : 'ATOMIC FRONTLINE DEPOT · SELECT MODE';
     this.renderPage();
+    if (!paused) {
+      this.game.lobby?.show(true);
+    } else {
+      this.game.lobby?.show(false);
+    }
     // Replay the entrance animation.
     this.el.classList.remove('enter'); void this.el.offsetWidth; this.el.classList.add('enter');
   }
 
-  close() { this.el.classList.remove('on'); this._stopGunPreview(); }
+  close() {
+    this.el.classList.remove('on');
+    this._stopGunPreview();
+    this.game.lobby?.show(false);
+  }
   get isOpen() { return this.el.classList.contains('on'); }
 
   action(act) {
@@ -129,7 +141,7 @@ export class Menu {
       if (g.multiplayer) {
         g.multiplayer.quickMatch('tdm');
       } else {
-        g.startMatch('tdm');
+        g.startMatch('tdm', g.selectedMap);
         g.paused = false;
         if (!g.input.touchActive) g.input.lock();
       }
@@ -138,7 +150,7 @@ export class Menu {
       g.multiplayer?.open();
     } else if (act === 'tdm' || act === 'ffa' || act === 'gungame' || act === 'duel') {
       this.close();
-      g.startMatch(act);
+      g.startMatch(act, g.selectedMap);
       g.paused = false;
       if (!g.input.touchActive) g.input.lock();
     } else if (act === 'resume') {
@@ -148,7 +160,7 @@ export class Menu {
       g.started = false; g.hud.show(false); g.match.state = 'idle';
       this.open(false);
     } else if (act === 'gunsmith' && g.started) { return;
-    } else if (['settings', 'controls', 'gunsmith', 'credits', 'home'].includes(act)) {
+    } else if (['settings', 'controls', 'gunsmith', 'credits', 'home', 'social', 'lobby'].includes(act)) {
       this.page = this.page === act && act !== 'home' ? 'home' : act;
       this.renderPage();
     }
@@ -157,7 +169,15 @@ export class Menu {
   renderPage() {
     const m = this.main;
     if (this.page !== 'gunsmith') this._stopGunPreview();
-    const pages = { settings: this.settingsHtml, gunsmith: this.gunsmithHtml, controls: this.controlsHtml, credits: this.creditsHtml, home: this.homeHtml };
+    const pages = {
+      settings: this.settingsHtml,
+      gunsmith: this.gunsmithHtml,
+      controls: this.controlsHtml,
+      credits: this.creditsHtml,
+      home: this.homeHtml,
+      social: this.socialHtml,
+      lobby: this.lobbyHtml,
+    };
     m.innerHTML = (pages[this.page] || this.homeHtml).call(this);
     m.dataset.page = this.page;
     m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap');
@@ -179,6 +199,11 @@ export class Menu {
   // ---------------------------------------------------------------- pages
   homeHtml() {
     const lo = this.s.loadout;
+    const g = this.game;
+    const opName = g.lobby?.operatorName || 'Viper_Leader';
+    const isFirst = this.s.perspective === 'first';
+    const curMap = g.selectedMap || 'dockyard';
+
     const wcard = (id, slotLabel) => {
       const def = WEAPONS[id];
       const att = { ...(def.defaults || {}), ...(lo.attachments[id] || {}) };
@@ -186,13 +211,187 @@ export class Menu {
       return `<div class="wcard" data-act="gunsmith"><div class="slotlbl">${slotLabel}</div><div class="wn">${esc(def.name)}</div><div class="wc">${esc(def.cls)}</div><div class="atts">${list || '<span class="dim">No attachments</span>'}</div></div>`;
     };
     const d = DIFFICULTY[this.s.botDifficulty]?.label ?? '';
-    return `<div class="card hero"><h3>Loadout</h3><div class="loadout">${wcard(lo.primary, 'PRIMARY')}${wcard(lo.secondary, 'SECONDARY')}
-        <div class="wcard eq"><div class="slotlbl">LETHAL</div><div class="wn">Frag ×2</div><div class="wc">Hold G to cook · 3.2s fuse</div><div class="atts"><span>Killstreak · UAV at 4</span></div></div></div></div>
+
+    return `
+      <!-- Prominent Perspective Selector -->
+      <div class="card persp-card-main">
+        <div class="card-head-row">
+          <h3>COMBAT SHOOTING PERSPECTIVE</h3>
+          <span class="active-persp-pill">${isFirst ? '● ACTIVE: 1P FIRST PERSON' : '● ACTIVE: 2P OVER-SHOULDER'}</span>
+        </div>
+        <div class="persp-main-buttons">
+          <button type="button" class="btn-persp-choice ${isFirst ? 'active' : ''}" data-choose-persp="first">
+            <span class="persp-icon">🎯</span>
+            <div class="persp-text">
+              <strong>1P · FIRST PERSON SHOOTING MODE</strong>
+              <small>Direct Iron Sights &amp; Scope Zoom · True ADS</small>
+            </div>
+            <span class="sel-indicator">${isFirst ? 'SELECTED' : 'SELECT'}</span>
+          </button>
+          <button type="button" class="btn-persp-choice ${!isFirst ? 'active' : ''}" data-choose-persp="second">
+            <span class="persp-icon">🏃</span>
+            <div class="persp-text">
+              <strong>2P · SECOND PERSON (OVER-SHOULDER)</strong>
+              <small>Tactical Full-Body View · Gears / PUBG / Free Fire</small>
+            </div>
+            <span class="sel-indicator">${!isFirst ? 'SELECTED' : 'SELECT'}</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tactical Deployment Maps -->
+      <div class="card map-select-main">
+        <div class="card-head-row">
+          <h3>TACTICAL DEPLOYMENT MAP</h3>
+          <span class="active-map-pill">CURRENT: ${curMap === 'airdrop' ? 'MAP 02 (AIRDROP)' : 'MAP 01 (DOCKYARD)'}</span>
+        </div>
+        <div class="map-cards-row">
+          <div class="map-pick ${curMap === 'dockyard' ? 'active' : ''}" data-choose-map="dockyard">
+            <div class="map-tag-lbl">MAP 01</div>
+            <h4>DOCKYARD HARBOR</h4>
+            <p>Industrial Depot: Ground infiltration, container yard catwalks and close quarters warehouse depot.</p>
+            <span class="map-subtag">TACTICAL GROUND DEPLOYMENT</span>
+          </div>
+          <div class="map-pick ${curMap === 'airdrop' ? 'active' : ''}" data-choose-map="airdrop">
+            <div class="map-tag-lbl gold">MAP 02 · NEW</div>
+            <h4>AIRDROP WARZONE</h4>
+            <p>Warzone Island: C-130 military airplane flight overhead, high-altitude skydive and steerable parachute landing!</p>
+            <span class="map-subtag gold">✈️ FLIGHT INFILTRATION &amp; PARACHUTE DROP</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Operator Profile & Login -->
+      <div class="card operator-login-card">
+        <div class="op-login-head">
+          <h3>OPERATOR CALLSIGN &amp; LOGIN</h3>
+          <span class="op-status-dot">● PROFILE ACTIVE</span>
+        </div>
+        <div class="op-login-form">
+          <label>OPERATOR CALLSIGN:
+            <input type="text" id="inputCallsign" class="input-callsign" maxlength="20" value="${esc(opName)}" placeholder="Soldier Callsign">
+          </label>
+          <button type="button" id="btnLoginSave" class="btn-login-save">LOG IN / SAVE CALLSIGN</button>
+        </div>
+      </div>
+
+      <!-- 1v1 Duel Quick Challenge -->
+      <div class="card duel-action-card">
+        <div class="duel-flex">
+          <div>
+            <h4>1 VS 1 DUEL WITH FRIEND</h4>
+            <p>Challenge squadmate <b>${esc(g.lobby?.squadmateName || 'Ghost_Bravo')}</b> to an intense head-to-head tactical showdown!</p>
+          </div>
+          <button type="button" class="btn-duel-launch" data-act="duel">START 1V1 DUEL ⚔️</button>
+        </div>
+      </div>
+
+      <div class="card hero"><h3>Loadout</h3><div class="loadout">${wcard(lo.primary, 'PRIMARY')}${wcard(lo.secondary, 'SECONDARY')}
+          <div class="wcard eq"><div class="slotlbl">LETHAL</div><div class="wn">Frag ×2</div><div class="wc">Hold G to cook · 3.2s fuse</div><div class="atts"><span>Killstreak · UAV at 4</span></div></div></div></div>
       <div class="card"><h3>Briefing</h3><div class="brief">
         <div><b>Atomic Frontline: Depot</b><span>Warehouse catwalks, a two-storey office, the container yard and the western ruins. Long sightlines down the road; close quarters inside.</span></div>
         <div><b>Bots · ${esc(d)}</b><span>${this.s.botCount} per team. They hear gunfire and footsteps, flank, throw grenades and use cover.</span></div>
         <div><b>Movement</b><span>Double-tap <kbd>Shift</kbd> to tactical sprint, <kbd>C</kbd> while sprinting to slide, <kbd>Space</kbd> at a ledge to vault or mantle.</span></div>
       </div></div>`;
+  }
+
+  socialHtml() {
+    const lb = this.game.lobby;
+    const opName = lb?.operatorName || 'Viper_Leader';
+    const friends = lb?.friends || [];
+    return `<div class="card op-profile-card">
+      <h3>OPERATOR PROFILE &amp; LOGIN</h3>
+      <div class="op-login-box">
+        <label>CALLSIGN:
+          <input type="text" id="inputCallsignSocial" class="input-callsign" maxlength="20" value="${esc(opName)}" placeholder="Soldier Callsign">
+        </label>
+        <button type="button" id="btnLoginSaveSocial" class="btn-login-save">LOG IN / SAVE</button>
+      </div>
+      <div class="op-stats-summary">
+        <span>STATUS: <b>VERIFIED OPERATOR</b></span>
+        <span>DIVISION: <b>SPECOPS RECON</b></span>
+        <span>SQUAD COMMS: <b>ONLINE &amp; ACTIVE</b></span>
+      </div>
+    </div>
+
+    <div class="card search-players-card">
+      <h3>SEARCH PLAYERS &amp; ADD FRIENDS</h3>
+      <div class="search-player-bar">
+        <input type="text" id="inputSearchPlayer" class="input-search-player" placeholder="Enter soldier callsign or ID...">
+        <button type="button" id="btnSearchPlayer" class="btn-search-player">SEARCH</button>
+      </div>
+      <div id="searchResults" class="search-results-list" style="display:none"></div>
+    </div>
+
+    <div class="card friends-list-card">
+      <div class="friends-head">
+        <h3>SQUAD FRIENDS LIST</h3>
+        <small>${friends.length} CONNECTED OPERATORS</small>
+      </div>
+      <div class="friends-grid">
+        ${friends.map((f) => `
+          <div class="friend-row">
+            <div class="friend-info">
+              <span class="friend-name"><b>${esc(f.name)}</b> <small>${f.rank}</small></span>
+              <span class="friend-status">${f.status}</span>
+            </div>
+            <div class="friend-actions">
+              <button type="button" class="btn-fr-invite" data-invite-lobby="${esc(f.name)}">INVITE TO LOBBY</button>
+              <button type="button" class="btn-fr-duel" data-duel-friend="${esc(f.name)}">1V1 DUEL ⚔️</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </div>`;
+  }
+
+  lobbyHtml() {
+    const lb = this.game.lobby;
+    const op1 = lb?.operatorName || 'Viper_Leader';
+    const op2 = lb?.squadmateName || 'Ghost_Bravo';
+    const isMic = lb?.micActive ?? false;
+    const mapName = this.game.selectedMap === 'airdrop' ? 'MAP 02: AIRDROP WARZONE (PARACHUTE DROP)' : 'MAP 01: DOCKYARD HARBOR (GROUND)';
+    return `<div class="card lobby-main-card">
+      <div class="lobby-card-head">
+        <h3>3D SQUAD LOBBY // SQUAD ALPHA</h3>
+        <span class="lobby-tag">TWO OPERATORS READY ON PODIUM</span>
+      </div>
+      <p class="lobby-desc">Both operators are standing live in 3D on the squad podium. Talk with your squadmate via live microphone comms before deploying.</p>
+      
+      <div class="lobby-podium-preview-card">
+        <div class="lobby-op-meta">
+          <div class="op-slot-box left">
+            <span class="badge">SLOT 01 · YOU</span>
+            <strong>${esc(op1)}</strong>
+            <small>PRIMARY: ${esc(this.s.loadout.primary.toUpperCase())}</small>
+          </div>
+          <div class="podium-vs">⚔️ SQUAD</div>
+          <div class="op-slot-box right">
+            <span class="badge">SLOT 02 · SQUADMATE</span>
+            <strong>${esc(op2)}</strong>
+            <small>STATUS: READY FOR COMBAT</small>
+          </div>
+        </div>
+      </div>
+
+      <div class="lobby-mic-control-bar">
+        <button type="button" id="btnToggleLobbyMic" class="btn-lobby-mic ${isMic ? 'active' : ''}">
+          <span>🎙️</span> ${isMic ? 'SQUAD MIC: TRANSMITTING' : 'SQUAD MIC: MUTED (CLICK TO UNMUTE)'}
+        </button>
+        <span class="mic-hint">Live 48kHz audio comms with low-latency WebAudio DSP.</span>
+      </div>
+
+      <div class="lobby-deploy-section">
+        <div class="cur-map-box">
+          <span class="lbl">SELECTED MAP:</span>
+          <strong>${mapName}</strong>
+        </div>
+        <div class="lobby-deploy-btns">
+          <button type="button" class="btn-deploy-both primary" data-act="tdm">DEPLOY SQUAD (TDM) ▶</button>
+          <button type="button" class="btn-deploy-duel" data-act="duel">1 VS 1 DUEL SHOWDOWN ⚔️</button>
+        </div>
+      </div>
+    </div>`;
   }
 
   controlsHtml() {
@@ -322,6 +521,112 @@ export class Menu {
     if (this.page === 'gunsmith') this._mountGunPreview(this.gsWeapon || s.loadout.primary);
     m.querySelectorAll('[data-gs-weapon]').forEach((el) => el.addEventListener('pointerenter', () => this._showGunPreview(el.dataset.gsWeapon)));
     const refreshRes = () => { const el = m.querySelector('[data-resinfo]'); if (el) el.textContent = this.resInfo(); };
+
+    // --- Perspective Mode Quick Choice ---
+    m.querySelectorAll('[data-choose-persp]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const p = btn.dataset.choosePersp;
+        s.perspective = p;
+        g.setPerspective?.(p);
+        m.querySelectorAll('[data-choose-persp]').forEach((b) => {
+          const on = b.dataset.choosePersp === p;
+          b.classList.toggle('active', on);
+          const ind = b.querySelector('.sel-indicator');
+          if (ind) ind.textContent = on ? 'SELECTED' : 'SELECT';
+        });
+        const pill = m.querySelector('.active-persp-pill');
+        if (pill) pill.textContent = p === 'first' ? '● ACTIVE: 1P FIRST PERSON' : '● ACTIVE: 2P OVER-SHOULDER';
+        g.audio?.ui('click');
+        saveSettings(s);
+      });
+    });
+
+    // --- Map Selection Choice ---
+    m.querySelectorAll('[data-choose-map]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mapKey = btn.dataset.chooseMap;
+        g.selectedMap = mapKey;
+        m.querySelectorAll('[data-choose-map]').forEach((b) => b.classList.toggle('active', b.dataset.chooseMap === mapKey));
+        const pill = m.querySelector('.active-map-pill');
+        if (pill) pill.textContent = `CURRENT: ${mapKey === 'airdrop' ? 'MAP 02 (AIRDROP)' : 'MAP 01 (DOCKYARD)'}`;
+        g.audio?.ui('click');
+      });
+    });
+
+    // --- Operator Login & Callsign Save ---
+    const handleLoginSave = (inpId, btnId) => {
+      const inp = m.querySelector(inpId);
+      const btn = m.querySelector(btnId);
+      if (inp && btn) {
+        btn.addEventListener('click', () => {
+          const val = inp.value.trim() || 'Viper_Leader';
+          g.lobby?.setOperatorName(val);
+          g.audio?.ui('medal');
+          btn.textContent = 'SAVED & VERIFIED ✓';
+          setTimeout(() => (btn.textContent = 'LOG IN / SAVE'), 2000);
+        });
+      }
+    };
+    handleLoginSave('#inputCallsign', '#btnLoginSave');
+    handleLoginSave('#inputCallsignSocial', '#btnLoginSaveSocial');
+
+    // --- Search Players & Add Friend ---
+    const btnSearch = m.querySelector('#btnSearchPlayer');
+    const inputSearch = m.querySelector('#inputSearchPlayer');
+    const searchRes = m.querySelector('#searchResults');
+    if (btnSearch && inputSearch && searchRes) {
+      btnSearch.addEventListener('click', () => {
+        const query = inputSearch.value.trim();
+        if (!query) return;
+        g.audio?.ui('click');
+        searchRes.style.display = 'block';
+        searchRes.innerHTML = `
+          <div class="search-item">
+            <div class="s-meta">
+              <strong>${esc(query)}</strong>
+              <span>RANK: SPECIALIST ★ · REGION: GLOBAL · STATUS: ONLINE</span>
+            </div>
+            <button type="button" class="btn-add-op" data-add-friend="${esc(query)}">+ ADD FRIEND</button>
+          </div>
+        `;
+      });
+    }
+
+    m.addEventListener('click', (e) => {
+      const addFr = e.target.closest('[data-add-friend]');
+      if (addFr) {
+        const name = addFr.dataset.addFriend;
+        g.lobby?.addFriend(name);
+        g.audio?.ui('streak');
+        addFr.textContent = 'FRIEND ADDED ✓';
+        addFr.disabled = true;
+        setTimeout(() => this.renderPage(), 900);
+        return;
+      }
+      const invLobby = e.target.closest('[data-invite-lobby]');
+      if (invLobby) {
+        const name = invLobby.dataset.inviteLobby;
+        g.lobby?.setSquadmate(name);
+        g.audio?.ui('streak');
+        invLobby.textContent = 'IN LOBBY ✓';
+        setTimeout(() => this.renderPage(), 900);
+        return;
+      }
+      const duelFr = e.target.closest('[data-duel-friend]');
+      if (duelFr) {
+        const name = duelFr.dataset.duelFriend;
+        g.lobby?.setSquadmate(name);
+        this.action('duel');
+        return;
+      }
+      const micBtn = e.target.closest('#btnToggleLobbyMic');
+      if (micBtn) {
+        g.lobby?.toggleMic();
+        g.audio?.ui('click');
+        this.renderPage();
+        return;
+      }
+    });
     m.querySelectorAll('input[data-set]').forEach((el) => {
       const key = el.dataset.set;
       el.addEventListener('input', () => {

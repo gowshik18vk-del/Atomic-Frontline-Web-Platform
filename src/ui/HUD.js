@@ -93,6 +93,30 @@ export class HUD {
         <span class="vc-name">VOICE COMMS</span>
         <div class="vc-bars"><i></i><i></i><i></i><i></i></div>
       </div>
+      <div id="perspSwitchHud" class="hud-persp-switch">
+        <button type="button" id="btnHudPersp1P" class="h-persp-btn active" title="1P: First Person Iron Sights">
+          <span class="h-tag">1P</span>
+          <span class="h-txt">FIRST PERSON</span>
+        </button>
+        <button type="button" id="btnHudPersp2P" class="h-persp-btn" title="2P: Over-The-Shoulder Shooting">
+          <span class="h-tag">2P</span>
+          <span class="h-txt">OVER-SHOULDER</span>
+        </button>
+      </div>
+      <div id="airdropHud" class="airdrop-hud" style="display:none">
+        <div class="ad-plane-banner">✈️ C-130 WARZONE AIRDROP · FREE-FALL IN PROGRESS</div>
+        <div class="ad-alt-box">
+          <span class="ad-alt-lbl">ALTITUDE</span>
+          <strong class="ad-alt-num" id="adAltNum">115 M</strong>
+        </div>
+        <button type="button" id="btnDeployChute" class="btn-deploy-chute">
+          <span class="ad-icon">🪂</span>
+          <div class="ad-btn-copy">
+            <strong>DEPLOY PARACHUTE</strong>
+            <small>PRESS SPACE OR TAP TO GLIDE</small>
+          </div>
+        </button>
+      </div>
       <div id="fps"></div>
     </div>`);
     document.body.appendChild(this.root);
@@ -112,7 +136,24 @@ export class HUD {
       minimap: $('#minimap canvas', r), mmWrap: $('#minimap', r), north: $('#minimap .north', r),
       tally: $('#tally', r), tallyTotal: $('#tally .total', r), tallyLines: $('#tally .lines', r), tallyName: $('#tally .name', r),
       medals: $('#medals', r), ammoWarn: $('#ammoWarn', r), voiceComms: $('#voiceComms', r),
+      btnPersp1P: $('#btnHudPersp1P', r), btnPersp2P: $('#btnHudPersp2P', r),
+      airdropHud: $('#airdropHud', r), altNum: $('#adAltNum', r), btnDeployChute: $('#btnDeployChute', r),
     };
+
+    this.el.btnPersp1P?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.game.setPerspective('first');
+      this.game.audio?.ui('click');
+    });
+    this.el.btnPersp2P?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.game.setPerspective('second');
+      this.game.audio?.ui('click');
+    });
+    this.el.btnDeployChute?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.game.airdrop?.deployParachute();
+    });
     // Health bar ticks (every 25 hp).
     $('#health .ticks', r).innerHTML = '<i></i><i></i><i></i>';
     // Hitmarker arms.
@@ -580,5 +621,19 @@ export class HUD {
     sb.querySelector('.cols').innerHTML = html;
     const acc = ms.shots ? Math.round((ms.hits / ms.shots) * 100) : 0;
     sb.querySelector('.sbfoot').innerHTML = `<span>ACCURACY <b>${acc}%</b></span><span>HEADSHOTS <b>${ms.headshots}</b></span><span>BEST STREAK <b>${ms.bestStreak}</b></span><span>DAMAGE <b>${Math.round(ms.damage)}</b></span>`;
+  }
+
+  setPerspective(p) {
+    const is2P = p === 'second' || p === 'third';
+    if (this.el.btnPersp1P) this.el.btnPersp1P.classList.toggle('active', !is2P);
+    if (this.el.btnPersp2P) this.el.btnPersp2P.classList.toggle('active', is2P);
+  }
+
+  setAirdrop(active, altitude = 0) {
+    if (!this.el.airdropHud) return;
+    this.el.airdropHud.style.display = active ? 'flex' : 'none';
+    if (active && this.el.altNum) {
+      this.el.altNum.textContent = `${Math.max(0, Math.round(altitude))} M`;
+    }
   }
 }

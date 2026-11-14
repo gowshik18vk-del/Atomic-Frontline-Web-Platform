@@ -29,6 +29,8 @@ import { Match } from './Match.js';
 import { HUD } from '../ui/HUD.js';
 import { DEG, clamp, rand } from '../core/MathUtil.js';
 import { AimRecoil } from './weapons/Recoil.js';
+import { Airdrop } from './Airdrop.js';
+import { Lobby } from './Lobby.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
 
@@ -53,6 +55,9 @@ export class Game {
     this.frame = 0;
     this.matchStats = Game.freshStats();
     this.mode = { teams: true, name: 'TEAM DEATHMATCH', score: [0, 0], timeLeft: 600, scoreLimit: 50, friendlyFire: false };
+    this.selectedMap = 'dockyard'; // 'dockyard' | 'airdrop'
+    this.airdrop = null;
+    this.lobby = null;
   }
 
   async init(onProgress) {
@@ -128,6 +133,9 @@ export class Game {
     this.hud = new HUD(this);
     this.hud.show(false);
     this.match = new Match(this);
+    this.airdrop = new Airdrop(this);
+    this.lobby = new Lobby(this);
+    this.lobby.initCharacters(this.charTemplate, this.gunModels);
     this._wirePlayerEvents();
     this.buildLoadout();
     this.perf.tag(this.renderer.scene, 'effects+viewmodel');
@@ -291,17 +299,27 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ match
-  startMatch(modeKey) {
+  startMatch(modeKey, mapKey) {
+    if (mapKey) this.selectedMap = mapKey;
     // Bots carry any weapon: make sure every FP rig has streamed in (normally done while the menu is up).
     if (!this._rigsReady) {
-      return this.gunModels.loadRest().then(() => { this._rigsReady = true; return this.startMatch(modeKey); });
+      return this.gunModels.loadRest().then(() => { this._rigsReady = true; return this.startMatch(modeKey, mapKey); });
     }
+    this.lobby?.show(false);
     this.match.start(modeKey);
     this.started = true;
     this.hud.show(true);
+
+    if (this.selectedMap === 'airdrop') {
+      this.airdrop?.startDrop();
+    }
   }
 
   spawnPlayer() {
+    if (this.selectedMap === 'airdrop' && !this.airdrop?.active) {
+      this.airdrop?.startDrop();
+      return;
+    }
     const sp = this.match.pickSpawn(this.player);
     this.player.spawn(sp.pos, sp.yaw);
     for (const w of this.inventory) w.refill();
@@ -328,10 +346,12 @@ export class Game {
     this.perspective = p;
     this.settings.perspective = p;
     this.fpcam?.setPerspective(p);
+    this.hud?.setPerspective(p);
     const isFirst = p === 'first';
     if (isFirst) {
       if (this.playerModel) this.playerModel.root.visible = false;
       this.viewmodel.holder.visible = this.player.alive && this.started;
+      this.hud?.prompt?.('VIEW: FIRST PERSON [1P]');
     } else {
       if (this.playerModel) {
         this.playerModel.root.visible = this.player.alive && this.started;
@@ -340,31 +360,14 @@ export class Game {
         this.playerModel.attachWeapon?.(this.player);
       }
       this.viewmodel.holder.visible = false;
+      this.hud?.prompt?.('VIEW: OVER-SHOULDER [2P]');
     }
+    setTimeout(() => this.hud?.prompt?.(''), 1800);
     return this.perspective;
   }
 
   togglePerspective() {
-    this.perspective = this.perspective === 'first' ? 'second' : 'first';
-    this.settings.perspective = this.perspective;
-    this.fpcam.setPerspective(this.perspective);
-    const isFirst = this.perspective === 'first';
-    if (isFirst) {
-      if (this.playerModel) this.playerModel.root.visible = false;
-      this.viewmodel.holder.visible = this.player.alive && this.started;
-      this.hud.prompt('VIEW: FIRST PERSON (1P)');
-    } else {
-      if (this.playerModel) {
-        this.playerModel.root.visible = this.player.alive && this.started;
-        this.player.weapon = this.currentWeapon;
-        this.playerModel.onSpawn?.(this.player);
-        this.playerModel.attachWeapon?.(this.player);
-      }
-      this.viewmodel.holder.visible = false;
-      this.hud.prompt('VIEW: SECOND PERSON (OVER-SHOULDER)');
-    }
-    setTimeout(() => this.hud.prompt(''), 1800);
-    return this.perspective;
+    return this.setPerspective(this.perspective === 'first' ? 'second' : 'first');
   }
 
   equipGunGameWeapon(weaponId) {
@@ -799,6 +802,8 @@ export class Game {
     }
     this.audio.updateListener(this.renderer.camera);
     this.effects.update(dt, this.renderer.camera);
+    this.airdrop?.update(dt);
+    this.lobby?.update(dt);
     this.ambience?.update(dt);
     this.pvs?.update();
     this.botOcclusion.update(); // perf: hide fully wall-occluded bots (shadow proxies keep casting)

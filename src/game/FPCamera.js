@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Spring, Spring3, damp, DEG, noise1, clamp } from '../core/MathUtil.js';
 import { MOVE } from './Player.js';
 import { sampleCurve, CAM_CURVES } from './CamCurves.js';
+import { G } from '../core/Physics.js';
 
 /**
  * Additive camera layers on top of the player's true view angles:
@@ -143,25 +144,39 @@ export class FPCamera {
 
     if (this.perspective === 'second' || this.perspective === 'third') {
       const isAds = (weapon?.adsT ?? 0) > 0.2;
-      const targetSide = isAds ? 0.38 : 0.52;
-      const targetDist = isAds ? 1.25 : 2.15;
-      const targetHeight = isAds ? 0.08 : 0.22;
+      const targetSide = isAds ? 0.38 : 0.62;
+      const targetDist = isAds ? 2.15 : 2.85;
+
+      const cosP = Math.cos(player.pitch);
+      const lookDir = (this._lookDir || (this._lookDir = new THREE.Vector3())).set(
+        -Math.sin(player.yaw) * cosP,
+        Math.sin(player.pitch),
+        -Math.cos(player.yaw) * cosP
+      );
+
+      const shoulderOrigin = (this._shoulder || (this._shoulder = new THREE.Vector3()))
+        .copy(player.position)
+        .addScaledVector(right, targetSide);
+      shoulderOrigin.y += Math.min(player.eyeHeight.x, MOVE.eyeStand) - 0.14;
 
       const desired = (this._tpsPos || (this._tpsPos = new THREE.Vector3()))
-        .copy(eye)
-        .addScaledVector(right, targetSide)
-        .addScaledVector(fwd, -targetDist);
-      desired.y += targetHeight;
+        .copy(shoulderOrigin)
+        .addScaledVector(lookDir, -targetDist);
 
-      // Obstacle occlusion check
-      const rayDir = (this._rayDir || (this._rayDir = new THREE.Vector3())).subVectors(desired, eye);
-      const rayLen = rayDir.length();
-      if (rayLen > 0.05 && this.physics?.raycast) {
-        rayDir.normalize();
-        const hit = this.physics.raycast(eye, rayDir, rayLen, 1);
-        if (hit && hit.distance < rayLen) {
-          const safeDist = Math.max(0.35, hit.distance - 0.2);
-          desired.copy(eye).addScaledVector(rayDir, safeDist);
+      // Obstacle occlusion check against world geometry only (excludes player collider)
+      if (this.physics?.raycast) {
+        const rayDir = (this._rayDir || (this._rayDir = new THREE.Vector3())).subVectors(desired, shoulderOrigin);
+        const rayLen = rayDir.length();
+        if (rayLen > 0.3) {
+          rayDir.normalize();
+          const rayStart = (this._rayStart || (this._rayStart = new THREE.Vector3()))
+            .copy(shoulderOrigin)
+            .addScaledVector(rayDir, 0.35);
+          const checkDist = rayLen - 0.35;
+          const hit = this.physics.raycast(rayStart, rayDir, checkDist, G.WORLD, this.physics.playerCollider);
+          if (hit && hit.distance < checkDist) {
+            desired.copy(rayStart).addScaledVector(rayDir, Math.max(0.05, hit.distance - 0.15));
+          }
         }
       }
       this.camera.position.copy(desired);

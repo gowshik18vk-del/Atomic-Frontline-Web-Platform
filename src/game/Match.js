@@ -33,7 +33,11 @@ export class Match {
     g.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     const count = g.settings.botCount;
     if (def.key === 'duel') {
-      // Private player-versus-player duel: no AI fill-ins.
+      // 1 vs 1 Duel: exactly 1 rival opponent
+      if (!g.multiplayer?.room || g.multiplayer.peers.size === 0) {
+        const rival = g.addBot(1);
+        if (rival) rival.name = g.lobby?.squadmateName || 'Ghost_Bravo';
+      }
     } else if (def.teams) {
       const per = Math.max(1, Math.min(8, count));
       for (let i = 0; i < per - 1; i++) g.addBot(0);

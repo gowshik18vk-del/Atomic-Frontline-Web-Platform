@@ -91,7 +91,9 @@ export class Ambience {
 
   _ctx(dt) {
     const q = this.game.settings?.quality ?? this.quality;
-    return { dt, wind: this.wind, camera: this.camera, light: this.light, particleScale: [0.4, 0.65, 1, 1.25][q] ?? 1 };
+    const isMobile = this.game.renderer?.gpuInfo?.mobile;
+    const scale = isMobile ? 0.2 : ([0.25, 0.6, 1, 1.25][q] ?? 1);
+    return { dt, wind: this.wind, camera: this.camera, light: this.light, particleScale: scale };
   }
 
   update(dt) {

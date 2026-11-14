@@ -155,15 +155,15 @@ function lensDirtTexture(w = 1024, h = 576) {
  * ---------------------------------------------------------------------------------------------- */
 export const QUALITY_PRESETS = [
   { // Low: genuinely cheap. One-tap PCF, no AO / god rays / probe / viewmodel shadow, 2 point lights, lite materials.
-    name: 'Low', ao: null, aoHalf: true, godRays: 0, bloom: true, bloomLevels: 4, lens: true, shadow: 1024, pcfLite: true,
-    probe: 0, vmShadow: 0, lights: 2, unify: 'lite', pip: 256, pipEvery: 2, smaa: true, particles: true, fog: true,
+    name: 'Low', ao: null, aoHalf: true, godRays: 0, bloom: true, bloomLevels: 3, lens: false, shadow: 512, pcfLite: true,
+    probe: 0, vmShadow: 0, lights: 2, unify: 'lite', pip: 256, pipEvery: 2, smaa: false, particles: true, fog: true,
   },
   { // Medium (default on Apple / integrated GPUs).
-    name: 'Medium', ao: 'Low', aoHalf: true, godRays: 32, bloom: true, bloomLevels: 5, lens: true, shadow: 2048, pcfLite: false,
+    name: 'Medium', ao: 'Low', aoHalf: true, godRays: 32, bloom: true, bloomLevels: 5, lens: true, shadow: 1024, pcfLite: false,
     probe: 4, vmShadow: 512, lights: 4, unify: 'full', pip: 384, pipEvery: 2, smaa: true, particles: true, fog: true,
   },
   {
-    name: 'High', ao: 'Medium', aoHalf: true, godRays: 48, bloom: true, bloomLevels: 7, lens: true, shadow: 4096, pcfLite: false,
+    name: 'High', ao: 'Medium', aoHalf: true, godRays: 48, bloom: true, bloomLevels: 7, lens: true, shadow: 2048, pcfLite: false,
     probe: 2, vmShadow: 1024, lights: 6, unify: 'full', pip: 512, pipEvery: 1, smaa: true, particles: true, fog: true,
   },
   {
@@ -342,11 +342,13 @@ export class Renderer {
     const s = this.settings, gl = this.renderer.getContext();
     let name = '';
     try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch { /* ignore */ }
-    const touch = navigator.maxTouchPoints > 1;
+    const touch = (navigator.maxTouchPoints > 0) || ('ontouchstart' in window);
     const software = /swiftshader|llvmpipe|softpipe|microsoft basic render/i.test(name);
+    const isMobileDevice = /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent)
+      || (touch && Math.min(window.screen?.width || 1200, window.screen?.height || 1200) <= 900);
     // Chrome/ANGLE: "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, …)"; Safari masks it as "Apple GPU" (Mac and iOS).
-    const apple = /apple m\d|apple gpu/i.test(name) && !(touch && /iphone|ipad|mobile/i.test(navigator.userAgent)) && !(touch && /apple gpu/i.test(name) && !/mac/i.test(navigator.platform || ''));
-    const mobile = !apple && (/mali|adreno|powervr|apple gpu/i.test(name) || (touch && /android|iphone|ipad/i.test(navigator.userAgent)));
+    const apple = !isMobileDevice && /apple m\d|apple gpu/i.test(name) && !/mac/i.test(navigator.platform || '');
+    const mobile = isMobileDevice || (!apple && /mali|adreno|powervr|apple gpu/i.test(name));
     const integrated = apple || /intel|uhd graphics|iris|radeon\(tm\) graphics|radeon graphics|vega \d+ graphics/i.test(name);
     const tier = software || mobile ? 0 : integrated ? 1 : 2;
     this.gpuInfo = { name, tier, software, mobile, integrated, apple };
@@ -394,7 +396,10 @@ export class Renderer {
     this._setEffectActive(this.lens, this.lensOn || bloomOn);
     this.caOn = on('fxCA');
     this.noise.blendMode.opacity.value = on('fxGrain') ? 0.02 : 0;
-    this.aaPass.enabled = f.smaa !== false;
+    const isMobile = this.gpuInfo?.mobile || /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent)
+      || (navigator.maxTouchPoints > 0 && Math.min(window.screen?.width || 1200, window.screen?.height || 1200) <= 900);
+    this.aaPass.enabled = !isMobile && f.smaa !== false;
+    if (isMobile && this.bloom.mipmapBlurPass.levels > 3) this.bloom.mipmapBlurPass.levels = 3;
     uploadRing.enabled = f.uploadRing === true; // opt-in until verified on Metal (benchmark A/B step turns it on)
     const r = this.renderer;
     r.shadowMap.enabled = f.shadow > 0;
@@ -437,8 +442,11 @@ export class Renderer {
     const w = innerWidth, h = innerHeight, s = this.settings;
     const q = THREE.MathUtils.clamp(s.quality | 0, 0, 3), fsrOn = this.upscaling !== 'off';
     const dpr = devicePixelRatio || 1;
-    // Output (canvas) ratio: native (≤ 2) with FSR; the quality cap × render scale otherwise (as before).
-    const outPR = fsrOn ? Math.min(dpr, 2) : Math.min(dpr, PR_CAP[q]) * (s.renderScale ?? 1);
+    const isMobile = this.gpuInfo?.mobile || /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent)
+      || (navigator.maxTouchPoints > 0 && Math.min(window.screen?.width || 1200, window.screen?.height || 1200) <= 900);
+    // Output (canvas) ratio: clamp to prevent GPU explosion on Retina and mobile screens
+    const maxAllowedPR = isMobile ? 1.0 : (q === 0 ? 1.0 : (q === 1 ? 1.25 : (q === 2 ? 1.5 : 2.0)));
+    const outPR = Math.min(dpr, maxAllowedPR) * (s.renderScale ?? 1);
     const r = this.renderer;
     if (r.getPixelRatio() !== outPR) r.setPixelRatio(outPR);
     r.setSize(w, h, false);

@@ -13,6 +13,8 @@ export class FPCamera {
     this.camera = camera;
     this.viewCamera = viewCamera;
     this.settings = settings;
+    this.perspective = settings.perspective || 'first';
+    this.physics = null;
     this.kick = new Spring3(300, 0.55); // x=pitch, y=yaw, z=roll (radians)
     this.dip = new Spring(120, 0.6);
     this.trauma = 0;
@@ -138,7 +140,34 @@ export class FPCamera {
     const fwd = (this._fwd || (this._fwd = new THREE.Vector3())).set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
     eye.addScaledVector(right, cv[0]).addScaledVector(fwd, -cv[2]);
     eye.y += cv[1];
-    this.camera.position.copy(eye);
+
+    if (this.perspective === 'second' || this.perspective === 'third') {
+      const isAds = (weapon?.adsT ?? 0) > 0.2;
+      const targetSide = isAds ? 0.38 : 0.52;
+      const targetDist = isAds ? 1.25 : 2.15;
+      const targetHeight = isAds ? 0.08 : 0.22;
+
+      const desired = (this._tpsPos || (this._tpsPos = new THREE.Vector3()))
+        .copy(eye)
+        .addScaledVector(right, targetSide)
+        .addScaledVector(fwd, -targetDist);
+      desired.y += targetHeight;
+
+      // Obstacle occlusion check
+      const rayDir = (this._rayDir || (this._rayDir = new THREE.Vector3())).subVectors(desired, eye);
+      const rayLen = rayDir.length();
+      if (rayLen > 0.05 && this.physics?.raycast) {
+        rayDir.normalize();
+        const hit = this.physics.raycast(eye, rayDir, rayLen, 1);
+        if (hit && hit.distance < rayLen) {
+          const safeDist = Math.max(0.35, hit.distance - 0.2);
+          desired.copy(eye).addScaledVector(rayDir, safeDist);
+        }
+      }
+      this.camera.position.copy(desired);
+    } else {
+      this.camera.position.copy(eye);
+    }
 
     this.euler.set(
       player.pitch + kick.x + shP + cv[3],
@@ -166,5 +195,15 @@ export class FPCamera {
       this.viewCamera.fov = vmFov;
       this.viewCamera.updateProjectionMatrix();
     }
+  }
+
+  setPerspective(p) {
+    this.perspective = p;
+    this.settings.perspective = p;
+  }
+
+  togglePerspective() {
+    this.setPerspective(this.perspective === 'first' ? 'second' : 'first');
+    return this.perspective;
   }
 }

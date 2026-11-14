@@ -30,6 +30,41 @@
         <div class="loader-eyebrow"><span>EUROPEAN THEATRE</span><i></i><span>1944</span></div>
         <h1>ATOMIC<br /><em>FRONTLINE</em></h1>
         <div class="loader-caption"><span>COMBAT PREVIEW</span><i></i><span>LIVE FIRE</span></div>
+
+        <div class="loader-tactical-row">
+          <div class="loader-radar" aria-hidden="true">
+            <div class="radar-sweep"></div>
+            <div class="radar-rings"><i></i><i></i><i></i></div>
+            <div class="radar-cross"></div>
+            <div class="radar-blip b1"></div>
+            <div class="radar-blip b2"></div>
+            <div class="radar-blip b3"></div>
+            <span class="radar-label">SECTOR RADAR ACTIVE</span>
+          </div>
+
+          <div class="loader-perspective-card" id="loaderPerspectiveCard">
+            <div class="lpc-header">
+              <span class="lpc-tag">OPERATOR CAMERA PERSPECTIVE</span>
+              <small>TOGGLE IN-GAME WITH [P] / [X] OR MOBILE HUD</small>
+            </div>
+            <div class="perspective-toggle-group">
+              <button type="button" class="btn-persp-toggle active" data-persp="first" id="btnPersp1P">
+                <span class="persp-badge">1P</span>
+                <div class="persp-info">
+                  <strong>FIRST PERSON</strong>
+                  <small>True ADS &amp; Iron Sights</small>
+                </div>
+              </button>
+              <button type="button" class="btn-persp-toggle" data-persp="second" id="btnPersp2P">
+                <span class="persp-badge">2P</span>
+                <div class="persp-info">
+                  <strong>SECOND PERSON</strong>
+                  <small>Tactical Over-The-Shoulder</small>
+                </div>
+              </button>
+            </div>
+          </div>
+        </div>
       </main>
 
       <footer class="loader-footer">
@@ -41,7 +76,20 @@
           <div class="bar" role="progressbar" aria-label="Game loading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
           <span class="loader-percent"><b class="percent">00</b><small>%</small></span>
         </div>
-        <div class="loader-bottomline"><span>ATOMIC FRONTLINE <i> / </i> 3D TACTICAL FPS</span><span>DEPLOYMENT IN PROGRESS</span></div>
+        <div class="loader-deploy-wrap" id="loaderDeployWrap" style="display:none;">
+          <button id="btnDeployCta" class="btn-deploy-cta" type="button">
+            <span class="cta-pulse"></span>
+            <span class="cta-icon">▶</span>
+            <div class="cta-copy">
+              <strong>COMMENCE WARZONE DEPLOYMENT</strong>
+              <small>SYSTEMS NOMINAL · CLICK OR TAP TO ENGAGE</small>
+            </div>
+          </button>
+        </div>
+        <div class="loader-bottomline">
+          <span>ATOMIC FRONTLINE <i> / </i> 3D TACTICAL WARZONE</span>
+          <span class="loader-telemetry">32-BIT DSP AUDIO · 1P/2P PERSPECTIVE · WEBRTC COMMS</span>
+        </div>
       </footer>
     </div>
   </div>

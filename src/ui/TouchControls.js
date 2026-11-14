@@ -43,6 +43,8 @@ export class TouchControls {
       <div class="touch-zone-right" id="touchLookZone"></div>
       <div class="touch-btns">
         <button class="touch-btn pause" id="touchPause" aria-label="Pause Menu"><span>II</span></button>
+        <button class="touch-btn cam-toggle" id="touchCam" aria-label="Toggle 1P / 2P Perspective"><span>1P/2P</span></button>
+        <button class="touch-btn mic-toggle" id="touchMic" aria-label="Toggle Voice Mic"><span>MIC</span></button>
         <button class="touch-btn reload" id="touchReload" aria-label="Reload"><span>RELOAD</span></button>
         <button class="touch-btn swap" id="touchSwap" aria-label="Switch Weapon"><span>SWAP</span></button>
         <button class="touch-btn aim" id="touchAim" aria-label="Aim Down Sights"><span>AIM</span></button>
@@ -296,6 +298,22 @@ export class TouchControls {
         game.paused = true;
         game.menu?.open(true);
       }
+    });
+
+    // 1P / 2P Perspective toggle button
+    bindBtn('#touchCam', () => {
+      const mode = game.togglePerspective?.();
+      const span = this.el.querySelector('#touchCam span');
+      if (span) span.textContent = mode === 'second' ? '2P' : '1P';
+    });
+
+    // Microphone toggle button
+    bindBtn('#touchMic', () => {
+      game.multiplayer?.voice?.();
+      setTimeout(() => {
+        const on = !!game.multiplayer?.mic;
+        this.el.querySelector('#touchMic')?.classList.toggle('active', on);
+      }, 300);
     });
   }
 

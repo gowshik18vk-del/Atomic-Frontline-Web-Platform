@@ -9,6 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 
 export const DEFAULT_SETTINGS = {
   sensitivity: 1.6, adsSensMult: 1.0, invertY: false, fov: 100, viewmodelFov: 52, quality: 2, renderScale: 1,
+  perspective: 'first',
   volume: 0.8, fpsCounter: true, dynamicRes: true, crosshairColor: '#ffffff', holdCrouch: false, toggleAds: false, reduceMotion: false,
   botDifficulty: 'regular', botCount: 6, godMode: false,
   qualityAuto: true, // perf: first boot picks Medium on weak GPUs (Renderer.autoQuality); false once the player picks
@@ -52,10 +53,13 @@ const RANKS = ['RECRUIT', 'PRIVATE', 'SPECIALIST', 'CORPORAL', 'SERGEANT', 'STAF
 const rankName = (lvl) => RANKS[Math.min(RANKS.length - 1, Math.floor((lvl - 1) / 3))];
 
 const NAV = [
+  { act: 'quickmatch', label: 'Quick Match', sub: 'Instant action · 1-click battle', play: true },
   { act: 'tdm', label: 'Team Deathmatch', sub: 'Two squads · first to 50', play: true },
-  { act: 'multiplayer', label: 'Play With Friends', sub: 'Host or join · one invite link' },
+  { act: 'gungame', label: 'Gun Game', sub: 'Arms race · weapon per kill', play: true },
+  { act: 'ffa', label: 'Free For All', sub: 'Solo combat · first to 25', play: true },
+  { act: 'multiplayer', label: 'Multiplayer & Comms', sub: 'Public matchmaking · voice mic · squads' },
   { act: 'gunsmith', label: 'Gunsmith', sub: 'Loadout & attachments' },
-  { act: 'settings', label: 'Settings', sub: 'Mouse · video · audio · bots' },
+  { act: 'settings', label: 'Settings', sub: 'Perspective · video · audio · bots' },
   { act: 'controls', label: 'Controls', sub: 'Keys & field notes' },
   { act: 'credits', label: 'Credits', sub: 'Assets & licences' },
 ];
@@ -120,10 +124,19 @@ export class Menu {
 
   action(act) {
     const g = this.game;
-    if (act === 'multiplayer') {
+    if (act === 'quickmatch') {
+      this.close();
+      if (g.multiplayer) {
+        g.multiplayer.quickMatch('tdm');
+      } else {
+        g.startMatch('tdm');
+        g.paused = false;
+        if (!g.input.touchActive) g.input.lock();
+      }
+    } else if (act === 'multiplayer') {
       this.close();
       g.multiplayer?.open();
-    } else if (act === 'tdm' || act === 'ffa') {
+    } else if (act === 'tdm' || act === 'ffa' || act === 'gungame' || act === 'duel') {
       this.close();
       g.startMatch(act);
       g.paused = false;
@@ -223,7 +236,10 @@ export class Menu {
     const range = (key, label, min, max, step, fmt = (v) => v) => `<label>${label}</label><div class="rng"><input type="range" data-set="${key}" min="${min}" max="${max}" step="${step}" value="${s[key]}" style="--p:${((s[key] - min) / (max - min)) * 100}%"></div><span class="val" data-val="${key}">${fmt(s[key])}</span>`;
     const check = (key, label) => `<label>${label}</label><label class="tog"><input type="checkbox" data-set="${key}" ${s[key] ? 'checked' : ''}><i></i></label><span></span>`;
     const sel = (key, label, opts) => `<label>${label}</label><div class="seg">${opts.map(([v, t]) => `<button class="${String(s[key]) === String(v) ? 'on' : ''}" data-seg="${key}" data-v="${v}">${t}</button>`).join('')}</div><span></span>`;
-    return `<div class="card"><h3>Mouse</h3><div class="opts">
+    return `<div class="card"><h3>Combat Perspective</h3><div class="opts">
+      ${sel('perspective', 'Camera view', [['first', '1P · First Person'], ['second', '2P · Over-The-Shoulder']])}
+    </div></div>
+    <div class="card"><h3>Mouse</h3><div class="opts">
       ${range('sensitivity', 'Sensitivity', 0.2, 6, 0.05)}${range('adsSensMult', 'ADS sens multiplier', 0.3, 2, 0.05)}
       ${check('invertY', 'Invert Y')}${check('toggleAds', 'Toggle ADS')}${check('holdCrouch', 'Hold to crouch')}
     </div></div>
@@ -324,6 +340,9 @@ export class Menu {
     m.querySelectorAll('[data-seg]').forEach((el) => el.addEventListener('click', () => {
       const key = el.dataset.seg;
       s[key] = key === 'quality' ? parseInt(el.dataset.v, 10) : el.dataset.v;
+      if (key === 'perspective') {
+        g.setPerspective?.(s.perspective);
+      }
       if (key === 'quality') {
         // A manual pick ends automatic quality (GPU tier + adaptive step-downs). Upscaling follows the preset until
         // the player picks an upscaling mode themselves.

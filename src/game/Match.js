@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { WEAPONS } from './weapons/WeaponDefs.js';
 
+export const GUNGAME_TIERS = ['m4', 'ak', 'scar', 'mp5', 'm870', 'vss', 'm24', 'p226'];
+
 export const MODES = {
   duel: { key: 'duel', name: '1 VS 1 DUEL', teams: true, scoreLimit: 10, time: 300, teamSize: 1 },
   tdm: { key: 'tdm', name: 'TEAM DEATHMATCH', teams: true, scoreLimit: 50, time: 600, teamSize: 6 },
   ffa: { key: 'ffa', name: 'FREE FOR ALL', teams: false, scoreLimit: 25, time: 600, players: 8 },
+  gungame: { key: 'gungame', name: 'GUN GAME · ARMS RACE', teams: false, scoreLimit: GUNGAME_TIERS.length, time: 600, players: 8 },
 };
 
 /** Match flow: team setup, spawns (CoD-style scoring), scoring, medals, streaks, end of match. */
@@ -40,6 +43,7 @@ export class Match {
     }
     for (const b of g.bots) g.spawnBot(b);
     g.spawnPlayer();
+    if (def.key === 'gungame') g.equipGunGameWeapon?.(GUNGAME_TIERS[0]);
     this.state = 'live';
     this.streak = 0;
     this.firstBlood = false;
@@ -167,6 +171,15 @@ export class Match {
           g.uavTime = 30;
           g.audio.ui('streak');
           hud.banner('UAV ONLINE', 'ENEMY POSITIONS REVEALED · 30s', 2.4, 'ally');
+        }
+        if (mode.key === 'gungame') {
+          const nextTier = Math.min(killer.stats.kills, GUNGAME_TIERS.length - 1);
+          const nextW = GUNGAME_TIERS[nextTier];
+          if (nextW) {
+            g.equipGunGameWeapon?.(nextW);
+            hud.banner(`TIER ${nextTier + 1} / ${GUNGAME_TIERS.length}`, `UNLOCKED ${WEAPONS[nextW]?.name || nextW.toUpperCase()}`, 2.5, 'ally');
+            g.audio.ui('streak');
+          }
         }
       } else {
         killer.stats.score += lines.reduce((t, l) => t + l[1], 0);

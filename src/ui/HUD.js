@@ -88,6 +88,11 @@ export class HUD {
       </div>
       <div id="spawnfade"></div>
       <div id="scoreboard"><div class="sbhead"><div class="mname"></div><div class="mtime"></div></div><div class="cols"></div><div class="sbfoot"></div></div>
+      <div id="voiceComms" class="voice-comms-indicator" style="display:none">
+        <span class="vc-icon">🎙️</span>
+        <span class="vc-name">VOICE COMMS</span>
+        <div class="vc-bars"><i></i><i></i><i></i><i></i></div>
+      </div>
       <div id="fps"></div>
     </div>`);
     document.body.appendChild(this.root);
@@ -106,7 +111,7 @@ export class HUD {
       compass: $('#compass .strip', r), pings: $('#compass .pings', r), hdg: $('#compass .hdg', r),
       minimap: $('#minimap canvas', r), mmWrap: $('#minimap', r), north: $('#minimap .north', r),
       tally: $('#tally', r), tallyTotal: $('#tally .total', r), tallyLines: $('#tally .lines', r), tallyName: $('#tally .name', r),
-      medals: $('#medals', r), ammoWarn: $('#ammoWarn', r),
+      medals: $('#medals', r), ammoWarn: $('#ammoWarn', r), voiceComms: $('#voiceComms', r),
     };
     // Health bar ticks (every 25 hp).
     $('#health .ticks', r).innerHTML = '<i></i><i></i><i></i>';
@@ -247,6 +252,16 @@ export class HUD {
     for (let i = 0; i < Math.min(shown, 10); i++) pips.push(`<i class="${i < n ? 'on' : ''}${i === STREAK_UAV - 1 ? ' uav' : ''}"></i>`);
     this.el.streakPips.innerHTML = pips.join('');
     this.el.streak.classList.toggle('hot', n >= STREAK_UAV);
+  }
+
+  setVoiceIndicator(active, name = 'YOU') {
+    const el = this.el.voiceComms;
+    if (!el) return;
+    el.style.display = active ? 'flex' : 'none';
+    if (active) {
+      const nameEl = el.querySelector('.vc-name');
+      if (nameEl) nameEl.textContent = `VOICE: ${name}`;
+    }
   }
 
   banner(big, small = '', dur = 2.5, cls = '') {

@@ -114,9 +114,16 @@ export class Game {
     this.player = new Player(this);
     this.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     this.fpcam = new FPCamera(this.renderer.camera, this.renderer.viewCamera, s);
+    this.fpcam.physics = this.physics;
+    this.perspective = s.perspective || 'first';
+    this.fpcam.setPerspective(this.perspective);
     this.viewmodel = new ViewModel(this, this.gunModels);
     this.charTemplate = new CharacterTemplate(this.assets.models.soldier, this.gunModels, this.assets.models.soldierTac);
     this.charTemplate.camera = this.renderer.camera; // perf: render-time body LOD (Lod.DistanceLod)
+    this.playerModel = this.charTemplate.instance(0);
+    this.renderer.scene.add(this.playerModel.root);
+    this.playerModel.root.visible = false;
+    this.playerModel.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.materials.applyIndoor(m); });
     this.botOcclusion = new BotOcclusion(this);
     this.hud = new HUD(this);
     this.hud.show(false);
@@ -301,6 +308,12 @@ export class Game {
     this.grenades = 2;
     this.slot = 0;
     this.currentWeapon = this.inventory[0];
+    this.player.weapon = this.currentWeapon;
+    if (this.playerModel) {
+      this.playerModel.onSpawn?.(this.player);
+      this.playerModel.attachWeapon?.(this.player);
+      this.playerModel.root.visible = this.perspective !== 'first';
+    }
     this.viewmodel.setWeapon(this.currentWeapon);
     this.currentWeapon.equip();
     this.deathInfo = null;
@@ -309,6 +322,62 @@ export class Game {
     this.aimRecoil.reset();
     this.fpcam.dip.x = -1.2; // settle-in on deploy
     this.hud.onSpawn?.();
+  }
+
+  setPerspective(p) {
+    this.perspective = p;
+    this.settings.perspective = p;
+    this.fpcam?.setPerspective(p);
+    const isFirst = p === 'first';
+    if (isFirst) {
+      if (this.playerModel) this.playerModel.root.visible = false;
+      this.viewmodel.holder.visible = this.player.alive && this.started;
+    } else {
+      if (this.playerModel) {
+        this.playerModel.root.visible = this.player.alive && this.started;
+        this.player.weapon = this.currentWeapon;
+        this.playerModel.onSpawn?.(this.player);
+        this.playerModel.attachWeapon?.(this.player);
+      }
+      this.viewmodel.holder.visible = false;
+    }
+    return this.perspective;
+  }
+
+  togglePerspective() {
+    this.perspective = this.perspective === 'first' ? 'second' : 'first';
+    this.settings.perspective = this.perspective;
+    this.fpcam.setPerspective(this.perspective);
+    const isFirst = this.perspective === 'first';
+    if (isFirst) {
+      if (this.playerModel) this.playerModel.root.visible = false;
+      this.viewmodel.holder.visible = this.player.alive && this.started;
+      this.hud.prompt('VIEW: FIRST PERSON (1P)');
+    } else {
+      if (this.playerModel) {
+        this.playerModel.root.visible = this.player.alive && this.started;
+        this.player.weapon = this.currentWeapon;
+        this.playerModel.onSpawn?.(this.player);
+        this.playerModel.attachWeapon?.(this.player);
+      }
+      this.viewmodel.holder.visible = false;
+      this.hud.prompt('VIEW: SECOND PERSON (OVER-SHOULDER)');
+    }
+    setTimeout(() => this.hud.prompt(''), 1800);
+    return this.perspective;
+  }
+
+  equipGunGameWeapon(weaponId) {
+    const wdef = WEAPONS[weaponId];
+    if (!wdef) return;
+    const newW = new Weapon(this, weaponId, {});
+    this._wireWeapon(newW);
+    this.inventory[0] = newW;
+    this.currentWeapon = newW;
+    this.player.weapon = newW;
+    this.viewmodel.setWeapon(newW);
+    this.playerModel?.attachWeapon?.(this.player);
+    newW.equip();
   }
 
   addBot(team) {
@@ -532,6 +601,7 @@ export class Game {
     this.fpcam.addKick(0.04 * kickScale, (side * 0.6 + (Math.random() - 0.5) * 0.6) * 0.012 * kickScale, (Math.random() - 0.5) * 0.04 * kickScale);
     this.fpcam.addTrauma(s.pellets > 1 || s.cls.includes('Sniper') || s.cls.includes('Marksman') ? 0.22 : 0.035);
     this.viewmodel.onFire(shot);
+    if (this.perspective !== 'first') this.playerModel?.onFire?.(p);
     // Audio: sampled shot (near) with pitch variance; procedural layers for sub-punch & crisp snap.
     const key = s.sample + '_near';
     if (this.audio.has(key)) {
@@ -580,6 +650,8 @@ export class Game {
     this.viewmodel.holster(() => {
       this.slot = i;
       this.currentWeapon = this.inventory[i];
+      this.player.weapon = this.currentWeapon;
+      this.playerModel?.attachWeapon?.(this.player);
       this.viewmodel.setWeapon(this.currentWeapon);
       this.currentWeapon.equip();
     });
@@ -645,6 +717,7 @@ export class Game {
         if (inp.justPressed('slot1')) this.switchSlot(0);
         if (inp.justPressed('slot2')) this.switchSlot(1);
         if (m.wheel) this.switchSlot((this.slot + (m.wheel > 0 ? 1 : 1)) % 2);
+        if (inp.justPressed('perspective')) this.togglePerspective();
         if (inp.justPressed('fireMode')) w.cycleMode();
         if (inp.justPressed('inspect')) w.inspect();
         if (inp.justPressed('laser') && w.stats.beam) { w.laserOn = !w.laserOn; this.audio.play('switch', { volume: 0.4 }); }
@@ -707,11 +780,23 @@ export class Game {
     }
     this.physics.step(dt);
 
-    // Camera + viewmodel.
+    // Camera + viewmodel + soldier model.
     this.fpcam.update(dt, p, this.currentWeapon);
     this.renderer.camera.updateMatrixWorld();
-    this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam });
-    this.viewmodel.holder.visible = p.alive && this.started;
+    const isFirstPerson = this.perspective === 'first';
+    if (isFirstPerson) {
+      if (this.playerModel) this.playerModel.root.visible = false;
+      this.viewmodel.holder.visible = p.alive && this.started;
+      this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam });
+    } else {
+      this.viewmodel.holder.visible = false;
+      if (this.playerModel) {
+        this.playerModel.root.visible = p.alive && this.started;
+        p.weapon = this.currentWeapon;
+        p.crouch = p.crouching ? 1 : 0;
+        this.playerModel.update(dt, p);
+      }
+    }
     this.audio.updateListener(this.renderer.camera);
     this.effects.update(dt, this.renderer.camera);
     this.ambience?.update(dt);

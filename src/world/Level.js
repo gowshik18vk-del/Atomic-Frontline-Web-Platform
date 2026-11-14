@@ -751,7 +751,7 @@ export class Level {
     container(126, -4, 0); container(113, 18, Math.PI / 2);
     container(81, -22, 0, 'brick'); container(139, -20, Math.PI / 2);
     for (const [x, z, rot] of [[100, -14, 0], [120, 12, Math.PI / 2], [83, 8, 0], [137, 8, Math.PI / 2]]) {
-      this.box('woodCrate', x, 0.55, z, 1.8, 1.1, 1.8, { rot, uv: 1 });
+      this.box('woodDark', x, 0.55, z, 1.8, 1.1, 1.8, { rot, uv: 1 });
       this.box('metalDark', x, 1.13, z, 1.86, 0.08, 1.86, { rot, map: false, nav: false, collide: false });
     }
 

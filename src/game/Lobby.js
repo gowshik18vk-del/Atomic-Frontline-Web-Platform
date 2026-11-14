@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { damp } from '../core/MathUtil.js';
+import { clamp, damp } from '../core/MathUtil.js';
 
 /**
  * 3D Squad Lobby & Social Comms System (PUBG / Free Fire style).
@@ -113,8 +113,8 @@ export class Lobby {
     this.op2.root.rotation.y = this.op2Dummy.yaw;
     this.group.add(this.op2.root);
 
-    this.op1Dummy.weapon = this.game.currentWeapon || { state: 'idle', adsT: 0 };
-    this.op2Dummy.weapon = { state: 'idle', adsT: 0 };
+    this.op1Dummy.weapon = this.game.currentWeapon;
+    this.op2Dummy.weapon = this.game.currentWeapon;
     this.op1.attachWeapon?.(this.op1Dummy);
     this.op2.attachWeapon?.(this.op2Dummy);
   }
@@ -246,7 +246,7 @@ export class Lobby {
       this.op1.update(dt, this.op1Dummy);
     }
     if (this.op2) {
-      this.op2Dummy.weapon = { state: 'idle', adsT: 0 };
+      this.op2Dummy.weapon = this.game.currentWeapon;
       this.op2.update(dt, this.op2Dummy);
     }
 

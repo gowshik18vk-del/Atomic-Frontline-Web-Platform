@@ -136,9 +136,9 @@ export class Game {
     this.airdrop = new Airdrop(this);
     this.lobby = new Lobby(this);
     this.lootDrops = new LootDrops(this);
-    this.lobby.initCharacters(this.charTemplate, this.gunModels);
     this._wirePlayerEvents();
     this.buildLoadout();
+    this.lobby.initCharacters(this.charTemplate, this.gunModels);
     this.perf.tag(this.renderer.scene, 'effects+viewmodel');
     // Perf: N physical point lights (by quality) stand in for every logical PointLight (render/LightPool.js).
     // Built with the maximum (8); the active count follows the graphics features (presets / adaptive / benchmark).

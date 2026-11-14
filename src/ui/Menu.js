@@ -122,9 +122,10 @@ export class Menu {
       this.close();
       g.startMatch(act);
       g.paused = false;
-      g.input.lock();
+      if (!g.input.touchActive) g.input.lock();
     } else if (act === 'resume') {
-      this.close(); g.paused = false; g.input.lock();
+      this.close(); g.paused = false;
+      if (!g.input.touchActive) g.input.lock();
     } else if (act === 'leave') {
       g.started = false; g.hud.show(false); g.match.state = 'idle';
       this.open(false);

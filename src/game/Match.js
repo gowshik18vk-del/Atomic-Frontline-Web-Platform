@@ -26,7 +26,7 @@ export class Match {
     g.bots.length = 0;
     g.actors.length = 0;
     g.actors.push(g.player);
-    g.player.team = 0;
+    g.player.team = g.multiplayer?.room ? (g.multiplayer.team ?? 0) : 0;
     g.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     const count = g.settings.botCount;
     if (def.key === 'duel') {

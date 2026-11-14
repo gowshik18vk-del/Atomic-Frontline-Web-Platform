@@ -532,13 +532,13 @@ export class Game {
     this.fpcam.addKick(0.04 * kickScale, (side * 0.6 + (Math.random() - 0.5) * 0.6) * 0.012 * kickScale, (Math.random() - 0.5) * 0.04 * kickScale);
     this.fpcam.addTrauma(s.pellets > 1 || s.cls.includes('Sniper') || s.cls.includes('Marksman') ? 0.22 : 0.035);
     this.viewmodel.onFire(shot);
-    // Audio: sampled shot (near) with pitch variance; procedural low layer for punch.
+    // Audio: sampled shot (near) with pitch variance; procedural layers for sub-punch & crisp snap.
     const key = s.sample + '_near';
     if (this.audio.has(key)) {
       const sup = s.suppressed;
-      this.audio.play(key, { volume: sup ? 0.32 : 0.95, pitch: (s.samplePitch ?? 1) * (sup ? 1.12 : 1), pitchVar: 0.04, reverb: sup ? 0.12 : 0.4 });
-      if (sup) this.audio.gunshot({ ...s.sound, volume: 0.6 }, null);
-      else this.audio.gunshot({ ...s.sound, volume: 0.35, mech: 0.6 }, null);
+      this.audio.play(key, { volume: sup ? 0.38 : 1.05, pitch: (s.samplePitch ?? 1) * (sup ? 1.12 : 1), pitchVar: 0.035, reverb: sup ? 0.1 : 0.38 });
+      if (sup) this.audio.gunshot({ ...s.sound, volume: 0.55 }, null);
+      else this.audio.gunshot({ ...s.sound, volume: 0.58, body: (s.sound?.body ?? 1) * 1.15, mech: 0.75 }, null);
     } else this.audio.gunshot(s.sound, null);
     // World muzzle light (lights up the surroundings).
     if (!s.suppressed) this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), 18, 0.05);

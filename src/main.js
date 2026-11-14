@@ -6,12 +6,17 @@ import './ui/hud.css';
 import { Game } from './game/Game.js';
 import { Multiplayer } from './game/Multiplayer.js';
 import { Menu, loadSettings, saveSettings } from './ui/Menu.js';
+import { TouchControls } from './ui/TouchControls.js';
 
 const settings = loadSettings();
 const canvas = document.getElementById('game');
 const loading = document.getElementById('loading');
 const bar = loading.querySelector('.bar i');
+const progressBar = loading.querySelector('.bar');
+const percent = loading.querySelector('.percent');
 const msg = loading.querySelector('.msg');
+const loadingVideo = loading.querySelector('.loader-film');
+const loaderStartedAt = performance.now();
 const TIPS = [
   'Double-tap Shift to tactical sprint, then press C to slide.',
   'Press Space at a waist-high wall to vault without losing speed.',
@@ -21,6 +26,7 @@ const TIPS = [
   'Bots hear footsteps and gunfire. Walk with Alt or crouch to move quietly.',
 ];
 loading.querySelector('.tip').textContent = 'TIP · ' + TIPS[(Math.random() * TIPS.length) | 0];
+loadingVideo?.play().catch(() => {});
 
 const game = new Game(canvas, settings);
 window.__game = game; // debugging / automated playtests
@@ -28,7 +34,10 @@ window.__game = game; // debugging / automated playtests
 async function boot() {
   try {
     await game.init((p, label) => {
-      bar.style.width = `${Math.round(p * 100)}%`;
+      const value = Math.max(0, Math.min(100, Math.round(p * 100)));
+      bar.style.width = `${value}%`;
+      percent.textContent = String(value).padStart(2, '0');
+      progressBar.setAttribute('aria-valuenow', String(value));
       if (label) msg.textContent = String(label).split('/').pop().replace(/\.(glb|gltf|jpg|hdr|ogg)$/, '');
     });
   } catch (e) {
@@ -36,8 +45,11 @@ async function boot() {
     msg.textContent = 'Failed to load: ' + e.message;
     return;
   }
+  // Let the gameplay preview establish the scene before revealing the main menu.
+  await new Promise((resolve) => setTimeout(resolve, Math.max(0, 3200 - (performance.now() - loaderStartedAt))));
   loading.remove();
   game.multiplayer = new Multiplayer(game);
+  game.touchControls = new TouchControls(game);
   const menu = new Menu(game);
   game.menu = menu;
   menu.open(false);
@@ -50,15 +62,17 @@ async function boot() {
     setTimeout(() => { game.started = false; game.hud.show(false); menu.showEnd(result); }, 2500);
   };
 
-  // Pointer lock handling: losing lock pauses (Esc).
+  // Pointer lock handling: losing lock pauses (Esc on desktop; touch uses dedicated pause button).
   game.input.onLockChange = (locked) => {
     menu.clickToPlay.style.display = 'none';
     if (!locked && game.started && game.match.state === 'live' && !menu.isOpen) {
+      if (game.input.touchActive) return;
       game.paused = true;
       menu.open(true);
     }
   };
   canvas.addEventListener('click', () => {
+    if (game.input.touchActive) return;
     if (game.started && !game.paused && !game.input.locked) game.input.lock();
   });
   // Gunsmith selections are pre-match only; live matches keep the locked loadout.
@@ -74,7 +88,10 @@ async function boot() {
     last = now;
     requestAnimationFrame(frame);
     // Never let one bad frame kill the loop; report each distinct error once.
-    try { game.update(dt); } catch (e) {
+    try {
+      game.touchControls?.update();
+      game.update(dt);
+    } catch (e) {
       const key = e?.message;
       if (!frameErrors.has(key)) { frameErrors.add(key); console.error(e); }
       game.input.endFrame();

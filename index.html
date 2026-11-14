@@ -2,18 +2,48 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#090b0d" />
   <title>Atomic Frontline — 3D FPS</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='none' stroke='%23ffc83d' stroke-width='2'/><circle cx='8' cy='8' r='1.5' fill='%23ffc83d'/></svg>" />
 </head>
 <body>
   <canvas id="game"></canvas>
-  <div id="loading">
-    <div class="title">ATOMIC FRONTLINE</div>
-    <div class="tag">REALISTIC 3D TACTICAL FPS</div>
-    <div class="bar"><i></i></div>
-    <div class="msg">Loading</div>
-    <div class="tip">TIP · Double-tap Shift to tactical sprint, then press C to slide.</div>
+  <div id="loading" role="status" aria-label="Loading Atomic Frontline">
+    <video class="loader-film" autoplay muted loop playsinline preload="auto" poster="./assets/loading-firefight-poster.jpg" aria-hidden="true">
+      <source src="./assets/loading-firefight.webm" type="video/webm" />
+    </video>
+    <div class="loader-grade" aria-hidden="true"></div>
+    <div class="loader-flash" aria-hidden="true"></div>
+    <div class="loader-frame">
+      <header class="loader-header">
+        <div class="loader-brand">
+          <span class="loader-crest" aria-hidden="true"><i></i><b></b></span>
+          <span><b>ATOMIC</b><small>FRONTLINE</small></span>
+        </div>
+        <div class="loader-sector"><span class="live-dot"></span> TRAINING SECTOR <b>·</b> DOCKYARD</div>
+      </header>
+
+      <main class="loader-intro">
+        <div class="loader-eyebrow"><span>EUROPEAN THEATRE</span><i></i><span>1944</span></div>
+        <h1>ATOMIC<br /><em>FRONTLINE</em></h1>
+        <div class="loader-caption"><span>COMBAT PREVIEW</span><i></i><span>LIVE FIRE</span></div>
+      </main>
+
+      <footer class="loader-footer">
+        <div class="loader-details">
+          <div class="loader-status"><span class="loader-label">PREPARING BATTLEFIELD</span><strong class="msg" aria-live="polite">INITIALIZING</strong></div>
+          <div class="loader-tip"><span>FIELD NOTE</span><p class="tip">Double-tap Shift to tactical sprint, then press C to slide.</p></div>
+        </div>
+        <div class="loader-progress-line">
+          <div class="bar" role="progressbar" aria-label="Game loading progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+          <span class="loader-percent"><b class="percent">00</b><small>%</small></span>
+        </div>
+        <div class="loader-bottomline"><span>ATOMIC FRONTLINE <i> / </i> 3D TACTICAL FPS</span><span>DEPLOYMENT IN PROGRESS</span></div>
+      </footer>
+    </div>
   </div>
   <script type="module" src="./src/main.js"></script>
 </body>

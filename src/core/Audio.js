@@ -20,21 +20,33 @@ export class Audio {
     const ctx = (this.ctx = new (window.AudioContext || window.webkitAudioContext)());
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
-    // Gentle bus compression keeps gunfire punchy without clipping.
+    // Tighter bus compression: faster attack catches gunfire transients, moderate ratio keeps punch.
     this.comp = ctx.createDynamicsCompressor();
-    this.comp.threshold.value = -14; this.comp.knee.value = 10; this.comp.ratio.value = 4;
-    this.comp.attack.value = 0.003; this.comp.release.value = 0.15;
+    this.comp.threshold.value = -18; this.comp.knee.value = 6; this.comp.ratio.value = 6;
+    this.comp.attack.value = 0.001; this.comp.release.value = 0.12;
+    // Limiter stage: brick-wall safety after the compressor prevents any digital clipping.
+    this.limiter = ctx.createDynamicsCompressor();
+    this.limiter.threshold.value = -2; this.limiter.knee.value = 0; this.limiter.ratio.value = 20;
+    this.limiter.attack.value = 0.0005; this.limiter.release.value = 0.05;
     // Master low-pass: used for explosion concussion / near-death muffling.
     this.muffleLP = ctx.createBiquadFilter();
     this.muffleLP.type = 'lowpass'; this.muffleLP.frequency.value = 20000; this.muffleLP.Q.value = 0.5;
-    this.master.connect(this.muffleLP).connect(this.comp).connect(ctx.destination);
+    // Presence shelf: +2 dB at 3 kHz brings out gun crack detail.
+    this.presenceEQ = ctx.createBiquadFilter();
+    this.presenceEQ.type = 'peaking'; this.presenceEQ.frequency.value = 3200; this.presenceEQ.gain.value = 2.5; this.presenceEQ.Q.value = 0.7;
+    // Sub-bass shelf: +1.5 dB at 60 Hz for more chest-punch on gun thump.
+    this.subEQ = ctx.createBiquadFilter();
+    this.subEQ.type = 'peaking'; this.subEQ.frequency.value = 60; this.subEQ.gain.value = 1.5; this.subEQ.Q.value = 0.5;
+    this.master.connect(this.subEQ).connect(this.presenceEQ).connect(this.muffleLP).connect(this.comp).connect(this.limiter).connect(ctx.destination);
     this._muffle = 0; this._muffleTarget = 0; this._ring = null;
     this.sfx = ctx.createGain(); this.sfx.connect(this.master);
     this.reverb = ctx.createConvolver();
-    this.reverb.buffer = this._impulse(2.2, 2.8);
-    this.reverbGain = ctx.createGain(); this.reverbGain.gain.value = 0.45;
+    this.reverb.buffer = this._impulse(2.8, 3.2);
+    this.reverbGain = ctx.createGain(); this.reverbGain.gain.value = 0.38;
     this.reverb.connect(this.reverbGain).connect(this.master);
     this._noise = this._noiseBuffer(2);
+    // Pink noise for richer mid-frequency content in gun body layer.
+    this._pink = this._pinkNoiseBuffer(2);
     this.ambient();
   }
 
@@ -80,6 +92,25 @@ export class Audio {
     return b;
   }
 
+  /** Pink noise (1/f spectrum): warmer, more natural mid-frequency content for gun body. */
+  _pinkNoiseBuffer(sec) {
+    const b = this.ctx.createBuffer(1, this.ctx.sampleRate * sec, this.ctx.sampleRate);
+    const d = b.getChannelData(0);
+    let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+    for (let i = 0; i < d.length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.99886 * b0 + white * 0.0555179;
+      b1 = 0.99332 * b1 + white * 0.0750759;
+      b2 = 0.96900 * b2 + white * 0.1538520;
+      b3 = 0.86650 * b3 + white * 0.3104856;
+      b4 = 0.55000 * b4 + white * 0.5329522;
+      b5 = -0.7616 * b5 - white * 0.0168980;
+      d[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+      b6 = white * 0.115926;
+    }
+    return b;
+  }
+
   _impulse(sec, decay) {
     const ctx = this.ctx, len = ctx.sampleRate * sec;
     const b = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -87,9 +118,20 @@ export class Audio {
       const d = b.getChannelData(c);
       for (let i = 0; i < len; i++) {
         const t = i / len;
-        // Early reflections cluster + diffuse tail.
-        const er = i < ctx.sampleRate * 0.08 && Math.random() < 0.004 ? 2 : 1;
-        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, decay) * er;
+        const tSec = i / ctx.sampleRate;
+        // Clustered early reflections (0–80 ms) for a concrete indoor/courtyard feel.
+        let er = 1;
+        if (tSec < 0.08) {
+          // Denser early reflections with alternating L/R bias for width.
+          if (Math.random() < 0.008) er = c === 0 ? 2.5 : 1.5;
+          if (Math.random() < 0.003) er = c === 1 ? 2.8 : 1.3;
+        } else if (tSec < 0.16) {
+          // Secondary cluster (wall bounces).
+          if (Math.random() < 0.002) er = 1.8;
+        }
+        // Late diffuse tail with gentle high-frequency rolloff (air absorption).
+        const airAbsorb = Math.exp(-tSec * 1.8);
+        d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, decay) * er * airAbsorb;
       }
     }
     return b;
@@ -133,8 +175,9 @@ export class Audio {
     const g = ctx.createGain();
     g.gain.value = gain;
     let node = g;
+    let dist = 0;
     if (pos) {
-      const dist = pos.distanceTo(this.listener.pos);
+      dist = pos.distanceTo(this.listener.pos);
       const pan = ctx.createPanner();
       pan.panningModel = 'HRTF';
       pan.distanceModel = 'inverse';
@@ -142,10 +185,10 @@ export class Audio {
       pan.rolloffFactor = opts.rolloff ?? 1.1;
       pan.maxDistance = 400;
       pan.positionX.value = pos.x; pan.positionY.value = pos.y; pan.positionZ.value = pos.z;
-      // Air absorption: far sounds lose highs.
+      // Air absorption: far sounds lose highs progressively.
       const lp = ctx.createBiquadFilter();
       lp.type = 'lowpass';
-      lp.frequency.value = THREE.MathUtils.clamp(18000 - dist * 160, 900, 18000);
+      lp.frequency.value = THREE.MathUtils.clamp(18000 - dist * 130, 850, 18000);
       g.connect(lp).connect(pan);
       node = pan;
       const delay = dist / 343;
@@ -159,7 +202,9 @@ export class Audio {
     node.connect(this.sfx);
     if (opts.reverb !== 0) {
       const rs = ctx.createGain();
-      rs.gain.value = opts.reverb ?? 0.35;
+      // Distance increases the wet-to-dry ratio, giving realistic environmental space.
+      const revScale = pos ? 1 + Math.min(dist / 35, 1.2) : 1;
+      rs.gain.value = Math.min(0.75, (opts.reverb ?? 0.35) * revScale);
       node.connect(rs).connect(this.reverb);
     }
     return g;
@@ -184,6 +229,14 @@ export class Audio {
     return s;
   }
 
+  /** Pink noise source for richer mid-range body. */
+  _pinkSrc(t, dur) {
+    const s = this.ctx.createBufferSource();
+    s.buffer = this._pink || this._noise;
+    s.start(t, Math.random() * 1.5, dur + 0.05);
+    return s;
+  }
+
   _env(gainNode, t, a, peak, d, curve = 'exp') {
     const g = gainNode.gain;
     g.setValueAtTime(0.0001, t);
@@ -194,46 +247,78 @@ export class Audio {
 
   /**
    * Procedural gunshot. profile: { punch (Hz), crack (Hz), body, tail, mech, suppressed, volume }
+   * Enhanced 6-layer design: transient snap + sub punch + mid body (pink) + noise crack + environment tail + mech.
    */
   gunshot(profile, pos = null) {
     if (!this.ctx) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
     const sup = profile.suppressed;
     const out = this._out(pos, (profile.volume ?? 1) * (sup ? 0.35 : 1), {
-      reverb: sup ? 0.12 : 0.5, ref: sup ? 2 : 6, rolloff: sup ? 1.6 : 0.9,
+      reverb: sup ? 0.12 : 0.55, ref: sup ? 2 : 6, rolloff: sup ? 1.6 : 0.9,
     });
     const v = 1 + (Math.random() - 0.5) * 0.08;
 
-    // 1) Transient snap.
-    const n1 = this._noiseSrc(t, 0.03);
-    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = sup ? 1800 : 3000;
-    const g1 = ctx.createGain(); this._env(g1, t, 0.0005, sup ? 0.5 : 1.2, 0.025);
+    // 1) Transient snap: ultra-short high-freq burst — the "click" of the firing pin / gas port.
+    const n1 = this._noiseSrc(t, 0.035);
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = sup ? 1800 : 3500;
+    const g1 = ctx.createGain(); this._env(g1, t, 0.0003, sup ? 0.5 : 1.4, 0.02);
     n1.connect(hp).connect(g1).connect(out);
 
-    // 2) Low punch: pitch-dropping sine + sub.
+    // 2) Sub punch: pitch-dropping sine — the chest-thumping bass.
     const o = ctx.createOscillator(); o.type = 'sine';
-    o.frequency.setValueAtTime((profile.punch ?? 140) * 2.2 * v, t);
-    o.frequency.exponentialRampToValueAtTime((profile.punch ?? 140) * 0.45, t + 0.12);
-    const g2 = ctx.createGain(); this._env(g2, t, 0.002, (profile.body ?? 1) * (sup ? 0.6 : 1.4), 0.16);
-    o.connect(g2).connect(out); o.start(t); o.stop(t + 0.3);
+    o.frequency.setValueAtTime((profile.punch ?? 140) * 2.5 * v, t);
+    o.frequency.exponentialRampToValueAtTime((profile.punch ?? 140) * 0.35, t + 0.14);
+    const g2 = ctx.createGain(); this._env(g2, t, 0.0015, (profile.body ?? 1) * (sup ? 0.6 : 1.6), 0.18);
+    o.connect(g2).connect(out); o.start(t); o.stop(t + 0.35);
 
-    // 3) Noise crack / body.
-    const n3 = this._noiseSrc(t, 0.4);
+    // 2b) Sub-harmonic: adds solidity to the bass punch (octave below).
+    if (!sup) {
+      const oSub = ctx.createOscillator(); oSub.type = 'sine';
+      oSub.frequency.setValueAtTime((profile.punch ?? 140) * 1.1 * v, t);
+      oSub.frequency.exponentialRampToValueAtTime((profile.punch ?? 140) * 0.2, t + 0.2);
+      const gSub = ctx.createGain(); this._env(gSub, t, 0.003, (profile.body ?? 1) * 0.65, 0.22);
+      oSub.connect(gSub).connect(out); oSub.start(t); oSub.stop(t + 0.4);
+    }
+
+    // 3) Mid-frequency body: pink noise through a resonant bandpass — the "weight" of the gun.
+    const n3b = this._pinkSrc(t, 0.35);
+    const bpMid = ctx.createBiquadFilter(); bpMid.type = 'bandpass';
+    bpMid.frequency.setValueAtTime((profile.crack ?? 1400) * 0.5 * v, t);
+    bpMid.frequency.exponentialRampToValueAtTime((profile.crack ?? 1400) * 0.2, t + 0.2);
+    bpMid.Q.value = 0.5;
+    const g3b = ctx.createGain(); this._env(g3b, t, 0.002, sup ? 0.35 : 0.85, (profile.tail ?? 0.25) * 0.8);
+    n3b.connect(bpMid).connect(g3b).connect(out);
+
+    // 4) Noise crack / high body: this is the "bark" — the character of the weapon.
+    const n3 = this._noiseSrc(t, 0.5);
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
     bp.frequency.setValueAtTime((profile.crack ?? 1400) * v, t);
-    bp.frequency.exponentialRampToValueAtTime((profile.crack ?? 1400) * 0.35, t + 0.25);
-    bp.Q.value = 0.7;
-    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = sup ? 2200 : 12000;
-    const g3 = ctx.createGain(); this._env(g3, t, 0.001, sup ? 0.6 : 1.6, (profile.tail ?? 0.25) * (sup ? 0.5 : 1));
+    bp.frequency.exponentialRampToValueAtTime((profile.crack ?? 1400) * 0.3, t + 0.3);
+    bp.Q.value = 0.8;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = sup ? 2200 : 14000;
+    const g3 = ctx.createGain(); this._env(g3, t, 0.0008, sup ? 0.6 : 1.8, (profile.tail ?? 0.25) * (sup ? 0.5 : 1.1));
     n3.connect(bp).connect(lp).connect(g3).connect(out);
 
-    // 4) Mechanical action clack (bolt / slide), always heard locally.
+    // 5) Supersonic crack (high-freq transient, like a whip) — adds bite to rifle-calibre weapons.
+    if (!sup && (profile.crack ?? 1400) > 1000) {
+      const nCrack = this._noiseSrc(t + 0.0005, 0.015);
+      const hpCrack = ctx.createBiquadFilter(); hpCrack.type = 'highpass'; hpCrack.frequency.value = 6000;
+      const gCrack = ctx.createGain(); this._env(gCrack, t + 0.0005, 0.0002, 0.55, 0.012);
+      nCrack.connect(hpCrack).connect(gCrack).connect(out);
+    }
+
+    // 6) Mechanical action clack (bolt / slide), always heard locally.
     if (!pos && profile.mech !== 0) {
       const tm = t + (profile.mechDelay ?? 0.035);
-      const n4 = this._noiseSrc(tm, 0.05);
+      const n4 = this._noiseSrc(tm, 0.06);
       const bp4 = ctx.createBiquadFilter(); bp4.type = 'bandpass'; bp4.frequency.value = 3200 * v; bp4.Q.value = 6;
-      const g4 = ctx.createGain(); this._env(g4, tm, 0.001, 0.35 * (profile.mech ?? 1), 0.04);
+      const g4 = ctx.createGain(); this._env(g4, tm, 0.001, 0.4 * (profile.mech ?? 1), 0.045);
       n4.connect(bp4).connect(g4).connect(out);
+      // Secondary mech click (spring return, adds realism).
+      const n4b = this._noiseSrc(tm + 0.015, 0.03);
+      const bp4b = ctx.createBiquadFilter(); bp4b.type = 'bandpass'; bp4b.frequency.value = 5500 * v; bp4b.Q.value = 10;
+      const g4b = ctx.createGain(); this._env(g4b, tm + 0.015, 0.0005, 0.18 * (profile.mech ?? 1), 0.025);
+      n4b.connect(bp4b).connect(g4b).connect(out);
     }
   }
 
@@ -282,15 +367,25 @@ export class Audio {
   impact(pos, surface = 'concrete') {
     if (!this.ctx) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
-    const out = this._out(pos, 0.7, { reverb: 0.2, ref: 2, rolloff: 1.4 });
+    const out = this._out(pos, 0.8, { reverb: 0.22, ref: 2.2, rolloff: 1.3 });
     const f = { concrete: 2200, metal: 3800, wood: 900, dirt: 600, flesh: 400, glass: 5000 }[surface] || 2000;
+    
+    // High-impact transient snap (the slap of bullet striking material)
     const n = this._noiseSrc(t, 0.1);
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = surface === 'metal' ? 9 : 1.5;
-    const g = ctx.createGain(); this._env(g, t, 0.001, 0.8, surface === 'metal' ? 0.25 : 0.08);
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = surface === 'metal' ? 8 : 1.6;
+    const g = ctx.createGain(); this._env(g, t, 0.0008, 0.9, surface === 'metal' ? 0.22 : 0.09);
     n.connect(bp).connect(g).connect(out);
+
+    // Low-end kinetic thud: gives bullet impacts realistic punch and mass
+    const oThud = ctx.createOscillator(); oThud.type = 'sine';
+    oThud.frequency.setValueAtTime(surface === 'metal' ? 180 : 130, t);
+    oThud.frequency.exponentialRampToValueAtTime(38, t + 0.07);
+    const gThud = ctx.createGain(); this._env(gThud, t, 0.001, surface === 'metal' ? 0.35 : 0.5, 0.08);
+    oThud.connect(gThud).connect(out); oThud.start(t); oThud.stop(t + 0.15);
+
     if (surface === 'metal') {
-      const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = 2800 + Math.random() * 1500;
-      const g2 = ctx.createGain(); this._env(g2, t, 0.001, 0.12, 0.3);
+      const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = 2600 + Math.random() * 1200;
+      const g2 = ctx.createGain(); this._env(g2, t, 0.001, 0.18, 0.32);
       o.connect(g2).connect(out); o.start(t); o.stop(t + 0.35);
     }
   }
@@ -299,12 +394,26 @@ export class Audio {
   whiz(pos) {
     if (!this.ctx) return;
     const ctx = this.ctx, t = ctx.currentTime + 0.001;
-    const out = this._out(pos, 0.5, { reverb: 0.05, ref: 1 });
-    const n = this._noiseSrc(t, 0.15);
-    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 3;
-    bp.frequency.setValueAtTime(5000, t); bp.frequency.exponentialRampToValueAtTime(1200, t + 0.14);
-    const g = ctx.createGain(); this._env(g, t, 0.01, 0.7, 0.13);
+    const out = this._out(pos, 0.75, { reverb: 0.1, ref: 1.5 });
+    
+    // 1) Supersonic whip-like snap (transient)
+    const nCrack = this._noiseSrc(t, 0.018);
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 4500;
+    const gCrack = ctx.createGain(); this._env(gCrack, t, 0.0003, 1.0, 0.014);
+    nCrack.connect(hp).connect(gCrack).connect(out);
+
+    // 2) Doppler zip
+    const n = this._noiseSrc(t + 0.002, 0.14);
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 4;
+    bp.frequency.setValueAtTime(5600, t + 0.002); bp.frequency.exponentialRampToValueAtTime(900, t + 0.12);
+    const g = ctx.createGain(); this._env(g, t + 0.002, 0.006, 0.8, 0.11);
     n.connect(bp).connect(g).connect(out);
+
+    // 3) Low pressure wave
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(280, t + 0.004); o.frequency.exponentialRampToValueAtTime(65, t + 0.08);
+    const go = ctx.createGain(); this._env(go, t + 0.004, 0.002, 0.45, 0.08);
+    o.connect(go).connect(out); o.start(t + 0.004); o.stop(t + 0.12);
   }
 
   ui(type) {

@@ -38,6 +38,7 @@ export class Input {
     this.wheel = 0;
     this.locked = false;
     this.enabled = true;
+    this.touchActive = false;
     this.onLockChange = null;
 
     addEventListener('keydown', (e) => {
@@ -63,10 +64,12 @@ export class Input {
     });
     document.addEventListener('pointerlockchange', () => {
       this.locked = document.pointerLockElement === element;
-      if (!this.locked) this.clear();
+      if (!this.locked && !this.touchActive) this.clear();
       this.onLockChange?.(this.locked);
     });
-    addEventListener('blur', () => this.clear());
+    addEventListener('blur', () => {
+      if (!this.touchActive) this.clear();
+    });
   }
 
   lock() {
@@ -76,6 +79,9 @@ export class Input {
   }
 
   unlock() { document.exitPointerLock?.(); }
+
+  press(code) { this._press(code); }
+  release(code) { this._release(code); }
 
   _press(code) {
     if (!this.down.has(code)) this.pressed.add(code);

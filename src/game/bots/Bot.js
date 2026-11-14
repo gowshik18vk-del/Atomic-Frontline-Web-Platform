@@ -575,11 +575,24 @@ export class Bot {
       g.ballistics.fire(this, eye, d, w.stats, { tracer: i === 0 && Math.random() < 0.5, pellet: pellets > 1, tracerFrom: muzzle });
     }
     g.effects.muzzleFlash(muzzle, aimDir, w.stats.pellets > 1 ? 1.4 : 1, w.stats.suppressed);
-    const distant = `${w.stats.sample}_far`;
-    if (g.audio.has(distant)) {
-      g.audio.play(distant, { pos: muzzle, volume: 0.92, pitch: w.stats.samplePitch ?? 1, pitchVar: 0.07, reverb: 0.18, ref: 18, rolloff: 0.75 });
-      g.audio.gunshot({ ...w.stats.sound, volume: 0.24, body: 0.45, tail: 0.18 }, muzzle);
-    } else g.audio.gunshot(w.stats.sound, muzzle);
+    const distToPlayer = muzzle.distanceTo(g.player.position);
+    const sample = w.stats.sample;
+    const worldKey = `${sample}_world`;
+    const farKey = `${sample}_far`;
+    if (distToPlayer < 32 && g.audio.has(worldKey)) {
+      // Close/mid combat: full punchy 3D world sample with layered snap
+      g.audio.play(worldKey, { pos: muzzle, volume: 1.0, pitch: w.stats.samplePitch ?? 1, pitchVar: 0.05, reverb: 0.25, ref: 10, rolloff: 0.95 });
+      g.audio.gunshot({ ...w.stats.sound, volume: 0.45, body: 0.75, tail: 0.25 }, muzzle);
+    } else if (g.audio.has(farKey)) {
+      // Distant combat: distant sample with environmental reverb and air absorption
+      g.audio.play(farKey, { pos: muzzle, volume: 1.05, pitch: w.stats.samplePitch ?? 1, pitchVar: 0.06, reverb: 0.35, ref: 22, rolloff: 0.8 });
+      g.audio.gunshot({ ...w.stats.sound, volume: 0.3, body: 0.45, tail: 0.22 }, muzzle);
+    } else if (g.audio.has(worldKey)) {
+      g.audio.play(worldKey, { pos: muzzle, volume: 0.9, pitch: w.stats.samplePitch ?? 1, pitchVar: 0.05, reverb: 0.35, ref: 14, rolloff: 0.9 });
+      g.audio.gunshot({ ...w.stats.sound, volume: 0.35, body: 0.5, tail: 0.2 }, muzzle);
+    } else {
+      g.audio.gunshot(w.stats.sound, muzzle);
+    }
     g.alertBots(this, w.stats.suppressed ? 15 : 70);
     this.model?.onFire(this);
   }

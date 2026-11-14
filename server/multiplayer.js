@@ -25,6 +25,7 @@ wss.on('connection', ws => {
     if (m.type === 'voice-ready') broadcast(ws.room, { type: 'voice-ready', id: ws.id }, ws);
     if (m.type === 'choose-mode' && ws.id === room.hostId && ['duel', 'tdm'].includes(m.mode)) broadcast(ws.room, { type: 'match-mode', mode: m.mode, by: ws.id });
     if (m.type === 'shot' && m.shot && ['origin','dir'].every(k=>Array.isArray(m.shot[k])&&m.shot[k].length===3&&m.shot[k].every(Number.isFinite))) broadcast(ws.room,{type:'shot',id:ws.id,team:me.team,shot:m.shot},ws);
+    if (m.type === 'player-down' && typeof m.killer === 'string' && room.has(m.killer) && m.killer !== ws.id) broadcast(ws.room,{type:'player-down',victim:ws.id,killer:m.killer},ws);
     if (m.type === 'signal' && typeof m.to === 'string') { const target = room.get(m.to); if (target) send(target.ws, { type: 'signal', from: ws.id, signal: m.signal }); }
   });
   ws.on('close', () => { if (ws.room) { const r = rooms.get(ws.room); r?.delete(ws.id); if(r?.hostId===ws.id)r.hostId=r.keys().next().value||null; broadcast(ws.room, { type: 'peer-left', id: ws.id, count:r?.size||0, hostId:r?.hostId }); if (!r?.size) rooms.delete(ws.room); } });

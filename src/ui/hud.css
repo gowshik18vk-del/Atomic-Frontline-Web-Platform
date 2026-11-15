@@ -2810,10 +2810,384 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   .cinematic-flex { flex-direction: column; align-items: stretch; }
 }
 
-#supply-status {
-  position: fixed; left: 22px; bottom: 116px; z-index: 8; padding: 7px 10px;
-  color: rgba(238, 239, 232, .88); background: rgba(8, 12, 14, .72);
-  border: 1px solid rgba(214, 164, 61, .45); border-radius: 3px;
-  font: 700 11px/1.2 var(--font); letter-spacing: .1em; pointer-events: none;
+.empty-state-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 30px 20px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px dashed rgba(214, 164, 61, 0.25);
+  border-radius: 6px;
+  color: rgba(255, 255, 255, 0.7);
+  width: 100%;
 }
-@media (max-width: 700px) { #supply-status { left: 10px; bottom: 96px; font-size: 9px; } }
+
+.empty-state-icon {
+  font-size: 28px;
+  margin-bottom: 8px;
+  opacity: 0.8;
+}
+
+.empty-state-notice strong {
+  font: 800 13px var(--font);
+  color: #ffd152;
+  letter-spacing: 0.15em;
+  margin-bottom: 6px;
+}
+
+.empty-state-notice p {
+  font: 600 11px var(--font);
+  color: rgba(255, 255, 255, 0.5);
+  max-width: 320px;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.search-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 18px;
+  font: 700 11px var(--font);
+  letter-spacing: 0.12em;
+  color: #ffd152;
+}
+
+/* ==========================================================================
+   Tactical BR Quick Slots, Healing Channel, Loot Drawer & Tactical Map
+   ========================================================================== */
+.quick-slots-bar {
+  position: fixed;
+  left: 20px;
+  bottom: 110px;
+  display: flex;
+  gap: 8px;
+  z-index: 10;
+  pointer-events: auto;
+}
+
+.qs-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(14, 18, 20, 0.82);
+  border: 1px solid rgba(214, 164, 61, 0.35);
+  border-radius: 4px;
+  padding: 6px 10px;
+  color: #eeeeee;
+  font: 700 12px var(--font);
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  transition: all 0.15s ease;
+  backdrop-filter: blur(6px);
+}
+
+.qs-item:hover {
+  border-color: #ffd152;
+  background: rgba(26, 32, 36, 0.92);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(255, 200, 61, 0.25);
+}
+
+.qs-key {
+  display: inline-block;
+  background: rgba(214, 164, 61, 0.2);
+  color: #ffd152;
+  border: 1px solid rgba(214, 164, 61, 0.5);
+  border-radius: 3px;
+  padding: 1px 5px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.qs-icon { font-size: 14px; }
+.qs-count { color: #fff; font-weight: 800; }
+.qs-map { border-color: rgba(0, 212, 255, 0.4); }
+.qs-map:hover { border-color: #00f0ff; box-shadow: 0 6px 16px rgba(0, 212, 255, 0.25); }
+.qs-map .qs-key { background: rgba(0, 212, 255, 0.2); color: #00f0ff; border-color: rgba(0, 212, 255, 0.5); }
+
+/* Healing Channel Progress Bar */
+.healing-channel-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24vh;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: rgba(10, 14, 16, 0.88);
+  border: 1px solid rgba(76, 255, 120, 0.45);
+  border-radius: 4px;
+  padding: 10px 18px;
+  min-width: 280px;
+  z-index: 12;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.7), 0 0 16px rgba(76, 255, 120, 0.2);
+}
+
+.healing-channel-bar .hb-lbl {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  font: 800 12px var(--font);
+  letter-spacing: 0.12em;
+  color: #4cff78;
+}
+
+.healing-channel-bar .hb-track {
+  width: 100%;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  overflow: hidden;
+  position: relative;
+}
+
+.healing-channel-bar .hb-fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #2b9e4a, #52ff84);
+  box-shadow: 0 0 10px #52ff84;
+  transition: width 0.08s linear;
+}
+
+.healing-channel-bar small {
+  font: 700 9.5px var(--font);
+  letter-spacing: 0.14em;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+/* BR Status Box */
+.br-status-box {
+  position: fixed;
+  top: 72px;
+  right: 20px;
+  display: flex;
+  gap: 8px;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.br-stat-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: rgba(12, 16, 18, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+  padding: 4px 10px;
+  backdrop-filter: blur(4px);
+}
+
+.br-stat-pill .br-lbl {
+  font: 700 9px var(--font);
+  letter-spacing: 0.15em;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.br-stat-pill b {
+  font: 800 16px var(--font);
+  color: #ffc83d;
+  letter-spacing: 0.08em;
+}
+
+.br-stat-pill.zone b { color: #00d4ff; }
+.br-stat-pill.zone.shrinking { border-color: rgba(255, 120, 0, 0.6); }
+.br-stat-pill.zone.shrinking b { color: #ff7700; animation: pulse 1s infinite; }
+
+/* Toxic Storm Alert Overlay */
+.storm-alert-overlay {
+  position: fixed;
+  inset: 0;
+  border: 12px solid rgba(255, 80, 0, 0.55);
+  box-shadow: inset 0 0 60px rgba(255, 60, 0, 0.35);
+  pointer-events: none;
+  z-index: 11;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 16vh;
+}
+
+.sa-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(180, 40, 10, 0.88);
+  border: 1px solid #ff7700;
+  border-radius: 4px;
+  padding: 8px 18px;
+  color: #fff;
+  font: 800 13px var(--font);
+  letter-spacing: 0.14em;
+  box-shadow: 0 0 24px rgba(255, 100, 0, 0.6);
+  animation: pulse 1.2s infinite;
+}
+
+/* Loot Drawer Modal */
+.loot-drawer-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  backdrop-filter: blur(4px);
+}
+
+.ld-panel {
+  background: #111718;
+  border: 1px solid rgba(214, 164, 61, 0.45);
+  border-radius: 6px;
+  width: 90%;
+  max-width: 440px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 20px rgba(214, 164, 61, 0.2);
+}
+
+.ld-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 8px;
+}
+
+.ld-title { font: 800 14px var(--font); color: #ffc83d; letter-spacing: 0.15em; }
+.ld-close { background: none; border: none; color: #aaa; font-size: 20px; cursor: pointer; }
+.ld-close:hover { color: #fff; }
+
+.ld-items {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.ld-item-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 4px;
+  padding: 8px 12px;
+}
+
+.ld-icon { font-size: 20px; }
+.ld-meta { flex: 1; display: flex; flex-direction: column; }
+.ld-meta strong { font: 700 13px var(--font); color: #fff; }
+.ld-meta small { font: 600 10px var(--font); color: rgba(255, 255, 255, 0.5); }
+
+.btn-loot-take {
+  background: rgba(214, 164, 61, 0.2);
+  border: 1px solid #ffc83d;
+  color: #ffc83d;
+  border-radius: 3px;
+  padding: 5px 12px;
+  font: 800 11px var(--font);
+  cursor: pointer;
+  transition: all 0.1s ease;
+}
+
+.btn-loot-take:hover { background: #ffc83d; color: #111; }
+
+.ld-btn-takeall {
+  width: 100%;
+  background: linear-gradient(135deg, #d4a034, #ffc83d);
+  color: #0b1012;
+  border: none;
+  border-radius: 4px;
+  padding: 10px;
+  font: 800 13px var(--font);
+  letter-spacing: 0.18em;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+.ld-btn-takeall:hover { filter: brightness(1.15); }
+.ld-empty { text-align: center; color: rgba(255, 255, 255, 0.4); font: 700 12px var(--font); padding: 18px 0; }
+
+/* Interactive Tactical Map Modal */
+.tactical-map-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.82);
+  z-index: 25;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  backdrop-filter: blur(8px);
+}
+
+.tm-container {
+  background: #0d1214;
+  border: 1px solid rgba(214, 164, 61, 0.45);
+  border-radius: 6px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.9), 0 0 24px rgba(214, 164, 61, 0.25);
+}
+
+.tm-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  padding-bottom: 10px;
+}
+
+.tm-title b { display: block; font: 800 16px var(--font); color: #ffc83d; letter-spacing: 0.14em; }
+.tm-title small { font: 700 10px var(--font); color: rgba(255, 255, 255, 0.5); letter-spacing: 0.12em; }
+
+.tm-legend { display: flex; gap: 14px; font: 700 11px var(--font); color: rgba(255, 255, 255, 0.8); }
+.tm-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+.tm-dot.white { background: #ffffff; box-shadow: 0 0 6px #fff; }
+.tm-dot.cyan { background: #00d4ff; box-shadow: 0 0 6px #00d4ff; }
+.tm-dot.yellow { background: #ffc83d; box-shadow: 0 0 6px #ffc83d; }
+
+.tm-close {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #fff;
+  border-radius: 3px;
+  padding: 6px 14px;
+  font: 800 11px var(--font);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tm-close:hover { background: #ff4d5a; border-color: #ff4d5a; }
+
+.tm-body {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+#tacticalMapCanvas {
+  max-width: 80vw;
+  max-height: 72vh;
+  border: 1px solid rgba(214, 164, 61, 0.25);
+  border-radius: 4px;
+  background: #090e10;
+}
+
+@media (max-width: 768px) {
+  .quick-slots-bar { left: 10px; bottom: 84px; gap: 5px; }
+  .qs-item { padding: 4px 7px; font-size: 11px; }
+  .br-status-box { top: 58px; right: 10px; }
+  .tm-legend { display: none; }
+  #tacticalMapCanvas { max-width: 92vw; max-height: 60vh; }
+}

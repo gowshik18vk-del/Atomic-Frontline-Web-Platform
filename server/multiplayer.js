@@ -61,6 +61,22 @@ async function saveProfiles() {
 const api = createServer(async (req, res) => {
   const pathname = new URL(req.url, 'http://localhost').pathname;
   if (req.method === 'GET' && pathname === '/api/config') return reply(res, 200, { googleClientId: GOOGLE_CLIENT_ID || '' });
+  if (req.method === 'GET' && pathname === '/api/players/search') {
+    const q = (new URL(req.url, 'http://localhost').searchParams.get('q') || '').trim().toLowerCase();
+    if (!q || q.length < 2) return reply(res, 200, { results: [] });
+    const matches = [];
+    for (const [id, prof] of Object.entries(profiles)) {
+      if (prof.name && prof.name.toLowerCase().includes(q)) {
+        matches.push({ id, name: prof.name, isOnline: onlineNames.has(prof.name.toLowerCase()), level: prof.stats?.wins ? Math.max(1, Math.floor(prof.stats.wins / 2) + 1) : 1 });
+      }
+    }
+    for (const [nameKey, ws] of onlineNames.entries()) {
+      if (nameKey.includes(q) && !matches.some(m => m.name.toLowerCase() === nameKey)) {
+        matches.push({ id: ws.id, name: ws.playerName, isOnline: true, level: 1 });
+      }
+    }
+    return reply(res, 200, { results: matches.slice(0, 10) });
+  }
   if (req.method !== 'POST' || !['/api/auth/google', '/api/profile/name'].includes(pathname)) return reply(res, 404, { error: 'Not found' });
   try {
     const input = await bodyJson(req);

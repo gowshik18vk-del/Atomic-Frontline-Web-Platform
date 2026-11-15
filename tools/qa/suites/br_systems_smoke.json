@@ -1,0 +1,16 @@
+{
+  "tag": "br-systems-smoke",
+  "lofi": true,
+  "match": false,
+  "timeoutS": 900,
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "views": [
+    {
+      "name": "inventory-wave-zone",
+      "shot": false,
+      "frames": 1,
+      "eval": "(async()=>{const g=__game; await g.startMatch('tdm','airdrop'); g.paused=false; const inv=g.inventorySystem; g.player.health=80; inv.supplies.medkit=1; const started=inv.startUse('medkit'); __qa.sim(4.5); const healing={started,hp:g.player.health,medkits:inv.get('medkit'),channeling:!!inv.channeling}; const alive=g.bots.slice(); for(const b of alive){b.alive=false;b.respawnTimer=999;} g.spawnManager.waveState='active'; g.spawnManager.update(1/30); const wave1={wave:g.spawnManager.wave,state:g.spawnManager.waveState,left:g.spawnManager.enemiesRemaining}; g.spawnManager.update(g.spawnManager.spawnCooldown+0.1); const wave2={wave:g.spawnManager.wave,state:g.spawnManager.waveState,left:g.spawnManager.enemiesRemaining,alive:g.bots.filter(b=>b.alive).length}; const zone=g.zoneCircle; const active=zone.active; zone.phaseTimer=0.01; zone.update(0.1); const zoneState={active,phase:zone.phase,shrinking:zone.isShrinking,radius:zone.currentRadius}; window.__brSmoke={healing,wave1,wave2,zoneState,errors:__qa.nanScan()};})()",
+      "read": "window.__brSmoke"
+    }
+  ]
+}

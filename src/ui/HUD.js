@@ -1,4 +1,5 @@
 import { DEG } from '../core/MathUtil.js';
+import { BR_LANDMARKS } from '../world/Level.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -78,7 +79,56 @@ export class HUD {
         <div class="streak"><span class="lbl">STREAK</span><span class="pips"></span><span class="uavtag">UAV</span></div>
         <div class="row"><div class="hp">200</div><div class="bars"><div class="bar"><i class="ghost"></i><i class="fill"></i><div class="ticks"></div></div><div class="stamina"><i></i></div></div></div>
       </div>
-      <div id="supply-status"><span>FIELD SUPPLIES</span><b>H MEDKIT 0</b><b>J BANDAGE 0</b></div>
+      <div id="quickSlots" class="quick-slots-bar">
+        <button type="button" class="qs-item" data-use-item="medkit" title="Field Medkit [4 / H]"><span class="qs-key">4</span><span class="qs-icon">🩹+</span><span class="qs-count" id="qsMedkit">1</span></button>
+        <button type="button" class="qs-item" data-use-item="bandage" title="Tactical Bandage [5 / J]"><span class="qs-key">5</span><span class="qs-icon">🩹</span><span class="qs-count" id="qsBandage">3</span></button>
+        <button type="button" class="qs-item" data-use-item="armor" title="Armor Plate [6]"><span class="qs-key">6</span><span class="qs-icon">🛡️</span><span class="qs-count" id="qsArmor">1</span></button>
+        <button type="button" class="qs-item qs-map" id="btnToggleMap" title="Tactical Map [M]"><span class="qs-key">M</span><span class="qs-icon">🗺️</span><span class="qs-count">MAP</span></button>
+      </div>
+      <div id="healingBar" class="healing-channel-bar" style="display:none">
+        <div class="hb-lbl"><span class="hb-title">USING FIELD MEDKIT</span><span class="hb-time">3.2s</span></div>
+        <div class="hb-track"><i class="hb-fill" style="width:0%"></i></div>
+        <small>MOVE SLOWLY · SPRINTING CANCELS HEALING</small>
+      </div>
+      <div id="brStatus" class="br-status-box" style="display:none">
+        <div class="br-stat-pill"><span class="br-lbl">SURVIVORS</span><b id="brSurvivors">4</b></div>
+        <div class="br-stat-pill"><span class="br-lbl">WAVE</span><b id="brWave">01</b></div>
+        <div class="br-stat-pill zone" id="brZoneBox"><span class="br-lbl">SAFE ZONE</span><b id="brZoneTimer">0:45</b></div>
+      </div>
+      <div id="stormAlert" class="storm-alert-overlay" style="display:none">
+        <div class="sa-box"><span class="sa-icon">⚠️</span><span>OUTSIDE SAFE ZONE · RETURN IMMEDIATELY</span><b id="saDist">35M</b></div>
+      </div>
+      <div id="lootDrawer" class="loot-drawer-modal" style="display:none">
+        <div class="ld-panel">
+          <div class="ld-head">
+            <span class="ld-title">📦 ENEMY SUPPLY CRATE</span>
+            <button type="button" class="ld-close" id="btnLootClose">×</button>
+          </div>
+          <div class="ld-items" id="ldItemsList"></div>
+          <div class="ld-foot">
+            <button type="button" class="ld-btn-takeall" id="btnLootTakeAll">TAKE ALL [SPACE]</button>
+          </div>
+        </div>
+      </div>
+      <div id="tacticalMapModal" class="tactical-map-modal" style="display:none">
+        <div class="tm-container">
+          <div class="tm-head">
+            <div class="tm-title">
+              <b>WARZONE TACTICAL MAP</b>
+              <small>AIRDROP SATELLITE TELEMETRY // SECTOR OVERVIEW</small>
+            </div>
+            <div class="tm-legend">
+              <span><i class="tm-dot white"></i> SAFE ZONE</span>
+              <span><i class="tm-dot cyan"></i> STORM WALL</span>
+              <span><i class="tm-dot yellow"></i> YOUR POSITION</span>
+            </div>
+            <button type="button" class="tm-close" id="btnTacticalMapClose">CLOSE [M / ESC]</button>
+          </div>
+          <div class="tm-body">
+            <canvas id="tacticalMapCanvas" width="680" height="680"></canvas>
+          </div>
+        </div>
+      </div>
       <div id="ammo"><div class="weapon"><span class="name"></span><span class="mode"></span></div><div class="count"><span class="mag">30</span><span class="reserve">120</span></div><div class="bullets"></div><div class="equip"></div></div>
       <div id="death">
         <div class="by">ELIMINATED BY</div>
@@ -126,7 +176,12 @@ export class HUD {
       cross: $('#crosshair', r), hit: $('#hitmarker', r), mag: $('#ammo .mag', r), reserve: $('#ammo .reserve', r),
       wname: $('#ammo .weapon .name', r), mode: $('#ammo .weapon .mode', r), bullets: $('#ammo .bullets', r), equip: $('#ammo .equip', r),
       hp: $('#health .hp', r), hfill: $('#health .fill', r), hghost: $('#health .ghost', r), health: $('#health', r),
-      supplies: $('#supply-status', r),
+      qsMedkit: $('#qsMedkit', r), qsBandage: $('#qsBandage', r), qsArmor: $('#qsArmor', r),
+      healingBar: $('#healingBar', r), hbFill: $('#healingBar .hb-fill', r), hbTime: $('#healingBar .hb-time', r), hbTitle: $('#healingBar .hb-title', r),
+      brStatus: $('#brStatus', r), brSurvivors: $('#brSurvivors', r), brWave: $('#brWave', r), brZoneTimer: $('#brZoneTimer', r), brZoneBox: $('#brZoneBox', r),
+      stormAlert: $('#stormAlert', r), saDist: $('#saDist', r),
+      lootDrawer: $('#lootDrawer', r), ldItemsList: $('#ldItemsList', r), btnLootTakeAll: $('#btnLootTakeAll', r), btnLootClose: $('#btnLootClose', r),
+      tacticalMapModal: $('#tacticalMapModal', r), tacticalMapCanvas: $('#tacticalMapCanvas', r), btnTacticalMapClose: $('#btnTacticalMapClose', r), btnToggleMap: $('#btnToggleMap', r),
       stamina: $('#health .stamina i', r), streak: $('#health .streak', r), streakPips: $('#health .streak .pips', r),
       feed: $('#killfeed', r), prompt: $('#prompt', r), banner: $('#banner', r),
       damage: $('#damage', r), blood: $('#bloodVignette', r), flash: $('#flashbang', r), deathfx: $('#deathfx', r), spawnfade: $('#spawnfade', r),
@@ -155,6 +210,32 @@ export class HUD {
     this.el.btnDeployChute?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.game.airdrop?.deployParachute();
+    });
+
+    // Quick consumable slots click handlers
+    r.querySelectorAll('[data-use-item]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const type = btn.dataset.useItem;
+        this.game.inventorySystem?.startUse(type);
+      });
+    });
+
+    this.el.btnToggleMap?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleTacticalMap();
+    });
+    this.el.btnTacticalMapClose?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.toggleTacticalMap(false);
+    });
+    this.el.btnLootClose?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.closeLootDrawer();
+    });
+    this.el.btnLootTakeAll?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._onLootAction?.('take_all');
     });
     // Health bar ticks (every 25 hp).
     $('#health .ticks', r).innerHTML = '<i></i><i></i><i></i>';
@@ -580,6 +661,23 @@ export class HUD {
         if (firing) { ctx.strokeStyle = 'rgba(255,77,90,0.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, z, 7 + (((g.time * 20) % 10 + 10) % 10), 0, Math.PI * 2); ctx.stroke(); }
       }
     }
+    // Safe Zone & Shrinking Storm Ring on minimap
+    if (g.zoneCircle?.active) {
+      const zc = g.zoneCircle;
+      // White designated safe zone
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc((zc.targetRadius ? zc.nextCenter.x : zc.center.x) * k, (zc.targetRadius ? zc.nextCenter.y : zc.center.y) * k, (zc.targetRadius || zc.currentRadius) * k, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Current collapsing storm wall
+      ctx.strokeStyle = zc.isShrinking ? 'rgba(255, 120, 0, 0.95)' : 'rgba(0, 220, 255, 0.85)';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.arc(zc.center.x * k, zc.center.y * k, zc.currentRadius * k, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
     // UAV sweep.
     if (uav) {
@@ -638,6 +736,236 @@ export class HUD {
     this.el.airdropHud.style.display = active ? 'flex' : 'none';
     if (active && this.el.altNum) {
       this.el.altNum.textContent = `${Math.max(0, Math.round(altitude))} M`;
+    }
+  }
+
+  // ---------------- Tactical BR & Supplies System ----------------
+  setChanneling(active, name = '', progress = 0, remaining = 0) {
+    if (!this.el.healingBar) return;
+    this.el.healingBar.style.display = active ? 'flex' : 'none';
+    if (active) {
+      if (this.el.hbTitle) this.el.hbTitle.textContent = name;
+      if (this.el.hbTime) this.el.hbTime.textContent = `${remaining.toFixed(1)}s`;
+      if (this.el.hbFill) this.el.hbFill.style.width = `${Math.round(progress * 100)}%`;
+    }
+  }
+
+  updateInventory(supplies = {}) {
+    if (this.el.qsMedkit) this.el.qsMedkit.textContent = supplies.medkit ?? 0;
+    if (this.el.qsBandage) this.el.qsBandage.textContent = supplies.bandage ?? 0;
+    if (this.el.qsArmor) this.el.qsArmor.textContent = supplies.armor ?? 0;
+  }
+
+  setWaveInfo(wave = 1, remaining = 0) {
+    if (!this.el.brStatus) return;
+    this.el.brStatus.style.display = 'flex';
+    if (this.el.brWave) this.el.brWave.textContent = String(wave).padStart(2, '0');
+    if (this.el.brSurvivors) this.el.brSurvivors.textContent = String(remaining);
+  }
+
+  setZoneState(zoneData) {
+    if (!this.el.brStatus || !zoneData) return;
+    this.el.brStatus.style.display = 'flex';
+    if (this.el.brZoneTimer) {
+      const m = Math.floor(zoneData.timer / 60);
+      const s = String(zoneData.timer % 60).padStart(2, '0');
+      this.el.brZoneTimer.textContent = zoneData.isShrinking ? `COLLAPSE ${m}:${s}` : `${m}:${s}`;
+    }
+    if (this.el.brZoneBox) {
+      this.el.brZoneBox.classList.toggle('shrinking', !!zoneData.isShrinking);
+    }
+  }
+
+  setStormAlert(active, dist = 0) {
+    if (!this.el.stormAlert) return;
+    this.el.stormAlert.style.display = active ? 'flex' : 'none';
+    if (active && this.el.saDist) {
+      this.el.saDist.textContent = `${Math.max(1, dist)}M TO SAFETY`;
+    }
+  }
+
+  showLootDrawer(contents = {}, onAction) {
+    if (!this.el.lootDrawer) return;
+    this._onLootAction = onAction;
+    this.el.lootDrawer.style.display = 'flex';
+    this.updateLootDrawer(contents);
+  }
+
+  updateLootDrawer(contents = {}) {
+    if (!this.el.ldItemsList) return;
+    const items = [];
+    if (contents.weaponName) items.push({ key: 'weapon', label: contents.weaponName, icon: '🔫', count: 1 });
+    if (contents.medkit > 0) items.push({ key: 'medkit', label: 'Field Medkit', icon: '🩹+', count: contents.medkit });
+    if (contents.bandage > 0) items.push({ key: 'bandage', label: 'Tactical Bandage', icon: '🩹', count: contents.bandage });
+    if (contents.armor > 0) items.push({ key: 'armor', label: 'Armor Plate', icon: '🛡️', count: contents.armor });
+    if (contents.ammo > 0) items.push({ key: 'ammo', label: 'Combat Rounds', icon: '📦', count: contents.ammo });
+    if (contents.grenade > 0) items.push({ key: 'grenade', label: 'Frag Grenade', icon: '💣', count: contents.grenade });
+
+    if (items.length === 0) {
+      this.el.ldItemsList.innerHTML = '<p class="ld-empty">CRATE EMPTIED</p>';
+      return;
+    }
+
+    this.el.ldItemsList.innerHTML = items.map((it) => `
+      <div class="ld-item-row" data-loot-key="${it.key}">
+        <span class="ld-icon">${it.icon}</span>
+        <div class="ld-meta">
+          <strong>${esc(it.label)}</strong>
+          <small>QUANTITY: ${it.count}</small>
+        </div>
+        <button type="button" class="btn-loot-take" data-take="${it.key}">TAKE</button>
+      </div>
+    `).join('');
+
+    this.el.ldItemsList.querySelectorAll('[data-take]').forEach((b) => {
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._onLootAction?.('take_item', b.dataset.take);
+      });
+    });
+  }
+
+  closeLootDrawer() {
+    if (this.el.lootDrawer) this.el.lootDrawer.style.display = 'none';
+    this._onLootAction = null;
+  }
+
+  toggleTacticalMap(force) {
+    if (!this.el.tacticalMapModal) return;
+    const isVisible = this.el.tacticalMapModal.style.display === 'flex';
+    const next = force !== undefined ? force : !isVisible;
+    this.el.tacticalMapModal.style.display = next ? 'flex' : 'none';
+    if (next) {
+      this.drawTacticalMap();
+    }
+  }
+
+  drawTacticalMap() {
+    const canvas = this.el.tacticalMapCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const g = this.game, p = g.player;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Map world coordinates: X: -50 to 270 (320m), Z: -150 to 170 (320m)
+    const mapMinX = -50, mapMaxX = 270;
+    const mapMinZ = -150, mapMaxZ = 170;
+    const worldW = mapMaxX - mapMinX, worldH = mapMaxZ - mapMinZ;
+
+    const toCanvasX = (wx) => ((wx - mapMinX) / worldW) * (W - 80) + 40;
+    const toCanvasY = (wz) => ((wz - mapMinZ) / worldH) * (H - 80) + 40;
+    const toCanvasR = (r) => (r / worldW) * (W - 80);
+
+    // Background terrain
+    ctx.fillStyle = '#111718';
+    ctx.fillRect(0, 0, W, H);
+
+    // Tactical Grid lines (A1..F6)
+    ctx.strokeStyle = 'rgba(214, 164, 61, 0.12)';
+    ctx.lineWidth = 1;
+    const cols = 6, rows = 6;
+    for (let c = 0; c <= cols; c++) {
+      const x = 40 + c * ((W - 80) / cols);
+      ctx.beginPath(); ctx.moveTo(x, 40); ctx.lineTo(x, H - 40); ctx.stroke();
+      if (c < cols) {
+        ctx.fillStyle = 'rgba(214, 164, 61, 0.4)';
+        ctx.font = '700 12px Barlow Condensed, sans-serif';
+        ctx.fillText(String.fromCharCode(65 + c), x + ((W - 80) / cols) / 2 - 4, 28);
+      }
+    }
+    for (let r = 0; r <= rows; r++) {
+      const y = 40 + r * ((H - 80) / rows);
+      ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W - 40, y); ctx.stroke();
+      if (r < rows) {
+        ctx.fillStyle = 'rgba(214, 164, 61, 0.4)';
+        ctx.font = '700 12px Barlow Condensed, sans-serif';
+        ctx.fillText(String(r + 1), 20, y + ((H - 80) / rows) / 2 + 4);
+      }
+    }
+
+    // Roads
+    ctx.strokeStyle = '#273438';
+    ctx.lineWidth = 10;
+    // Highway N-S
+    ctx.beginPath(); ctx.moveTo(toCanvasX(110), toCanvasY(-140)); ctx.lineTo(toCanvasX(110), toCanvasY(150)); ctx.stroke();
+    // Highway E-W
+    ctx.beginPath(); ctx.moveTo(toCanvasX(-30), toCanvasY(0)); ctx.lineTo(toCanvasX(250), toCanvasY(0)); ctx.stroke();
+
+    // Level structures
+    if (g.level?.minimapShapes) {
+      ctx.fillStyle = 'rgba(180, 195, 205, 0.4)';
+      for (const s of g.level.minimapShapes) {
+        const cx = toCanvasX(s.x), cy = toCanvasY(s.z);
+        const sw = (s.w / worldW) * (W - 80), sd = (s.d / worldH) * (H - 80);
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(-s.rot || 0);
+        ctx.fillRect(-sw / 2, -sd / 2, sw, sd);
+        ctx.restore();
+      }
+    }
+
+    // Landmarks & Named POIs
+    for (const lm of BR_LANDMARKS || []) {
+      const lx = toCanvasX(lm.x), ly = toCanvasY(lm.z);
+      ctx.fillStyle = '#ffc83d';
+      ctx.font = '700 12px Barlow Condensed, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${lm.icon} ${lm.name}`, lx, ly - 8);
+      ctx.fillStyle = 'rgba(255, 200, 61, 0.6)';
+      ctx.beginPath(); ctx.arc(lx, ly, 4, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Safe Zone & Storm Ring
+    if (g.zoneCircle?.active) {
+      const zc = g.zoneCircle;
+      // White next safe zone
+      const nextX = toCanvasX(zc.targetRadius ? zc.nextCenter.x : zc.center.x);
+      const nextY = toCanvasY(zc.targetRadius ? zc.nextCenter.y : zc.center.y);
+      const nextR = toCanvasR(zc.targetRadius || zc.currentRadius);
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath(); ctx.arc(nextX, nextY, nextR, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Cyan / Orange collapsing storm wall
+      const curX = toCanvasX(zc.center.x);
+      const curY = toCanvasY(zc.center.y);
+      const curR = toCanvasR(zc.currentRadius);
+      ctx.strokeStyle = zc.isShrinking ? '#ff7700' : '#00d4ff';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(curX, curY, curR, 0, Math.PI * 2); ctx.stroke();
+    }
+
+    // Enemy bots
+    for (const b of g.bots || []) {
+      if (!b.alive) continue;
+      const bx = toCanvasX(b.position.x), by = toCanvasY(b.position.z);
+      ctx.fillStyle = '#ff4d5a';
+      ctx.beginPath(); ctx.arc(bx, by, 5, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Player position & arrow
+    if (p && p.alive) {
+      const px = toCanvasX(p.position.x), py = toCanvasY(p.position.z);
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(-p.yaw);
+      ctx.fillStyle = '#ffc83d';
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -12); ctx.lineTo(8, 8); ctx.lineTo(0, 4); ctx.lineTo(-8, 8);
+      ctx.closePath(); ctx.stroke(); ctx.fill();
+      ctx.restore();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 11px Barlow Condensed, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('YOU', px, py + 18);
     }
   }
 }

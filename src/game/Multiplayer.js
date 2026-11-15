@@ -69,7 +69,7 @@ export class Multiplayer {
           <label class="mp-name">YOUR CALLSIGN <input data-name maxlength="20" value="${this.playerName}" placeholder="Choose your callsign" autocomplete="nickname"></label>
           <div class="mp-add-friend"><input data-friend-name maxlength="20" placeholder="Friend's callsign"><button type="button" data-add-friend>ADD FRIEND</button></div>
           <div class="mp-roster mp-friends" data-friends></div>
-          <p class="mp-empty-friends" data-empty-friends>Add a friend's callsign. When they are online, invite them directly to your squad.</p>
+          <p class="mp-empty-friends" data-empty-friends>You haven't added any friends yet. Add a friend's callsign above to build your squad.</p>
         </div>
         <p class="mp-status" data-status role="status" aria-live="polite">Connect to the game service to see your friends online.</p>
       </div>
@@ -327,7 +327,7 @@ export class Multiplayer {
     }
     if (m.type === 'online-list') {
       this.onlinePlayers = (m.players || []).filter((name) => String(name).toLowerCase() !== this.playerName.toLowerCase());
-      this.panel.querySelector('[data-online-count]').textContent = `${this.onlinePlayers.length} ONLINE`;
+      this.panel.querySelector('[data-online-count]').textContent = this.onlinePlayers.length > 0 ? `${this.onlinePlayers.length} ONLINE` : 'NO PLAYERS ONLINE';
       this.refreshFriends();
     }
     if (m.type === 'party-invitation') {

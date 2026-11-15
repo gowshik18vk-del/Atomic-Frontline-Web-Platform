@@ -39,7 +39,7 @@ export class Match {
       // 1 vs 1 Duel: exactly 1 rival opponent
       if (!g.multiplayer?.room || g.multiplayer.peers.size === 0) {
         const rival = g.addBot(1);
-        if (rival) rival.name = g.lobby?.squadmateName || 'Ghost_Bravo';
+        if (rival) rival.name = g.lobby?.squadmateName || 'RIVAL OPERATOR';
       }
     } else if (def.teams) {
       const per = Math.max(1, Math.min(8, count));
@@ -69,11 +69,13 @@ export class Match {
     if (this.state !== 'live') return;
     const g = this.game, mode = g.mode;
     mode.timeLeft -= dt;
-    // Bot respawns.
-    for (const b of g.bots) {
-      if (!b.alive) {
-        b.respawnTimer = (b.respawnTimer ?? 4) - dt;
-        if (b.respawnTimer <= 0) { b.respawnTimer = 4; g.spawnBot(b); }
+    // Bot respawns (continuous in deathmatch; wave-based in Warzone).
+    if (g.selectedMap !== 'airdrop') {
+      for (const b of g.bots) {
+        if (!b.alive) {
+          b.respawnTimer = (b.respawnTimer ?? 4) - dt;
+          if (b.respawnTimer <= 0) { b.respawnTimer = 4; g.spawnBot(b); }
+        }
       }
     }
     if (mode.timeLeft <= 0) this.end();

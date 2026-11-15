@@ -4,7 +4,10 @@
   const g = window.__game, Q = window.__qa, p = g.player, out = { fails: [], rows: [] };
   Q.freezeBots(true); g.settings.godMode = false;
   const pts = [];
-  for (const [k, list] of Object.entries(g.level.spawns)) list.forEach((s, i) => pts.push([`spawn_${k}_${i}`, [s.pos.x, s.pos.y, s.pos.z], s.yaw]));
+  for (const [k, group] of Object.entries(g.level.spawns)) {
+    const lists = Array.isArray(group) ? [[k, group]] : Object.entries(group || {}).filter(([, list]) => Array.isArray(list)).map(([sub, list]) => [`${k}_${sub}`, list]);
+    for (const [name, list] of lists) list.forEach((s, i) => pts.push([`spawn_${name}_${i}`, [s.pos.x, s.pos.y, s.pos.z], s.yaw]));
+  }
   for (const [n, pos, yaw] of window.__keyArt || []) pts.push([n, pos, yaw]);
   for (const [name, pos, yaw] of pts) {
     if (!p.alive) g.spawnPlayer();

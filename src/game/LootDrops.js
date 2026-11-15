@@ -1,104 +1,228 @@
 import * as THREE from 'three';
+
 export class LootDrops {
   constructor(game) {
     this.game = game;
     this.crates = [];
     this.materials = {
-      shell: new THREE.MeshStandardMaterial({ color: 0x25392b, roughness: 0.58, metalness: 0.48 }),
-      trim: new THREE.MeshStandardMaterial({ color: 0xd39a3a, roughness: 0.38, metalness: 0.7 }),
-      band: new THREE.MeshStandardMaterial({ color: 0xb63b2a, roughness: 0.48, metalness: 0.25 }),
-      glow: new THREE.MeshBasicMaterial({ color: 0xffbd52, transparent: true, opacity: 0.28, depthWrite: false }),
+      shell: new THREE.MeshStandardMaterial({ color: 0x223026, roughness: 0.6, metalness: 0.45 }),
+      trim: new THREE.MeshStandardMaterial({ color: 0xd4a034, roughness: 0.35, metalness: 0.75 }),
+      lid: new THREE.MeshStandardMaterial({ color: 0x1d2720, roughness: 0.55, metalness: 0.5 }),
+      band: new THREE.MeshStandardMaterial({ color: 0xc83a28, roughness: 0.45, metalness: 0.2 }),
+      beacon: new THREE.MeshBasicMaterial({ color: 0xffd152, transparent: true, opacity: 0.35, depthWrite: false }),
+      halo: new THREE.MeshBasicMaterial({ color: 0xffba24, transparent: true, opacity: 0.25, depthWrite: false }),
     };
     this._nearest = null;
     this._prompt = false;
+    this.activeCrate = null;
   }
 
   drop(position, source) {
     const root = new THREE.Group();
     root.name = 'EnemySupplyCrate';
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.46, 0.58), this.materials.shell);
-    body.position.y = 0.25;
+
+    // Base chest
+    const body = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.42, 0.58), this.materials.shell);
+    body.position.y = 0.21;
     body.castShadow = true;
     body.receiveShadow = true;
     root.add(body);
+
+    // Decorative hazard bands
     for (const z of [-0.22, 0.22]) {
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.08, 0.08), this.materials.band);
-      stripe.position.set(0, 0.27, z);
-      stripe.castShadow = true;
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.08, 0.08), this.materials.band);
+      stripe.position.set(0, 0.25, z);
       root.add(stripe);
     }
-    for (const x of [-0.34, 0.34]) {
-      const latch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.12), this.materials.trim);
-      latch.position.set(x, 0.28, 0);
-      root.add(latch);
+
+    // Hinged Lid group
+    const lidGroup = new THREE.Group();
+    lidGroup.position.set(0, 0.42, -0.28); // Pivot at back edge
+    const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.1, 0.6), this.materials.lid);
+    lidMesh.position.set(0, 0.05, 0.28);
+    lidMesh.castShadow = true;
+    lidGroup.add(lidMesh);
+
+    // Gold latches on lid
+    for (const x of [-0.32, 0.32]) {
+      const latch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.08), this.materials.trim);
+      latch.position.set(x, 0.04, 0.58);
+      lidGroup.add(latch);
     }
-    const halo = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.025, 6, 28), this.materials.glow);
-    halo.rotation.x = Math.PI / 2;
-    halo.position.y = 0.04;
+    root.add(lidGroup);
+
+    // Vertical beacon light pillar
+    const beaconGeo = new THREE.CylinderGeometry(0.06, 0.22, 6.0, 12, 1, true);
+    beaconGeo.translate(0, 3.0, 0);
+    const beacon = new THREE.Mesh(beaconGeo, this.materials.beacon);
+    root.add(beacon);
+
+    // Ground pulse halo
+    const halo = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.8, 24), this.materials.halo);
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.y = 0.03;
     root.add(halo);
+
     root.position.copy(position);
     root.position.y += 0.3;
     this.game.renderer.scene.add(root);
 
-    const link = this.game.physics.addDynamicBox(root, new THREE.Vector3(0.39, 0.23, 0.29), 18,
-      { x: source.velocity?.x * 0.25 || 0, y: 1.6, z: source.velocity?.z * 0.25 || 0 },
-      { x: 0.3, y: (Math.random() - 0.5) * 1.2, z: 0.2 });
+    const link = this.game.physics.addDynamicBox(root, new THREE.Vector3(0.41, 0.26, 0.3), 18,
+      { x: source?.velocity?.x * 0.25 || 0, y: 1.8, z: source?.velocity?.z * 0.25 || 0 },
+      { x: 0.2, y: (Math.random() - 0.5) * 1.0, z: 0.1 });
+
     const roll = Math.random();
     const contents = {
-      medkit: roll < 0.28 ? 1 : 0,
-      bandage: roll >= 0.28 && roll < 0.68 ? 2 : roll >= 0.68 ? 1 : 0,
-      ammo: Math.round(roll * 20) + 20,
+      weapon: source?.weapon?.id || (roll > 0.5 ? 'ak' : 'm4'),
+      weaponName: source?.weapon?.name || (roll > 0.5 ? 'AK-47' : 'M4A1'),
+      medkit: roll < 0.35 ? 1 : 0,
+      bandage: roll >= 0.35 && roll < 0.75 ? 2 : 1,
+      armor: roll > 0.6 ? 1 : 0,
+      ammo: Math.round(roll * 30) + 30,
+      grenade: roll < 0.25 ? 1 : 0,
     };
-    this.crates.push({ root, link, halo, born: this.game.time, phase: Math.random() * Math.PI * 2, opening: 0, source, contents, claimed: false });
+
+    const crateObj = {
+      root,
+      lidGroup,
+      beacon,
+      halo,
+      link,
+      born: this.game.time,
+      phase: Math.random() * Math.PI * 2,
+      opening: 0,
+      opened: false,
+      contents,
+      empty: false,
+    };
+
+    this.crates.push(crateObj);
+    return crateObj;
   }
 
   update(dt, player, interact) {
-    let nearest = null, nearestDistance = 2.2;
+    let nearest = null, nearestDist = 2.6;
     for (const crate of this.crates) {
-      const distance = crate.root.position.distanceTo(player.position);
-      if (distance < nearestDistance) { nearest = crate; nearestDistance = distance; }
-      crate.phase += dt * 1.7;
-      crate.halo.material.opacity = 0.18 + (Math.sin(crate.phase) * 0.5 + 0.5) * 0.22;
+      const dist = crate.root.position.distanceTo(player.position);
+      if (dist < nearestDist) {
+        nearest = crate;
+        nearestDist = dist;
+      }
+
+      crate.phase += dt * 2.2;
+      crate.halo.material.opacity = 0.15 + (Math.sin(crate.phase) * 0.5 + 0.5) * 0.25;
+
+      // Animate lid opening smoothly
+      if (crate.opened && crate.opening < 1.0) {
+        crate.opening = Math.min(1.0, crate.opening + dt * 3.5);
+        crate.lidGroup.rotation.x = -crate.opening * (Math.PI * 0.65);
+      }
     }
+
     this._nearest = nearest;
-    if (nearest) {
-      this.game.hud.prompt('<span class="interact">[F]</span> OPEN ENEMY SUPPLY CRATE · <b>MEDICAL SUPPLIES + AMMO</b>');
+    if (nearest && !nearest.empty) {
+      this.game.hud?.prompt('<span class="interact">[F]</span> OPEN ENEMY SUPPLY CRATE · <b>ITEMS INSIDE</b>');
       this._prompt = true;
-      if (interact) this.collect(nearest, player);
+      if (interact) {
+        this.openLootWindow(nearest);
+      }
     } else if (this._prompt) {
-      this.game.hud.prompt('');
+      this.game.hud?.prompt('');
       this._prompt = false;
     }
   }
 
-  collect(crate, player) {
-    if (crate.claimed || !this.crates.includes(crate)) return;
-    crate.claimed = true;
-    const { medkit = 0, bandage = 0, ammo: ammoDrop = 0 } = crate.contents;
-    this.game.supplies.medkit += medkit;
-    this.game.supplies.bandage += bandage;
-    let ammo = 0;
-    for (const weapon of this.game.inventory) {
-      const reserveCap = weapon.stats.reserve;
-      const give = Math.min(Math.ceil(ammoDrop / this.game.inventory.length), Math.max(0, reserveCap - weapon.reserve));
-      weapon.reserve += give;
-      ammo += give;
+  openLootWindow(crate) {
+    if (!crate || crate.empty) return;
+    this.activeCrate = crate;
+    crate.opened = true;
+    crate.beacon.visible = false;
+    this.game.audio?.click('cloth', null, 1.4);
+    this.game.hud?.showLootDrawer?.(crate.contents, (action, itemKey) => {
+      if (action === 'take_all') {
+        this.lootAll(crate);
+      } else if (action === 'take_item') {
+        this.lootSingle(crate, itemKey);
+      }
+    });
+  }
+
+  lootAll(crate) {
+    if (!crate || crate.empty) return;
+    const { medkit = 0, bandage = 0, armor = 0, ammo = 0, grenade = 0, weapon, weaponName } = crate.contents;
+
+    if (medkit > 0) this.game.inventorySystem?.add('medkit', medkit);
+    if (bandage > 0) this.game.inventorySystem?.add('bandage', bandage);
+    if (armor > 0) this.game.inventorySystem?.add('armor', armor);
+    if (grenade > 0) this.game.grenades = Math.min(4, this.game.grenades + grenade);
+
+    let ammoGained = 0;
+    for (const w of this.game.inventory || []) {
+      const cap = w.stats?.reserve || 120;
+      const give = Math.min(Math.ceil(ammo / this.game.inventory.length), Math.max(0, cap - w.reserve));
+      w.reserve += give;
+      ammoGained += give;
     }
-    crate.opening = 1;
-    this.game.hud.prompt(`SUPPLY SECURED · ${medkit} MEDKIT · ${bandage} BANDAGE · +${ammo} AMMO`);
+
+    crate.contents = { empty: true };
+    crate.empty = true;
+
     this.game.audio?.ui('streak');
-    setTimeout(() => this.game.hud?.prompt(''), 1500);
-    this.remove(crate);
+    this.game.hud?.prompt(`CRATE LOOTED · +${medkit} MEDKIT · +${bandage} BANDAGE · +${ammoGained} AMMO`);
+    this.game.hud?.closeLootDrawer?.();
+    setTimeout(() => this.game.hud?.prompt(''), 1800);
+
+    // Auto cleanup after 15 seconds
+    setTimeout(() => {
+      if (this.crates.includes(crate)) this.remove(crate);
+    }, 15000);
+  }
+
+  lootSingle(crate, itemKey) {
+    if (!crate || crate.empty || !crate.contents[itemKey]) return;
+    const count = crate.contents[itemKey];
+
+    if (itemKey === 'medkit' || itemKey === 'bandage' || itemKey === 'armor') {
+      this.game.inventorySystem?.add(itemKey, count);
+      this.game.audio?.ui('medal');
+      this.game.hud?.prompt(`COLLECTED ${count} ${itemKey.toUpperCase()}`);
+    } else if (itemKey === 'ammo') {
+      for (const w of this.game.inventory || []) {
+        w.reserve += Math.ceil(count / this.game.inventory.length);
+      }
+      this.game.audio?.ui('medal');
+      this.game.hud?.prompt(`COLLECTED +${count} AMMO`);
+    } else if (itemKey === 'grenade') {
+      this.game.grenades = Math.min(4, this.game.grenades + count);
+      this.game.hud?.prompt(`COLLECTED +${count} FRAG GRENADE`);
+    }
+
+    delete crate.contents[itemKey];
+
+    // Check if crate is now empty
+    const remainingKeys = Object.keys(crate.contents).filter(k => k !== 'weapon' && k !== 'weaponName' && crate.contents[k] > 0);
+    if (remainingKeys.length === 0) {
+      crate.empty = true;
+      this.game.hud?.closeLootDrawer?.();
+    } else {
+      this.game.hud?.updateLootDrawer?.(crate.contents);
+    }
   }
 
   remove(crate) {
-    this.game.physics.removeDynamic(crate.link);
-    this.game.renderer.scene.remove(crate.root);
-    this.crates.splice(this.crates.indexOf(crate), 1);
+    if (crate.link) this.game.physics.removeDynamic(crate.link);
+    if (crate.root) this.game.renderer.scene.remove(crate.root);
+    const idx = this.crates.indexOf(crate);
+    if (idx !== -1) this.crates.splice(idx, 1);
   }
 
   reset() {
-    for (const crate of [...this.crates]) this.remove(crate);
-    this._nearest = null;
+    for (const crate of this.crates) {
+      if (crate.link) this.game.physics.removeDynamic(crate.link);
+      if (crate.root) this.game.renderer.scene.remove(crate.root);
+    }
+    this.crates.length = 0;
+    this.activeCrate = null;
+    this._prompt = false;
   }
 }

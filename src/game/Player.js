@@ -50,10 +50,12 @@ export class Player {
     this.isPlayer = true;
     this.maxHealth = 200;
     this.health = this.maxHealth;
+    this.armor = 0;
     this.alive = true;
     this.lastDamageTime = -99;
     this.spawnProtect = 0;
     this.deploymentState = 'on-foot';
+    this.deploymentImmunity = 0;
 
     this.position = new THREE.Vector3(); // feet
     this.velocity = new THREE.Vector3();
@@ -186,6 +188,7 @@ export class Player {
     this.time += dt;
     if (!this.alive) return;
     if (this.spawnProtect > 0) this.spawnProtect -= dt;
+    if (this.deploymentImmunity > 0) this.deploymentImmunity -= dt;
     this.slideCooldown = Math.max(0, this.slideCooldown - dt);
 
     if (this.mantle) { this._updateMantle(dt); return; }
@@ -398,7 +401,9 @@ export class Player {
       if (!this.wasGrounded) {
         const fall = -this.velocity.y;
         this.events.onLand?.(fall, this.airTime);
-        if (fall > 11 && !['deployment', 'airborne', 'landing'].includes(this.deploymentState)) this.takeDamage(Math.round((fall - 11) * 9), null, { type: 'fall' });
+        if (fall > 11 && !['aircraft', 'deployment', 'airborne', 'landing'].includes(this.deploymentState) && (this.deploymentImmunity ?? 0) <= 0) {
+          this.takeDamage(Math.round((fall - 11) * 9), null, { type: 'fall' });
+        }
       }
       this.velocity.y = Math.max(this.velocity.y, -2);
       this.lastGroundedTime = this.time;
@@ -406,7 +411,9 @@ export class Player {
     } else {
       this.airTime += dt;
     }
-    if (this.position.y < -50 && !['deployment', 'airborne', 'landing'].includes(this.deploymentState)) this.takeDamage(1000, null, { type: 'fall' });
+    if (this.position.y < -50 && !['aircraft', 'deployment', 'airborne', 'landing'].includes(this.deploymentState) && (this.deploymentImmunity ?? 0) <= 0) {
+      this.takeDamage(1000, null, { type: 'fall' });
+    }
   }
 
   /** Up/across/down step probe. Returns the total displacement or null if it doesn't help. */
@@ -576,17 +583,32 @@ export class Player {
   // ---------------- Combat ----------------
   takeDamage(amount, attacker, info = {}) {
     if (!this.alive) return 0;
+    if (info.type === 'fall' && (['aircraft', 'deployment', 'airborne', 'landing'].includes(this.deploymentState) || (this.deploymentImmunity ?? 0) > 0)) {
+      return 0;
+    }
     if (this.spawnProtect > 0 && info.type !== 'fall') return 0;
     if (this.game.settings.godMode && info.type !== 'fall') return 0;
-    this.health -= amount;
+
+    // Interrupt active healing if damaged
+    if (amount > 5) this.game.inventorySystem?.cancelChanneling?.('HEALING INTERRUPTED');
+
+    // Armor plate absorption (up to 60% of damage absorbed by body armor)
+    let effective = amount;
+    if (this.armor > 0 && info.type !== 'fall') {
+      const absorbed = Math.min(this.armor, Math.round(effective * 0.6));
+      this.armor -= absorbed;
+      effective -= absorbed;
+    }
+
+    this.health -= effective;
     this.lastDamageTime = this.time;
-    this.game.onPlayerDamaged?.(amount, attacker, info);
+    this.game.onPlayerDamaged?.(effective, attacker, info);
     if (this.health <= 0) {
       this.health = 0;
       this.alive = false;
       this.game.onActorKilled(this, attacker, info);
     }
-    return amount;
+    return effective;
   }
 
   regen(dt) {

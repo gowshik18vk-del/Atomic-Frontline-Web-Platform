@@ -35,6 +35,9 @@ import { Lobby } from './Lobby.js';
 import { LootDrops } from './LootDrops.js';
 import { CinematicOverview } from './CinematicOverview.js';
 import { HeroOperative } from './HeroOperative.js';
+import { Inventory } from './Inventory.js';
+import { SpawnManager } from './SpawnManager.js';
+import { ZoneCircle } from './ZoneCircle.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
 // Grenades are short-lived and visually identical: share the sphere/material so throwing one never creates GPU
@@ -68,6 +71,9 @@ export class Game {
     this.airdrop = null;
     this.lobby = null;
     this.cinematicOverview = null;
+    this.inventorySystem = null;
+    this.spawnManager = null;
+    this.zoneCircle = null;
   }
 
   async init(onProgress) {
@@ -176,6 +182,9 @@ export class Game {
     this.lobby = new Lobby(this);
     this.lootDrops = new LootDrops(this);
     this.cinematicOverview = new CinematicOverview(this);
+    this.inventorySystem = new Inventory(this);
+    this.spawnManager = new SpawnManager(this);
+    this.zoneCircle = new ZoneCircle(this);
     this._wirePlayerEvents();
     this.buildLoadout();
     this.lobby.initCharacters(this.charTemplate, this.gunModels);
@@ -351,8 +360,14 @@ export class Game {
     }
     this.lobby?.show(false);
     this.lootDrops?.reset();
+    this.inventorySystem?.reset();
     this.match.start(modeKey);
-    this.supplies = { medkit: 0, bandage: 0 };
+    this.spawnManager?.startMatch(modeKey);
+    if (this.selectedMap === 'airdrop') {
+      this.zoneCircle?.start(new THREE.Vector2(110, 0));
+    } else {
+      this.zoneCircle?.stop();
+    }
     this.started = true;
     this.hud.show(true);
 
@@ -779,8 +794,10 @@ export class Game {
         if (s.holdCrouch && inp.justReleased('crouch') && p.crouching && !p.sliding && p.canStand()) p.crouching = false;
         p.update(dt, cmd, w);
         p.regen(dt);
-        if (inp.justPressed('medkit')) this.useHealingItem('medkit');
-        if (inp.justPressed('bandage')) this.useHealingItem('bandage');
+        if (inp.justPressed('medkit')) this.inventorySystem?.startUse('medkit');
+        if (inp.justPressed('bandage')) this.inventorySystem?.startUse('bandage');
+        if (inp.justPressed('armor')) this.inventorySystem?.startUse('armor');
+        if (inp.justPressed('map')) this.hud?.toggleTacticalMap?.();
         if (p.health < 35) {
           this._hb = (this._hb ?? 0) - dt;
           if (this._hb <= 0) { this.audio.heartbeat(1 - p.health / 50); this._hb = 0.55 + p.health / 70; }
@@ -849,6 +866,9 @@ export class Game {
       this.nav.update(dt);
       this.ballistics.update(dt);
       this._updateGrenades(dt);
+      this.inventorySystem?.update(dt);
+      this.spawnManager?.update(dt);
+      this.zoneCircle?.update(dt);
       this.uavTime = Math.max(0, this.uavTime - dt);
     }
     if (this.started && !this.paused) this.physics.step(dt);

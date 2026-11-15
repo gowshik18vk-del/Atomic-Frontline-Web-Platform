@@ -1,0 +1,22 @@
+{
+  "tag": "gameplay-items",
+  "lofi": true,
+  "match": false,
+  "timeoutS": 900,
+  "setupFiles": ["tools/qa/suites/lib.js"],
+  "views": [
+    {
+      "name": "airdrop_initialization",
+      "frames": 2,
+      "eval": "__game.menu.close(); __game.startMatch('tdm','airdrop'); __game.paused=false;",
+      "read": "({state:__game.player.deploymentState, active:__game.airdrop.active, hp:__game.player.health, weapon:__game.currentWeapon.id, ammo:__game.currentWeapon.ammo, player:[__game.player.position.x,__game.player.position.y,__game.player.position.z], collider:[__game.player.collider.translation().x,__game.player.collider.translation().y,__game.player.collider.translation().z]})"
+    },
+    {
+      "name": "loot-and-healing",
+      "shot": false,
+      "frames": 2,
+      "eval": "const g=__game; g.airdrop.active=false; g.player.deploymentState='on-foot'; g.player.position.set(0,1,0); g.player.health=70; g.supplies={medkit:0,bandage:0}; const source={velocity:{x:0,y:0,z:0}}; g.lootDrops.drop(g.player.position.clone(),source); const c=g.lootDrops.crates[0]; g.lootDrops.collect(c,g.player); const afterCollect={supplies:{...g.supplies},crates:g.lootDrops.crates.length}; const before=g.supplies.medkit+g.supplies.bandage; g.lootDrops.collect(c,g.player); const duplicateBlocked=before===g.supplies.medkit+g.supplies.bandage; if(g.supplies.medkit) g.useHealingItem('medkit'); else g.useHealingItem('bandage'); window.__itemResult={afterCollect,duplicateBlocked,hp:g.player.health,remaining:{...g.supplies}};",
+      "read": "window.__itemResult"
+    }
+  ]
+}

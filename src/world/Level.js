@@ -19,6 +19,17 @@ const rand = (a, b) => a + rnd() * (b - a);
 /** HDRI used for sky + IBL (Poly Haven, CC0). Game.js loads it and passes it to setupEnvironment. */
 export const LEVEL_HDRI = 'hdr/bambanani_sunset_2k.hdr';
 
+export const BR_LANDMARKS = [
+  { name: 'AIRPORT RUNWAY', x: 110, z: 0, icon: '✈️' },
+  { name: 'CENTRAL CITY', x: 110, z: -90, icon: '🏢' },
+  { name: 'MILITARY BASE', x: 40, z: -40, icon: '🎖️' },
+  { name: 'INDUSTRIAL DISTRICT', x: 180, z: -40, icon: '🏭' },
+  { name: 'POWER STATION', x: 40, z: 75, icon: '⚡' },
+  { name: 'COASTAL OUTPOST', x: 180, z: 75, icon: '⚓' },
+  { name: 'RESIDENTIAL COMPOUND', x: 110, z: 105, icon: '🏘️' },
+  { name: 'MOUNTAIN RIDGE', x: -10, z: 20, icon: '⛰️' },
+];
+
 /**
  * Prop catalogue (Poly Haven CC0, optimised to .glb w/ webp textures). Each prop becomes one InstancedMesh per
  * material part, so ~40 draw calls cover hundreds of placed props. `pick` keeps only nodes whose name matches.
@@ -735,71 +746,201 @@ export class Level {
   }
 
   buildAirdropWarzone() {
-    const x0 = 72, x1 = 148, z0 = -42, z1 = 42;
     const makeMat = (name, color, roughness = 0.92, metalness = 0.04) => {
       const mat = new THREE.MeshStandardMaterial({ color, roughness, metalness });
       mat.name = name; this.mats.mats[name] = mat;
       return mat;
     };
-    makeMat('dropGround', 0x827852);
+    makeMat('dropGround', 0x766d48);
     makeMat('dropConcrete', 0x8b8064);
-    makeMat('dropHangar', 0x726a51, 0.88, 0.18);
+    makeMat('dropHangar', 0x676049, 0.88, 0.18);
     makeMat('dropOlive', 0x586248, 0.72, 0.3);
     makeMat('dropRust', 0x8a4930, 0.76, 0.28);
-    this.box('dropGround', 110, -0.1, 0, 200, 0.2, 130, { uv: 6, map: false, nav: false, surface: 'dirt' });
-    // Low, broken berms and a broad dust-colored apron give the airborne island its own silhouette and palette.
-    for (const [x, z, w, d, h, rot] of [[44,-54,34,18,7,.2],[78,-54,29,15,5,-.25],[145,-53,37,18,8,.12],[178,-36,25,30,6,-.35],[43,42,33,23,9,-.1],[177,43,35,24,8,.25]]) {
-      this.box('dropGround', x, h / 2 - 0.02, z, w, h, d, { uv: 3, rot, map: false, nav: false, collide: false, cast: false });
-    }
-    this.box('asphalt', 110, 0.012, 0, 74, 0.025, 80, { uv: 5, collide: false, map: false });
-    this.box('dropConcrete', 110, 0.026, 0, 76, 0.05, 84, { uv: 4, map: false });
-    this.box('metalDark', 110, 0.04, 0, 76, 0.08, 84, { uv: 3, surface: 'concrete', map: false });
+    makeMat('dropCity', 0x505458, 0.65, 0.2);
+    makeMat('dropGlass', 0x3a4b52, 0.2, 0.8);
+    makeMat('dropPower', 0x3d4348, 0.7, 0.5);
 
-    for (const [xA, zA, xB, zB] of [[x0, z0, x1, z0], [x1, z1, x0, z1], [x0, z1, x0, z0], [x1, z0, x1, z1]]) {
-      const cx = (xA + xB) / 2, cz = (zA + zB) / 2;
-      const alongX = Math.abs(xB - xA) > 1;
-      this.box('dropConcrete', cx, 1.8, cz, alongX ? x1 - x0 : 0.7, 3.6, alongX ? 0.7 : z1 - z0, { uv: 2, map: false });
-      for (let t = 0; t <= 12; t++) {
-        const px = alongX ? x0 + t * (x1 - x0) / 12 : cx;
-        const pz = alongX ? cz : z0 + t * (z1 - z0) / 12;
-        this.box('metalDark', px, 2.05, pz, 0.22, 4.1, 0.22, { uv: 1, map: false });
-      }
+    // Expansive 340m x 320m battle royale landscape
+    this.box('dropGround', 110, -0.1, 0, 340, 0.2, 320, { uv: 10, map: false, nav: false, surface: 'dirt' });
+
+    // Perimeter mountain ridges & natural barriers
+    for (const [x, z, w, d, h, rot] of [
+      [-40, -110, 60, 45, 16, 0.3], [-45, 0, 50, 70, 18, -0.2], [-35, 110, 55, 50, 15, 0.15],
+      [260, -110, 55, 45, 17, -0.25], [265, 0, 50, 70, 19, 0.1], [260, 110, 60, 50, 16, -0.18],
+      [110, -160, 240, 40, 18, 0], [110, 160, 240, 40, 18, 0],
+    ]) {
+      this.box('dropGround', x, h / 2 - 0.05, z, w, h, d, { uv: 4, rot, map: false, nav: false, surface: 'dirt' });
     }
 
-    const hangar = (x, z, w, d) => {
-      this.box('dropHangar', x, 2.4, z - d / 2, w, 4.8, 0.55, { uv: 2 });
-      this.box('dropHangar', x - w / 2, 2.4, z, 0.55, 4.8, d, { uv: 2 });
-      this.box('dropHangar', x + w / 2, 2.4, z, 0.55, 4.8, d, { uv: 2 });
-      this.box('dropOlive', x, 4.85, z, w + 0.5, 0.3, d + 0.5, { uv: 1 });
-      this.box('dropGround', x, 0.06, z, w - 0.6, 0.12, d - 0.6, { uv: 2, collide: false, map: false });
+    // Main asphalt road grid connecting named zones
+    this.box('asphalt', 110, 0.015, 0, 14, 0.02, 280, { uv: 8, collide: false, map: false }); // North-South highway
+    this.box('asphalt', 110, 0.015, 0, 280, 0.02, 14, { uv: 8, collide: false, map: false }); // East-West highway
+
+    // Helper functions for modular AAA military structures
+    const hangar = (x, z, w, d, rot = 0) => {
+      this.box('dropHangar', x, 2.4, z - d / 2, w, 4.8, 0.6, { rot, uv: 2 });
+      this.box('dropHangar', x - w / 2, 2.4, z, 0.6, 4.8, d, { rot, uv: 2 });
+      this.box('dropHangar', x + w / 2, 2.4, z, 0.6, 4.8, d, { rot, uv: 2 });
+      this.box('dropOlive', x, 4.85, z, w + 0.6, 0.3, d + 0.6, { rot, uv: 1 });
+      this.box('dropConcrete', x, 0.06, z, w - 0.6, 0.12, d - 0.6, { rot, uv: 2, collide: false, map: false });
     };
-    hangar(110, -23, 24, 22);
-    hangar(88, 20, 12, 15);
-    hangar(134, 20, 12, 15);
 
     const container = (x, z, rot = 0, color = 'dropOlive') => {
-      this.box(color, x, 1.35, z, 11.8, 2.7, 2.8, { rot, uv: 1.6, surface: 'metal' });
+      this.box(color, x, 1.35, z, 12, 2.7, 2.8, { rot, uv: 1.6, surface: 'metal' });
       for (let i = -5; i <= 5; i++) {
         const offset = i * 0.95;
         const px = x + Math.cos(rot) * offset, pz = z - Math.sin(rot) * offset;
-        this.box('metalDark', px, 1.35, pz, 0.055, 2.45, 2.86, { rot, uv: 0.8, map: false });
+        this.box('metalDark', px, 1.35, pz, 0.06, 2.45, 2.86, { rot, uv: 0.8, map: false });
       }
     };
-    container(91, -3, 0); container(105, 5, Math.PI / 2, 'dropRust');
-    container(126, -4, 0); container(113, 18, Math.PI / 2, 'dropOlive');
-    container(81, -22, 0, 'dropRust'); container(139, -20, Math.PI / 2, 'dropOlive');
-    for (const [x, z, rot] of [[100, -14, 0], [120, 12, Math.PI / 2], [83, 8, 0], [137, 8, Math.PI / 2]]) {
-      this.box('woodDark', x, 0.55, z, 1.8, 1.1, 1.8, { rot, uv: 1 });
-      this.box('metalDark', x, 1.13, z, 1.86, 0.08, 1.86, { rot, map: false, nav: false, collide: false });
+
+    const tower = (x, z, h = 14) => {
+      this.box('dropConcrete', x, h / 2, z, 4.5, h, 4.5, { uv: 3 });
+      this.box('metalDark', x, h + 0.8, z, 6.2, 1.6, 6.2, { uv: 2 });
+      this.box('dropGlass', x, h + 1.2, z, 5.8, 1.2, 5.8, { uv: 1 });
+      this.box('metalDark', x, h + 2.5, z, 0.3, 4.0, 0.3, { map: false }); // Antenna
+    };
+
+    const officeBuilding = (x, z, w, d, h) => {
+      this.box('dropCity', x, h / 2, z, w, h, d, { uv: 4 });
+      for (let y = 3; y < h; y += 3.5) {
+        this.box('dropGlass', x, y, z - d / 2 - 0.02, w - 2, 1.4, 0.1, { collide: false });
+        this.box('dropGlass', x, y, z + d / 2 + 0.02, w - 2, 1.4, 0.1, { collide: false });
+      }
+      this.box('concreteDark', x, h + 0.4, z, w + 0.4, 0.8, d + 0.4, { uv: 2 });
+    };
+
+    // ==========================================
+    // POI 1: AIRPORT RUNWAY & TERMINAL (x: 110, z: 0)
+    // ==========================================
+    this.box('asphalt', 110, 0.02, 0, 78, 0.03, 90, { uv: 5, collide: false, map: false });
+    this.box('dropConcrete', 110, 0.03, 0, 80, 0.06, 94, { uv: 4, map: false });
+    hangar(110, -26, 26, 24);
+    hangar(86, 22, 14, 16);
+    hangar(134, 22, 14, 16);
+    tower(145, -28, 16); // Flight Control Tower
+
+    // C-130 Airdrop Cargo Wreckage on runway
+    this.box('metalDark', 110, 2.2, 12, 6.5, 4.4, 22, { rot: 0.12, surface: 'metal' }); // Fuselage
+    this.box('metalDark', 110, 3.8, 12, 32, 0.4, 4.5, { rot: 0.12, surface: 'metal' }); // Main wings
+
+    // Containers & crates around airfield
+    container(92, -4, 0); container(106, 4, Math.PI / 2, 'dropRust');
+    container(128, -5, 0); container(114, 20, Math.PI / 2, 'dropOlive');
+    container(82, -22, 0, 'dropRust'); container(138, -20, Math.PI / 2, 'dropOlive');
+
+    // ==========================================
+    // POI 2: CENTRAL CITY (x: 110, z: -90)
+    // ==========================================
+    this.box('dropConcrete', 110, 0.03, -90, 95, 0.06, 75, { uv: 5, map: false });
+    officeBuilding(88, -80, 16, 16, 22);
+    officeBuilding(132, -80, 18, 16, 26);
+    officeBuilding(88, -105, 16, 18, 18);
+    officeBuilding(132, -105, 20, 18, 28);
+    // Central City Plaza fountain & barricades
+    this.box('dropConcrete', 110, 0.8, -92, 12, 1.6, 12, { uv: 2 });
+    this.box('metalDark', 110, 1.8, -92, 4, 2.4, 4, { uv: 1 });
+    this.box('concreteDark', 102, 0.6, -82, 6, 1.2, 0.8, { rot: 0.2 });
+    this.box('concreteDark', 118, 0.6, -82, 6, 1.2, 0.8, { rot: -0.2 });
+
+    // ==========================================
+    // POI 3: MILITARY BASE & RADAR (x: 40, z: -40)
+    // ==========================================
+    this.box('dropConcrete', 40, 0.03, -40, 70, 0.06, 70, { uv: 4, map: false });
+    hangar(40, -50, 24, 20);
+    hangar(40, -25, 20, 18);
+    // Command Bunker
+    this.box('dropOlive', 22, 2.2, -38, 14, 4.4, 18, { uv: 2 });
+    this.box('concreteDark', 22, 4.6, -38, 15, 0.8, 19, { uv: 1 });
+    // Radar Tower with giant communications dish
+    tower(58, -48, 18);
+    this.box('metalDark', 58, 20, -48, 8, 8, 1.2, { rot: 0.45, surface: 'metal' });
+
+    // ==========================================
+    // POI 4: INDUSTRIAL DISTRICT (x: 180, z: -40)
+    // ==========================================
+    this.box('dropConcrete', 180, 0.03, -40, 80, 0.06, 70, { uv: 4, map: false });
+    // Manufacturing warehouse hall
+    this.box('dropRust', 180, 3.5, -45, 34, 7.0, 24, { uv: 3 });
+    this.box('metalDark', 180, 7.2, -45, 35, 0.6, 25, { uv: 1 });
+    // Container stack maze
+    container(165, -25, 0, 'dropOlive');
+    container(165, -25 + 2.7, 0, 'dropRust');
+    container(180, -22, Math.PI / 2, 'dropRust');
+    container(195, -25, 0, 'dropOlive');
+    container(195, -25 + 2.7, 0, 'dropOlive');
+    container(178, -32, 0, 'dropRust');
+
+    // Industrial fuel silos
+    for (const sx of [164, 174, 184]) {
+      this.box('metalDark', sx, 4.5, -60, 6, 9.0, 6, { uv: 2, surface: 'metal' });
     }
 
+    // ==========================================
+    // POI 5: POWER STATION (x: 40, z: 75)
+    // ==========================================
+    this.box('dropConcrete', 40, 0.03, 75, 70, 0.06, 65, { uv: 4, map: false });
+    this.box('dropPower', 40, 3.0, 75, 26, 6.0, 20, { uv: 3 }); // Turbine Hall
+    // Electrical transformers & grid pylons
+    for (const [px, pz] of [[24, 65], [24, 85], [56, 65], [56, 85]]) {
+      this.box('metalDark', px, 1.6, pz, 4.5, 3.2, 4.5, { uv: 2, surface: 'metal' });
+      this.box('metalDark', px, 5.5, pz, 0.8, 8.0, 0.8, { surface: 'metal' }); // Pylon
+    }
+
+    // ==========================================
+    // POI 6: COASTAL OUTPOST (x: 180, z: 75)
+    // ==========================================
+    this.box('dropConcrete', 180, 0.03, 75, 80, 0.06, 65, { uv: 4, map: false });
+    // Seawall perimeter
+    this.box('dropConcrete', 215, 2.0, 75, 4.0, 4.0, 65, { uv: 2 });
+    this.box('dropOlive', 175, 2.5, 65, 18, 5.0, 16, { uv: 2 });
+    tower(205, 95, 12); // Coastal Watchtower
+    container(165, 85, 0, 'dropRust');
+    container(185, 85, Math.PI / 2, 'dropOlive');
+
+    // ==========================================
+    // POI 7: RESIDENTIAL COMPOUND (x: 110, z: 105)
+    // ==========================================
+    this.box('dropConcrete', 110, 0.03, 105, 85, 0.06, 60, { uv: 4, map: false });
+    // Barracks cabins
+    for (const [bx, bz] of [[85, 95], [85, 115], [135, 95], [135, 115], [110, 118]]) {
+      this.box('woodDark', bx, 1.6, bz, 14, 3.2, 10, { uv: 2 });
+      this.box('metalDark', bx, 3.3, bz, 15, 0.4, 11, { uv: 1 });
+    }
+
+    // ==========================================
+    // POI 8: MOUNTAIN RIDGE OBSERVATION (x: -10, z: 20)
+    // ==========================================
+    this.box('dropGround', -10, 4.5, 20, 35, 9.0, 35, { uv: 3, surface: 'dirt' });
+    this.box('dropConcrete', -10, 9.5, 20, 12, 1.2, 12, { uv: 2 });
+    this.box('concreteDark', -10, 10.8, 20, 10, 1.4, 10, { uv: 2 }); // Sniper Outlook
+
+    // Spawns distributed across all 8 major sectors
     const face = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
+    const allSpawnPositions = [
+      // Runway
+      [78, -37], [110, -37], [142, -37], [78, 37], [110, 37], [142, 37], [80, 0], [140, 0], [100, 0], [120, 0],
+      // Central City
+      [85, -85], [130, -85], [110, -95], [95, -110], [125, -110],
+      // Military Base
+      [35, -45], [45, -30], [25, -40], [55, -50],
+      // Industrial District
+      [170, -45], [185, -35], [165, -55], [190, -55],
+      // Power Station
+      [35, 70], [45, 80], [25, 75], [55, 75],
+      // Coastal Outpost
+      [175, 70], [185, 80], [165, 75], [195, 75],
+      // Residential
+      [85, 105], [135, 105], [110, 110],
+    ];
+
     for (let i = 0; i < 4; i++) {
       const north = V(78, 0, -30 + i * 19), south = V(142, 0, -30 + i * 19);
       this.spawns.airdrop[0].push({ pos: north, yaw: face(north, V(110, 0, 0)) });
       this.spawns.airdrop[1].push({ pos: south, yaw: face(south, V(110, 0, 0)) });
     }
-    for (const [x, z] of [[78, -37], [110, -37], [142, -37], [78, 37], [110, 37], [142, 37], [80, 0], [140, 0], [100, 0], [120, 0]]) {
+
+    for (const [x, z] of allSpawnPositions) {
       const pos = V(x, 0, z);
       this.spawns.airdrop.ffa.push({ pos, yaw: face(pos, V(110, 0, 0)) });
     }

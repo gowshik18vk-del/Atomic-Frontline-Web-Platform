@@ -598,7 +598,7 @@ export class Menu {
         ${friends.length ? `<div class="home-friends-list">${friends.slice(0, 5).map((friend) => {
           const isOnline = online.has(String(friend.name).toLowerCase());
           return `<div class="home-friend"><i class="${isOnline ? 'online' : ''}"></i><span><b>${esc(friend.name)}</b><small>${isOnline ? 'ONLINE' : 'OFFLINE'}</small></span>${isOnline ? `<button type="button" data-invite-lobby="${esc(friend.name)}">INVITE</button>` : ''}</div>`;
-        }).join('')}</div>` : '<p class="home-friends-empty">Add friends by callsign to invite them to your squad.</p>'}
+        }).join('')}</div>` : '<p class="home-friends-empty">You haven\'t added any friends yet. Add friends by callsign to squad up.</p>'}
         <button type="button" class="home-add-friends" data-act="social">FIND FRIENDS</button>
       </aside>
 
@@ -645,18 +645,24 @@ export class Menu {
         <small>${friends.length} CONNECTED OPERATORS</small>
       </div>
       <div class="friends-grid">
-        ${friends.map((f) => `
+        ${friends.length > 0 ? friends.map((f) => `
           <div class="friend-row">
             <div class="friend-info">
-              <span class="friend-name"><b>${esc(f.name)}</b> <small>${f.rank}</small></span>
-          <span class="friend-status">${this.game.multiplayer?.onlinePlayers.some((n) => n.toLowerCase() === f.name.toLowerCase()) ? 'ONLINE · READY TO PLAY' : 'OFFLINE'}</span>
+              <span class="friend-name"><b>${esc(f.name)}</b> <small>${f.rank || 'SERGEANT'}</small></span>
+              <span class="friend-status">${this.game.multiplayer?.onlinePlayers.some((n) => n.toLowerCase() === f.name.toLowerCase()) ? 'ONLINE · READY TO PLAY' : 'OFFLINE'}</span>
             </div>
             <div class="friend-actions">
               <button type="button" class="btn-fr-invite" data-invite-lobby="${esc(f.name)}">INVITE TO SQUAD</button>
               <button type="button" class="btn-fr-duel" data-duel-friend="${esc(f.name)}">1V1 DUEL ⚔️</button>
             </div>
           </div>
-        `).join('')}
+        `).join('') : `
+          <div class="empty-state-notice">
+            <span class="empty-state-icon">👥</span>
+            <strong>YOU HAVEN'T ADDED ANY FRIENDS YET</strong>
+            <p>No friends in your list. Search for soldiers by callsign above to build your squad.</p>
+          </div>
+        `}
       </div>
     </div>`;
   }
@@ -1036,25 +1042,49 @@ export class Menu {
       } catch (error) { if (status) status.textContent = firebaseCredentialError(error); if (submit) submit.disabled = false; }
     };
 
-    // --- Search Players & Add Friend ---
+    // --- Search Real Players & Add Friend ---
     const btnSearch = m.querySelector('#btnSearchPlayer');
     const inputSearch = m.querySelector('#inputSearchPlayer');
     const searchRes = m.querySelector('#searchResults');
     if (btnSearch && inputSearch && searchRes) {
-      btnSearch.addEventListener('click', () => {
+      btnSearch.addEventListener('click', async () => {
         const query = inputSearch.value.trim();
         if (!query) return;
         g.audio?.ui('click');
         searchRes.style.display = 'block';
-        searchRes.innerHTML = `
-          <div class="search-item">
-            <div class="s-meta">
-              <strong>${esc(query)}</strong>
-              <span>ADD THIS CALLSIGN TO YOUR SQUAD FRIENDS</span>
+        searchRes.innerHTML = `<div class="search-loading"><i></i> SEARCHING CLOUD OPERATORS FOR "${esc(query)}"...</div>`;
+        try {
+          const res = await fetch(`/api/players/search?q=${encodeURIComponent(query)}`);
+          const data = await res.json();
+          const results = data.results || [];
+          if (results.length === 0) {
+            searchRes.innerHTML = `
+              <div class="empty-state-notice">
+                <span class="empty-state-icon">🔍</span>
+                <strong>NO PLAYERS FOUND</strong>
+                <p>No registered operators found matching "${esc(query)}". Check the callsign spelling or ask your squad mate to register their callsign.</p>
+              </div>
+            `;
+          } else {
+            searchRes.innerHTML = results.map((r) => `
+              <div class="search-item">
+                <div class="s-meta">
+                  <strong>${esc(r.name)}</strong>
+                  <span>${r.isOnline ? '🟢 ONLINE · IN REGION' : '⚪ OFFLINE · REGISTERED OPERATOR'}</span>
+                </div>
+                <button type="button" class="btn-add-op" data-add-friend="${esc(r.name)}">+ ADD FRIEND</button>
+              </div>
+            `).join('');
+          }
+        } catch {
+          searchRes.innerHTML = `
+            <div class="empty-state-notice">
+              <span class="empty-state-icon">🔍</span>
+              <strong>NO PLAYERS FOUND</strong>
+              <p>No operators matching "${esc(query)}" are registered or online.</p>
             </div>
-            <button type="button" class="btn-add-op" data-add-friend="${esc(query)}">+ ADD FRIEND</button>
-          </div>
-        `;
+          `;
+        }
       });
     }
 

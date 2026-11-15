@@ -163,10 +163,12 @@ export class Airdrop {
     p.position.set(110, 125, -20);
     p.velocity.set(0, -18, 12);
     p.alive = true;
+    p.health = p.maxHealth;
     p.grounded = false;
     p.wasGrounded = false;
     p.airTime = 0;
     p.deploymentState = 'deployment';
+    p.deploymentImmunity = 8.0;
     p._syncBody?.();
 
     if (this.plane) {
@@ -265,13 +267,20 @@ export class Airdrop {
     if (!this.active) return;
     this.active = false;
     this.parachuteDeployed = false;
-    this.game.player.deploymentState = 'on-foot';
+    const p = this.game.player;
+    p.deploymentState = 'landing';
+    p.deploymentImmunity = 3.0;
+    p.velocity.set(0, 0, 0);
+    p.health = p.maxHealth;
     if (this.chute) this.chute.visible = false;
     this.game.hud?.setAirdrop(false);
     this.game.hud?.prompt('TOUCHDOWN IN WARZONE · WEAPONS HOT');
     this.game.audio?.footstep(null, 'concrete', 1.0);
     this.game.audio?.click('cloth', null, 0.8);
-    this.game.fpcam?.addTrauma(0.18);
-    setTimeout(() => this.game.hud?.prompt(''), 2200);
+    this.game.fpcam?.addTrauma(0.12);
+    setTimeout(() => {
+      p.deploymentState = 'on-foot';
+      this.game.hud?.prompt('');
+    }, 1800);
   }
 }

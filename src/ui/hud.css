@@ -1789,6 +1789,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 .operator-name-form input { width: 100%; box-sizing: border-box; }
 .operator-account { display: flex; align-items: center; gap: 12px; min-height: 48px; }
 .operator-account img { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; background: #20272a; }
+.profile-insignia { width: 42px; height: 42px; display: grid; place-items: center; flex: none; border: 1px solid rgba(255,200,61,.62); background: linear-gradient(145deg,#354247,#101619); color: var(--gold); font: 700 23px var(--font2); }
 .operator-account div { display: grid; gap: 3px; flex: 1; }
 .operator-account b { color: #fff; font: 700 16px var(--font); }
 .operator-account small { color: var(--dim); font: 600 10px var(--font); }

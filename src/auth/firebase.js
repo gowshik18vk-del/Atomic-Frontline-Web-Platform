@@ -5,7 +5,7 @@ import {
   browserLocalPersistence,
   getAuth,
   getRedirectResult,
-  onAuthStateChanged,
+  onIdTokenChanged,
   setPersistence,
   signInWithPopup,
   signInWithRedirect,
@@ -29,7 +29,8 @@ const firebaseConfig = {
   storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || undefined,
 };
 
-export const firebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId);
+const configuredValue = (value) => typeof value === 'string' && value.length > 0 && !/^your[-_]/i.test(value);
+export const firebaseConfigured = [firebaseConfig.apiKey, firebaseConfig.authDomain, firebaseConfig.projectId, firebaseConfig.appId].every(configuredValue);
 const app = firebaseConfigured ? (getApps()[0] || initializeApp(firebaseConfig)) : null;
 export const auth = app ? getAuth(app) : null;
 export const db = app ? getFirestore(app) : null;
@@ -49,7 +50,7 @@ export async function prepareAuth() {
 
 export function watchAuth(callback) {
   if (!auth) return () => {};
-  return onAuthStateChanged(auth, callback);
+  return onIdTokenChanged(auth, callback);
 }
 
 export async function startProviderSignIn(providerName) {

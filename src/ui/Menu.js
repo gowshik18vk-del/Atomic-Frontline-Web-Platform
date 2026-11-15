@@ -135,10 +135,18 @@ export class Menu {
       this.authUser = null; this.authToken = ''; this.operatorProfile = null; this.authState = 'signed-out';
       this.game.multiplayer?.setIdentity('', null);
       this.game.lobby?.setOperatorName(this.game.multiplayer?.playerName || 'OPERATOR');
-      if (!this.paused) { this.page = 'login'; this.renderPage(); }
+      this.page = 'login'; this.renderPage();
       return;
     }
-    if (this.authUser?.uid === user.uid && ['loading-profile', 'profile-ready'].includes(this.authState)) return;
+    if (this.authUser?.uid === user.uid && this.authState === 'profile-ready') {
+      const token = await user.getIdToken();
+      if (token !== this.authToken) {
+        this.authToken = token;
+        this.game.multiplayer?.setIdentity(token, this.operatorProfile, 'firebase');
+      }
+      return;
+    }
+    if (this.authUser?.uid === user.uid && this.authState === 'loading-profile') return;
     this.authUser = user; this.authState = 'loading-profile'; this.authMessage = 'LOADING PLAYER PROFILE…';
     this.page = 'login'; this.renderPage();
     try {
@@ -290,7 +298,7 @@ export class Menu {
     m.innerHTML = (pages[this.page] || this.homeHtml).call(this);
     m.dataset.page = this.page;
     this.el.classList.toggle('lobby-home', this.page === 'home' && !this.paused);
-    this.el.classList.toggle('auth-screen', ['login', 'create-profile'].includes(this.page) && !this.paused);
+    this.el.classList.toggle('auth-screen', ['login', 'create-profile'].includes(this.page));
     m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap');
     this.el.querySelectorAll('nav .btn').forEach((b) => b.classList.toggle('sel', b.dataset.act === this.page));
     this.renderProfile();
@@ -396,9 +404,10 @@ export class Menu {
     const lb = this.game.lobby;
     const opName = lb?.operatorName || 'OPERATOR';
     const friends = lb?.friends || [];
+    const insignia = AVATARS.find((avatar) => avatar.id === this.operatorProfile?.avatar)?.symbol || '◈';
     return `<div class="card op-profile-card">
       <h3>OPERATOR PROFILE</h3>
-      ${this.operatorProfile?.name ? `<div class="operator-account"><img src="${esc(this.operatorProfile.picture || '')}" alt="" /><div><b>${esc(this.operatorProfile.name)}</b><small>${esc(this.operatorProfile.email || 'FIREBASE ACCOUNT')}</small></div><button type="button" class="btn-login-save" data-signout>SIGN OUT</button></div>` : `<div class="auth-copy">Sign in with Google or Facebook to load or create your persistent operator profile.</div><button type="button" class="btn-login-save" data-act="login">OPEN SECURE SIGN-IN</button>`}
+      ${this.operatorProfile?.name ? `<div class="operator-account"><span class="profile-insignia" aria-label="${esc(this.operatorProfile.avatar || 'operator')} insignia">${insignia}</span><div><b>${esc(this.operatorProfile.name)}</b><small>PLAYER ID: ${esc(this.operatorProfile.playerId || this.operatorProfile.id)}</small><small>${esc(this.operatorProfile.email || 'FIREBASE ACCOUNT')}</small></div><button type="button" class="btn-login-save" data-signout>SIGN OUT</button></div>` : `<div class="auth-copy">Sign in with Google or Facebook to load or create your persistent operator profile.</div><button type="button" class="btn-login-save" data-act="login">OPEN SECURE SIGN-IN</button>`}
       <div class="op-stats-summary">
         <span>STATUS: <b>${this.operatorProfile?.name ? 'GOOGLE VERIFIED' : 'GUEST'}</b></span>
         <span>DIVISION: <b>SPECOPS RECON</b></span>

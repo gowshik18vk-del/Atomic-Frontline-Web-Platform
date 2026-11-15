@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyWeaponSkin } from '../Progression.js';
 import { GunModels, POSES, RELOAD_PHASES, M, vmTune, VM_TUNE } from './GunModels.js';
 import { FPArms, FP_K, FP_TUNE } from './FPRig.js';
 import { composeDelta } from './FPAnims.js';
@@ -312,7 +313,8 @@ export class ViewModel {
   // ------------------------------------------------------------------ rig build
   /** Build (or fetch cached) rig for weapon id + loadout. */
   getRig(weapon) {
-    const key = weapon.id + JSON.stringify(weapon.loadout);
+    const skin = weapon.owner?.isPlayer ? weapon.owner.game?.progression?.equippedSkinFor(weapon.id) : null;
+    const key = weapon.id + JSON.stringify(weapon.loadout) + `:${skin || 'standard'}`;
     if (this.rigs.has(key)) return this.rigs.get(key);
     const rig = this._buildRig(weapon);
     this.rigs.set(key, rig);
@@ -339,6 +341,8 @@ export class ViewModel {
     // while M4/AK carry a uniform scale on their own root node).
     const gun = fp ? new THREE.Group().add(src.clone(true)) : src.clone(true);
     root.add(gun);
+    const skin = weapon.owner?.isPlayer ? weapon.owner.game?.progression?.equippedSkinFor(weapon.id) : null;
+    if (skin) applyWeaponSkin(gun, skin);
     root.updateMatrixWorld(true);
     // Albedo tint for source models authored too light (FP_TUNE gunTint; materials are shared by every clone).
     if (tune.gunTint) gun.traverse((o) => { if (o.isMesh && !o.material.userData.vmTinted) { o.material.userData.vmTinted = true; o.material.color.multiplyScalar(tune.gunTint); } });

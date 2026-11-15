@@ -164,7 +164,7 @@ async function boot() {
   // Cap at 60 Hz without quantising to every Nth rAF. Comparing `now - last` against the exact budget dropped
   // frames on 60 Hz panels (16.6 ms timestamps) and on irregular compositor cadences; this deadline tolerates
   // 0.5 ms of vsync jitter, accepts every frame up to 60 Hz, and spends leftover time on high-refresh displays.
-  let nextFrame = last;
+  let nextFrame = 0; // accept the first rAF immediately: its timestamp may predate a long init
   const frameErrors = new Set();
   const frame = (now) => {
     requestAnimationFrame(frame);

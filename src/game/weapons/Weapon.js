@@ -51,6 +51,15 @@ export class Weapon {
     this.loadout = { ...loadout };
     const prevMag = this.stats?.mag;
     this.stats = computeStats(this.id, this.loadout);
+    if (this.owner?.isPlayer && !this.owner.game?.multiplayer?.room) {
+      const skin = this.owner.game?.progression?.equippedSkinFor(this.id);
+      if (skin === 'redline_ak' && this.id === 'ak') {
+        this.stats.vRecoilMul *= 0.96;
+        this.stats.hRecoilMul *= 0.96;
+      } else if (skin === 'longwatch_awm' && this.id === 'awm') {
+        this.stats.ads *= 0.94;
+      }
+    }
     this.modeIndex ??= 0;
     this.modeIndex = Math.min(this.modeIndex, this.stats.modes.length - 1);
     if (fill || prevMag === undefined) {

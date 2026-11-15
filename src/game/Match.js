@@ -31,6 +31,9 @@ export class Match {
     g.actors.push(g.player);
     g.player.team = g.multiplayer?.room ? (g.multiplayer.team ?? 0) : 0;
     g.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
+    g.matchRuby = 0;
+    // Recompute skin perks after matchmaking status is known; powers are offline-only.
+    for (const weapon of g.inventory || []) weapon.setLoadout(weapon.loadout);
     const count = g.settings.botCount;
     if (def.key === 'duel') {
       // 1 vs 1 Duel: exactly 1 rival opponent
@@ -145,6 +148,13 @@ export class Match {
       // Assists.
       if (victim.damageLog) for (const [a, dmg] of victim.damageLog) if (a !== killer && dmg >= 30 && a.stats) { a.stats.assists++; a.stats.score += 25; if (a === g.player) hud.score('ASSIST', 25); }
       if (killer === g.player) {
+        if (!g.multiplayer?.room) {
+          const ruby = g.progression?.awardKill(!!info.headshot) || 0;
+          if (ruby) {
+            g.matchRuby = (g.matchRuby || 0) + ruby;
+            g.menu?.showRubyToast(ruby);
+          }
+        }
         this.streak++;
         const ms = g.matchStats;
         ms.bestStreak = Math.max(ms.bestStreak, this.streak);

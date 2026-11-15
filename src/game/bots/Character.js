@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { applyWeaponSkin } from '../Progression.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { damp, clamp, DEG } from '../../core/MathUtil.js';
@@ -701,7 +702,8 @@ export class Character {
   // ---------------- weapon in hand ----------------
   attachWeapon(bot) {
     const id = bot.weapon.id;
-    if (this.weaponId === id && this.weaponObj) { this._resetWeaponParent(); return; }
+    const skin = bot.isPlayer ? bot.game?.progression?.equippedSkinFor(id) : null;
+    if (this.weaponId === id && this.weaponSkinId === skin && this.weaponObj) { this._resetWeaponParent(); return; }
     if (this.weaponObj) this.weaponObj.parent?.remove(this.weaponObj);
     this.weaponObj = null; this.muzzleObj = null;
     this.weaponId = id;
@@ -712,6 +714,7 @@ export class Character {
     // for rigid parts (the bot's whole gun used to be drawn every frame, in the shadow pass too).
     // Cached per gun: simplified, SpareMagazine dropped, parts merged per material (~11 draws -> 2-4).
     const gun = rigidLodTemplate(src, 3000, 0.006, /^(SpareMagazine|Magazine)$/).clone(true);
+    if (skin) applyWeaponSkin(gun, skin);
     gun.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = !o.isSkinnedMesh; } });
     const spare = gun.getObjectByName('SpareMagazine'); if (spare) spare.visible = false;
     addMergedShadowProxy(gun, 600);
@@ -725,6 +728,7 @@ export class Character {
     gun.position.set(-gp[0] * s, -gp[1] * s, -gp[2] * s); // primary grip at the wrap origin
     this.gripLocal.set((sp[0] - gp[0]) * s, (sp[1] - gp[1]) * s, (sp[2] - gp[2]) * s);
     this.weaponObj = wrap;
+    this.weaponSkinId = skin;
     this.muzzleObj = gun.getObjectByName('MuzzleDeviceTip') || gun.getObjectByName('MuzzleSocket') || null;
     wrap.updateMatrixWorld(true);
     const bb = new THREE.Box3().setFromObject(gun); // wrap space (wrap is at the origin here)

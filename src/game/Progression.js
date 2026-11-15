@@ -1,3 +1,5 @@
+import * as THREE from 'three';
+
 const SAVE_PREFIX = 'atomicfrontline.progression.v1.';
 const KILL_RUBY = 15;
 const HEADSHOT_RUBY = 5;
@@ -14,6 +16,26 @@ export const EVENT_SKINS = {
     perk: '6% faster aim-down-sight transition', color: '#72b6c7',
   },
 };
+
+export function applyWeaponSkin(root, id) {
+  const skin = EVENT_SKINS[id];
+  if (!root || !skin) return;
+  const tint = new THREE.Color(skin.color);
+  root.traverse((object) => {
+    if (!object.isMesh || /glass|lens|scope/i.test(object.name)) return;
+    const tintMaterial = (source) => {
+      if (!source?.color || source.transparent) return source;
+      const material = source.clone();
+      material.color = source.color.clone().lerp(tint, 0.24);
+      if (material.emissive) {
+        material.emissive = material.emissive.clone().lerp(tint, 0.08);
+        material.emissiveIntensity = Math.max(material.emissiveIntensity || 0, 0.06);
+      }
+      return material;
+    };
+    object.material = Array.isArray(object.material) ? object.material.map(tintMaterial) : tintMaterial(object.material);
+  });
+}
 
 const dayKey = (date = new Date()) => date.toISOString().slice(0, 10);
 const yesterdayKey = (date = new Date()) => {

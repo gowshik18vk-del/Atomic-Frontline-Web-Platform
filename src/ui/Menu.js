@@ -4,6 +4,7 @@ import { DIFFICULTY } from '../game/bots/Bot.js';
 import { MEDALS, medalSvg } from './HUD.js';
 import { runBenchmark } from '../render/Benchmark.js';
 import { AVATARS, checkNicknameAvailable, createPlayerProfile, endSession, firebaseConfigured, firebaseCredentialError, loadPlayerProfile, prepareAuth, saveLoginTime, savePlayerProgress, savePlayerSettings, startProviderSignIn, watchAuth } from '../auth/firebase.js';
+import { applyWeaponSkin, EVENT_SKINS, Progression, SPIN_COST } from '../game/Progression.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -63,6 +64,7 @@ const NAV = [
   { act: 'ffa', label: 'Free For All', sub: 'Solo combat · first to 25', play: true },
   { act: 'lobby', label: 'Squad Lobby & Mic', sub: 'Stand together in 3D · live voice' },
   { act: 'social', label: 'Friends & Login', sub: 'Operator profile · search players' },
+  { act: 'events', label: 'Operations', sub: 'Ruby Series · rewards & armory' },
   { act: 'multiplayer', label: 'Multiplayer & Comms', sub: 'Public matchmaking · squads' },
   { act: 'gunsmith', label: 'Gunsmith', sub: 'Loadout & attachments' },
   { act: 'settings', label: 'Settings', sub: 'Perspective · video · audio · bots' },
@@ -75,6 +77,9 @@ export class Menu {
   constructor(game) {
     this.game = game;
     this.s = game.settings;
+    this.progression = new Progression(game);
+    this.game.progression = this.progression;
+    this.game.matchRuby = 0;
     this.operatorProfile = null;
     this.authBusy = false;
     this.authState = firebaseConfigured ? 'checking' : 'unconfigured';
@@ -82,6 +87,7 @@ export class Menu {
     this.authUser = null;
     this.authToken = '';
     this.selectedAvatar = AVATARS[0].id;
+    this.eventNotice = '';
     this._authUnsubscribe = null;
     this.el = h(`<div class="menu" id="menu">
       <div class="bgfx"></div>
@@ -175,6 +181,8 @@ export class Menu {
     this.authUser = user;
     this.authToken = await user.getIdToken();
     this.operatorProfile = normalized;
+    const loginReward = this.progression.setAccount(user.uid);
+    if (loginReward) this.showLoginReward(loginReward);
     this.authState = 'profile-ready';
     this.authMessage = '';
     if (profile.level) this.s.career.xp = Number(profile.experience || this.s.career.xp || 0);
@@ -275,7 +283,7 @@ export class Menu {
       g.started = false; g.hud.show(false); g.match.state = 'idle';
       this.open(false);
     } else if (act === 'gunsmith' && g.started) { return;
-    } else if (['settings', 'controls', 'gunsmith', 'credits', 'home', 'social', 'lobby'].includes(act)) {
+    } else if (['settings', 'controls', 'gunsmith', 'credits', 'home', 'social', 'lobby', 'events'].includes(act)) {
       this.page = this.page === act && act !== 'home' ? 'home' : act;
       this.renderPage();
     }
@@ -294,6 +302,7 @@ export class Menu {
       'create-profile': this.createProfileHtml,
       social: this.socialHtml,
       lobby: this.lobbyHtml,
+      events: this.eventsHtml,
     };
     m.innerHTML = (pages[this.page] || this.homeHtml).call(this);
     m.dataset.page = this.page;
@@ -375,7 +384,7 @@ export class Menu {
       <header class="home-topbar">
         <div class="home-operator"><span class="home-avatar"><b>${playerAvatar}</b></span><span><small>${this.operatorProfile?.name ? `SIGNED IN · ${esc(playerIdShort)}` : 'GUEST PROFILE'}</small><strong>${esc(this.operatorProfile?.name || playerName)}</strong></span><button type="button" class="home-profile-link" data-act="social">${this.operatorProfile?.name ? 'PROFILE' : 'ACCOUNT'}</button>${this.operatorProfile?.name ? '<button type="button" class="home-profile-link" data-signout>SIGN OUT</button>' : ''}</div>
         ${this.operatorProfile?.name ? '' : '<div class="home-signin"><div id="googleSignInButton" class="google-signin-slot"></div><small data-auth-message role="status">CHECKING GOOGLE SIGN-IN…</small><div class="auth-name-slot"></div></div>'}
-        <div class="home-wallet" aria-label="Career summary"><span><small>LEVEL</small><b>${levelInfo(career.xp).lvl}</b></span><span><small>WINS</small><b>${career.wins}</b></span><span><small>ELIMS</small><b>${career.kills}</b></span><button type="button" data-act="social" aria-label="Friends and profile">♙ <i>${friends.length}</i></button></div>
+        <div class="home-wallet" aria-label="Career summary"><span><small>LEVEL</small><b>${levelInfo(career.xp).lvl}</b></span><span><small>WINS</small><b>${career.wins}</b></span><span><small>ELIMS</small><b>${career.kills}</b></span><button type="button" class="home-ruby" data-act="events" aria-label="Ruby wallet and operation event">◆ ${this.progression.data.ruby.toLocaleString()} <small>RUBY</small></button><button type="button" data-act="social" aria-label="Friends and profile">♙ <i>${friends.length}</i></button></div>
       </header>
 
       <aside class="home-friends" aria-label="Friends">
@@ -444,6 +453,49 @@ export class Menu {
         `).join('')}
       </div>
     </div>`;
+  }
+
+  eventsHtml() {
+    const p = this.progression, d = p.data;
+    const loadoutLocked = this.game.started;
+    const rewards = [
+      'Redline Protocol · AK-47 skin', '+100 Ruby', '+150 Ruby', '+200 Ruby', '+250 Ruby', '+350 Ruby', 'Longwatch · AWM skin',
+    ];
+    if (d.ownedSkins.includes('redline_ak')) rewards[0] = '+500 Ruby · duplicate conversion';
+    if (d.ownedSkins.includes('longwatch_awm')) rewards[6] = '+500 Ruby · duplicate conversion';
+    const today = d.lastLogin === new Date().toISOString().slice(0, 10);
+    const trackDay = today ? (d.loginStreak || 1) : (d.loginStreak ? (d.loginStreak % 7) + 1 : 1);
+    const skins = Object.values(EVENT_SKINS).map((skin) => {
+      const owned = d.ownedSkins.includes(skin.id), equipped = d.equippedSkins[skin.weapon] === skin.id;
+      const loginDay = skin.id === 'redline_ak' ? 1 : 7;
+      return `<article class="operation-skin" style="--skin-accent:${skin.color}"><div class="skin-mark">◆</div><div class="skin-copy"><small>${skin.rarity} ARMORY ISSUE · ${esc(skin.weaponName)}</small><h3>${esc(skin.name)}</h3><p>${esc(skin.perk)}</p></div><button type="button" data-equip-skin="${skin.id}" ${!owned || equipped || loadoutLocked ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : loadoutLocked ? 'LOADOUT LOCKED' : owned ? 'EQUIP' : `DAY ${loginDay} LOGIN REWARD`}</button></article>`;
+    }).join('');
+    const freeSpin = p.canFreeSpin();
+    return `<section class="operations-page">
+      <header class="operations-head"><div><small>ATOMIC FRONTLINE · FIELD PROGRAM</small><h1>OPERATION <b>REDLINE</b></h1><p>Earn 15 Ruby per offline elimination, +5 for a headshot, up to 300 daily. Maintain your login streak and draw from the armory.</p></div><div class="operations-balance"><small>RUBY BALANCE</small><b>◆ ${d.ruby.toLocaleString()}</b></div></header>
+      <div class="operations-grid">
+        <section class="card operation-track"><div class="operation-title"><div><small>RECURRING FIELD PROGRAM</small><h2>LOGIN REQUISITION</h2></div><span>${d.loginStreak} DAY STREAK</span></div><p class="operation-note">Rewards are issued once per UTC day when you sign in. Keep a seven-day streak to receive both weapon skins.</p><div class="login-reward-track">${rewards.map((reward, i) => {
+          const day = i + 1, complete = today && day <= d.loginStreak, active = day === trackDay;
+          return `<div class="login-reward ${complete ? 'complete' : ''} ${active ? 'current' : ''}"><small>DAY ${day}</small><b>${day === 1 || day === 7 ? '◇' : '◆'}</b><span>${esc(reward)}</span><i>${complete ? 'ISSUED' : active && today ? 'TODAY · ISSUED' : 'LOCKED'}</i></div>`;
+        }).join('')}</div><div class="login-reward-status">${today ? 'TODAY’S REQUISITION HAS BEEN ISSUED.' : 'SIGN IN TO START OR CONTINUE YOUR STREAK.'}</div></section>
+        <section class="card operation-spin"><div class="operation-title"><div><small>ARMORY DRAW · EARNED CURRENCY ONLY</small><h2>SUPPLY SPIN</h2></div><span>◆ ${SPIN_COST} / DRAW</span></div><div class="spin-display"><div class="spin-emblem">AF</div><div><b>REDLINE ARMORY</b><small>Two field-tested weapon finishes · tactical sidegrades</small></div></div><div class="spin-odds"><span>50% <b>+50 Ruby</b></span><span>30% <b>+125 Ruby</b></span><span>15% <b>+250 Ruby</b></span><span>2% <b>AK-47 skin</b></span><span>2% <b>AWM skin</b></span><span>1% <b>+1,000 Ruby</b></span></div><div class="spin-guarantee">A weapon skin is guaranteed within 10 draws. Duplicate skins convert to 500 Ruby.</div>${this.eventNotice ? `<div class="spin-result" role="status">${esc(this.eventNotice)}</div>` : ''}<div class="spin-actions"><button type="button" class="operation-button secondary" data-event-spin="free" ${!freeSpin ? 'disabled' : ''}>${freeSpin ? 'DAILY FREE DRAW' : 'FREE DRAW USED'}</button><button type="button" class="operation-button" data-event-spin="ruby" ${d.ruby < SPIN_COST ? 'disabled' : ''}>DRAW · ${SPIN_COST} RUBY</button></div></section>
+      </div>
+      <section class="card operation-armory"><div class="operation-title"><div><small>OWNED ITEMS · GUNSMITH</small><h2>FIELD SKINS</h2></div><span>${d.ownedSkins.length} / ${Object.keys(EVENT_SKINS).length} UNLOCKED</span></div><div class="operation-skins">${skins}</div><p class="operation-fairplay">Skin bonuses apply in offline matches only. Online Ruby payouts stay disabled until match results can be verified. Ruby and item progress are saved locally for this signed-in account on this device.</p></section>
+    </section>`;
+  }
+
+  showLoginReward(reward) {
+    if (reward.type === 'ruby') this.showRubyToast(reward.amount, 'DAILY REQUISITION');
+    else this.showRubyToast(0, `${EVENT_SKINS[reward.id]?.name || 'ARMORY SKIN'} UNLOCKED`);
+  }
+
+  showRubyToast(amount, label = 'ELIMINATION REQUISITION') {
+    let toast = document.getElementById('progressionToast');
+    if (!toast) { toast = document.createElement('div'); toast.id = 'progressionToast'; toast.className = 'progression-toast'; document.body.appendChild(toast); }
+    toast.textContent = amount ? `◆ +${amount} RUBY · ${label}` : `◆ ${label}`;
+    toast.classList.add('visible');
+    clearTimeout(this._progressionToastTimer);
+    this._progressionToastTimer = setTimeout(() => toast.classList.remove('visible'), 2800);
   }
 
   lobbyHtml() {
@@ -620,6 +672,31 @@ export class Menu {
   bindPage() {
     const m = this.main, s = this.s, g = this.game;
     if (this.page === 'gunsmith') this._mountGunPreview(this.gsWeapon || s.loadout.primary);
+    m.querySelectorAll('[data-event-spin]').forEach((button) => button.addEventListener('click', () => {
+      const useFree = button.dataset.eventSpin === 'free';
+      button.disabled = true;
+      button.classList.add('drawing');
+      button.textContent = 'SECURING DRAW…';
+      setTimeout(() => {
+        const result = this.progression.spin(useFree);
+        if (result.error) this.eventNotice = result.error;
+        else {
+          const prize = result.prize;
+          this.eventNotice = prize.type === 'skin'
+            ? `${EVENT_SKINS[prize.id]?.name || 'FIELD SKIN'} UNLOCKED · WALLET ◆ ${this.progression.data.ruby.toLocaleString()}`
+            : `DRAW COMPLETE · +${prize.amount} RUBY · WALLET ◆ ${this.progression.data.ruby.toLocaleString()}`;
+          g.audio?.ui('streak');
+        }
+        if (this.page === 'events') this.renderPage();
+      }, 520);
+    }));
+    m.querySelectorAll('[data-equip-skin]').forEach((button) => button.addEventListener('click', () => {
+      if (!this.progression.equipSkin(button.dataset.equipSkin)) return;
+      g.applyLoadoutChange?.();
+      this.eventNotice = `${EVENT_SKINS[button.dataset.equipSkin]?.name || 'FIELD SKIN'} EQUIPPED`;
+      g.audio?.ui('click');
+      this.renderPage();
+    }));
     m.querySelectorAll('[data-gs-weapon]').forEach((el) => el.addEventListener('pointerenter', () => this._showGunPreview(el.dataset.gsWeapon)));
     const refreshRes = () => { const el = m.querySelector('[data-resinfo]'); if (el) el.textContent = this.resInfo(); };
 
@@ -845,7 +922,7 @@ export class Menu {
   _showGunPreview(id) {
     if(!this._gunPreviewScene)return;this._previewRequested=id;const def=WEAPONS[id],src=this.game.gunModels.src[def?.model];if(!src){this.game.gunModels.ensure([def?.model].filter(Boolean)).then(()=>{if(this._previewRequested===id&&this.game.gunModels.src[def?.model])this._showGunPreview(id);});return;}
     if(this._gunPreviewModel)this._gunPreviewScene.remove(this._gunPreviewModel);
-    const model=src.clone(true);const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());model.position.sub(center);model.scale.multiplyScalar(1.8/Math.max(size.x,size.y,size.z));model.rotation.x=.18;model.rotation.z=-.12;this._gunPreviewScene.add(model);this._gunPreviewModel=model;
+    const model=src.clone(true);const skin=this.progression.equippedSkinFor(id);if(skin)applyWeaponSkin(model,skin);const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());model.position.sub(center);model.scale.multiplyScalar(1.8/Math.max(size.x,size.y,size.z));model.rotation.x=.18;model.rotation.z=-.12;this._gunPreviewScene.add(model);this._gunPreviewModel=model;
   }
 
   // Re-render the current page in place without replaying the entrance animation (keeps scroll).
@@ -889,7 +966,7 @@ export class Menu {
       <div class="card"><h3>Your match</h3><div class="estats">
         ${stat('SCORE', p.stats.score, 0)}${stat('KILLS', p.stats.kills, 1)}${stat('DEATHS', p.stats.deaths, 2)}${stat('K/D', kd, 3)}
         ${stat('ACCURACY', acc + '%', 4)}${stat('HEADSHOTS', ms.headshots, 5)}${stat('BEST STREAK', ms.bestStreak, 6)}${stat('ASSISTS', p.stats.assists, 7)}
-      </div>
+      </div><div class="match-ruby-earned">◆ +${(g.matchRuby || 0).toLocaleString()} RUBY · OFFLINE ELIMINATIONS</div>
       ${medals.length ? `<div class="emedals">${medals.map(([k, n], i) => `<div class="em" style="--i:${i}">${medalSvg(k, 52)}<span>${MEDALS[k].title}</span>${n > 1 ? `<b>×${n}</b>` : ''}</div>`).join('')}</div>` : '<div class="emedals none">No medals this time — chain kills, land headshots and break streaks to earn them.</div>'}
       <div class="exp"><div class="xl"><b class="lv">${before.lvl}</b><span>LVL</span></div><div class="xb"><div class="xpbar big"><i class="prev" style="transform:scaleX(${before.frac.toFixed(3)})"></i><i class="gain"></i></div>
         <div class="xptxt"><span>+${xpGain.toLocaleString()} XP</span><span class="dim">MATCH ${p.stats.score} · ${result === 'VICTORY' ? 'WIN' : result === 'DRAW' ? 'DRAW' : 'COMPLETION'} +${winBonus}</span></div></div></div>

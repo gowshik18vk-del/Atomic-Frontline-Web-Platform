@@ -118,9 +118,9 @@ export class SpawnManager {
     const p = g.player;
     const lvl = g.level;
 
-    // Get spawn point pool
+    // Get spawn point pool with null safety
     const isAirdrop = g.selectedMap === 'airdrop';
-    const spawnsPool = isAirdrop ? (lvl.spawns.airdrop?.ffa || lvl.spawns.ffa) : lvl.spawns.ffa;
+    const spawnsPool = (isAirdrop ? (lvl?.spawns?.airdrop?.ffa || lvl?.spawns?.ffa) : lvl?.spawns?.ffa) || [];
 
     let candidate = null;
     let bestDist = 0;

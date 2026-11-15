@@ -122,6 +122,7 @@ export class Level {
   /** Axis-aligned (optionally Y-rotated) box. center = box centre. */
   box(mat, cx, cy, cz, w, h, d, opt = {}) {
     const m = typeof mat === 'string' ? this.mats.get(mat) : mat;
+    if (!m) throw new Error(`Level material missing: ${String(mat)} (${this.activeMap})`);
     const uv = opt.uv ?? 2;
     const g = worldBox(w, h, d, uv, { offset: { x: cx, y: cy, z: cz } });
     const rot = opt.rot ?? 0;
@@ -759,6 +760,7 @@ export class Level {
     makeMat('dropCity', 0x505458, 0.65, 0.2);
     makeMat('dropGlass', 0x3a4b52, 0.2, 0.8);
     makeMat('dropPower', 0x3d4348, 0.7, 0.5);
+    makeMat('concreteDark', 0x55534e, 0.88, 0.08);
 
     // Expansive 340m x 320m battle royale landscape
     this.box('dropGround', 110, -0.1, 0, 340, 0.2, 320, { uv: 10, map: false, nav: false, surface: 'dirt' });

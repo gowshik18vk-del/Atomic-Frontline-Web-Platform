@@ -1,4 +1,8 @@
 node_modules
+data/operator-profiles.jsondata/operator-profiles.json.tmp
+.env
+.env.*
+!.env.example
 dist
 .DS_Store
 tools/shots

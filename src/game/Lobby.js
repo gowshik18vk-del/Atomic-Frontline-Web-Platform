@@ -19,8 +19,8 @@ export class Lobby {
     this.scene.add(this.group);
 
     // Operator profiles
-    this.operatorName = localStorage.getItem('atomicfrontline.callsign') || 'Viper_Leader';
-    this.squadmateName = 'Ghost_Bravo';
+    this.operatorName = localStorage.getItem('atomicfrontline.callsign') || 'OPERATOR';
+    this.squadmateName = 'OPEN SQUAD SLOT';
     this.friends = this._loadFriends();
 
     // Voice comms state
@@ -38,7 +38,6 @@ export class Lobby {
 
     this._buildPodium();
     this._initOverlay();
-    this._initMic();
   }
 
   _loadFriends() {
@@ -46,11 +45,7 @@ export class Lobby {
       const raw = localStorage.getItem('atomicfrontline.friends');
       if (raw) return JSON.parse(raw);
     } catch { /* ignore */ }
-    return [
-      { id: 'f1', name: 'Ghost_Bravo', rank: 'CAPTAIN', status: 'ONLINE · IN LOBBY', ready: true },
-      { id: 'f2', name: 'Alpha_Specter', rank: 'SERGEANT', status: 'ONLINE · READY FOR 1V1', ready: true },
-      { id: 'f3', name: 'Valkyrie_7', rank: 'MAJOR', status: 'IN COMBAT', ready: false },
-    ];
+    return [];
   }
 
   saveFriends() {
@@ -200,6 +195,13 @@ export class Lobby {
     if (el) el.textContent = name;
   }
 
+  setProfile(profile) {
+    if (!profile?.name) return;
+    this.setOperatorName(profile.name);
+    const email = this.overlay?.querySelector('#lobbyOp1Email');
+    if (email) email.textContent = profile.email || 'GOOGLE OPERATOR';
+  }
+
   setSquadmate(name) {
     this.squadmateName = name;
     const el = this.overlay?.querySelector('#lobbyOp2Name');
@@ -207,13 +209,14 @@ export class Lobby {
   }
 
   addFriend(name) {
-    if (!name || this.friends.some((f) => f.name.toLowerCase() === name.toLowerCase())) return false;
+    const callsign = String(name || '').trim().replace(/\s+/g, '_').slice(0, 20);
+    if (callsign.length < 3 || callsign.toLowerCase() === this.operatorName.toLowerCase() || this.friends.some((f) => f.name.toLowerCase() === callsign.toLowerCase())) return false;
     this.friends.push({
       id: 'f_' + Date.now(),
-      name,
+      name: callsign,
       rank: 'SPECIALIST',
-      status: 'ONLINE · IN LOBBY',
-      ready: true,
+      status: 'OFFLINE',
+      ready: false,
     });
     this.saveFriends();
     return true;

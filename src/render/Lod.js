@@ -26,7 +26,7 @@ export async function lodCacheLoad() {
     if (typeof indexedDB === 'undefined') return;
     const open = indexedDB.open('ironline-lod', 1);
     open.onupgradeneeded = () => open.result.createObjectStore('idx');
-    const db = await Promise.race([idbReq(open), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 1500))]);
+    const db = await Promise.race([idbReq(open), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 50))]);
     _idb.db = db;
     const st = db.transaction('idx', 'readonly').objectStore('idx');
     const [keys, vals] = await Promise.all([idbReq(st.getAllKeys()), idbReq(st.getAll())]);

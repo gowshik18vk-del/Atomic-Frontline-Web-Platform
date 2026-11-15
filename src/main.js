@@ -49,7 +49,7 @@ async function boot() {
 
   // Assets are loaded — immediate, fast transition to main menu
   loading.classList.add('fading');
-  await new Promise((r) => setTimeout(r, 200));
+  await new Promise((r) => setTimeout(r, 40));
   loading.remove();
   game.multiplayer = new Multiplayer(game);
   game.touchControls = new TouchControls(game);
@@ -83,14 +83,16 @@ async function boot() {
   addEventListener('beforeunload', () => saveSettings(settings));
 
   let last = performance.now();
+  const FRAME_BUDGET = 1000 / 60; // keep uncapped high-refresh displays from running the GPU flat out
   const frameErrors = new Set();
   const frame = (now) => {
     // QA harness hook: fixed simulation step so headless tests are deterministic and fast.
+    requestAnimationFrame(frame);
+    if (document.hidden || (now - last < FRAME_BUDGET && !window.__qaFixedDt)) return;
     const raw = Math.max(0, (now - last) / 1000);
     // Real-time down to 10 fps (below that the game slows rather than tunnelling); no slow-mo at 20–60 fps.
     const dt = window.__qaFixedDt ?? Math.min(0.1, raw);
     last = now;
-    requestAnimationFrame(frame);
     // Never let one bad frame kill the loop; report each distinct error once.
     try {
       game.touchControls?.update();

@@ -11,7 +11,7 @@ export const DEFAULT_SETTINGS = {
   sensitivity: 1.6, adsSensMult: 1.0, invertY: false, fov: 100, viewmodelFov: 52, quality: 2, renderScale: 1,
   perspective: 'first',
   volume: 0.8, fpsCounter: true, dynamicRes: true, crosshairColor: '#ffffff', holdCrouch: false, toggleAds: false, reduceMotion: false,
-  botDifficulty: 'regular', botCount: 6, godMode: false,
+  botDifficulty: 'regular', botCount: 4, botCountAuto: true, godMode: false,
   qualityAuto: true, // perf: first boot picks Medium on weak GPUs (Renderer.autoQuality); false once the player picks
   // Render: FSR 1 upscaling ('off' | 'quality' | 'balanced' | 'performance' | 'dynamic'), picked by GPU tier until the
   // player chooses (upscalingAuto). sharpness drives RCAS (FSR on) or CAS (Off). Adaptive quality steps features
@@ -31,6 +31,7 @@ export function loadSettings() {
         loadout: { ...DEFAULT_SETTINGS.loadout, ...(s.loadout || {}) },
         career: { ...DEFAULT_SETTINGS.career, ...(s.career || {}) },
       };
+      if (s.botCountAuto === undefined) merged.botCountAuto = true;
       if (!WEAPONS[merged.loadout.primary]) merged.loadout.primary = 'm4';
       if (!WEAPONS[merged.loadout.secondary]) merged.loadout.secondary = 'p226';
       return merged;
@@ -54,6 +55,7 @@ const rankName = (lvl) => RANKS[Math.min(RANKS.length - 1, Math.floor((lvl - 1) 
 
 const NAV = [
   { act: 'quickmatch', label: 'Quick Match', sub: 'Instant action · 1-click battle', play: true },
+  { act: 'cinematic', label: 'Cinematic Overview 🎬', sub: '3D drone tour & game dossier' },
   { act: 'duel', label: '1 VS 1 Duel', sub: 'Friend showdown · first to 10', play: true },
   { act: 'tdm', label: 'Team Deathmatch', sub: 'Two squads · first to 50', play: true },
   { act: 'gungame', label: 'Gun Game', sub: 'Arms race · weapon per kill', play: true },
@@ -72,6 +74,9 @@ export class Menu {
   constructor(game) {
     this.game = game;
     this.s = game.settings;
+    this.googleCredential = '';
+    this.operatorProfile = null;
+    this.authBusy = false;
     this.el = h(`<div class="menu" id="menu">
       <div class="bgfx"></div>
       <div class="side">
@@ -145,6 +150,9 @@ export class Menu {
         g.paused = false;
         if (!g.input.touchActive) g.input.lock();
       }
+    } else if (act === 'cinematic') {
+      this.close();
+      g.startCinematicOverview();
     } else if (act === 'multiplayer') {
       this.close();
       g.multiplayer?.open();
@@ -200,7 +208,7 @@ export class Menu {
   homeHtml() {
     const lo = this.s.loadout;
     const g = this.game;
-    const opName = g.lobby?.operatorName || 'Viper_Leader';
+    const opName = g.lobby?.operatorName || 'OPERATOR';
     const isFirst = this.s.perspective === 'first';
     const curMap = g.selectedMap || 'dockyard';
 
@@ -261,18 +269,14 @@ export class Menu {
         </div>
       </div>
 
-      <!-- Operator Profile & Login -->
+      <!-- Verified operator account -->
       <div class="card operator-login-card">
         <div class="op-login-head">
-          <h3>OPERATOR CALLSIGN &amp; LOGIN</h3>
-          <span class="op-status-dot">● PROFILE ACTIVE</span>
+          <h3>OPERATOR ACCOUNT</h3>
+          <span class="op-status-dot">${this.operatorProfile?.name ? '● ACCOUNT LINKED' : '● SIGN IN REQUIRED'}</span>
         </div>
-        <div class="op-login-form">
-          <label>OPERATOR CALLSIGN:
-            <input type="text" id="inputCallsign" class="input-callsign" maxlength="20" value="${esc(opName)}" placeholder="Soldier Callsign">
-          </label>
-          <button type="button" id="btnLoginSave" class="btn-login-save">LOG IN / SAVE CALLSIGN</button>
-        </div>
+        ${this.operatorProfile?.name ? `<div class="operator-account"><img src="${esc(this.operatorProfile.picture || '')}" alt="" /><div><b>${esc(this.operatorProfile.name)}</b><small>${esc(this.operatorProfile.email || 'GOOGLE ACCOUNT')}</small></div><button type="button" class="btn-login-save" data-signout>SIGN OUT</button></div>` : `<p class="auth-copy">Sign in with Google to save your callsign and operator profile across sessions.</p><div id="googleSignInButton" class="google-signin-slot"></div><div class="auth-message" data-auth-message role="status">CHECKING GOOGLE SIGN-IN SERVICE…</div>`}
+        <div class="auth-name-slot"></div>
       </div>
 
       <!-- 1v1 Duel Quick Challenge -->
@@ -280,9 +284,21 @@ export class Menu {
         <div class="duel-flex">
           <div>
             <h4>1 VS 1 DUEL WITH FRIEND</h4>
-            <p>Challenge squadmate <b>${esc(g.lobby?.squadmateName || 'Ghost_Bravo')}</b> to an intense head-to-head tactical showdown!</p>
+            <p>Challenge squadmate <b>${esc(g.lobby?.squadmateName || 'RIVAL_OPERATOR')}</b> to an intense head-to-head tactical showdown!</p>
           </div>
           <button type="button" class="btn-duel-launch" data-act="duel">START 1V1 DUEL ⚔️</button>
+        </div>
+      </div>
+
+      <!-- Cinematic Overview Action Card -->
+      <div class="card cinematic-action-card">
+        <div class="cinematic-flex">
+          <div>
+            <div class="cinematic-badge">🎬 INTERACTIVE 3D TOUR</div>
+            <h4>CINEMATIC WARZONE OVERVIEW</h4>
+            <p>Take an aerial recon drone flight through Dockyard Harbor, Airdrop Warzone, tactical barricades, and inspect the game's full combat manual.</p>
+          </div>
+          <button type="button" class="btn-cinematic-launch" data-act="cinematic">LAUNCH 3D OVERVIEW 🎬</button>
         </div>
       </div>
 
@@ -297,20 +313,15 @@ export class Menu {
 
   socialHtml() {
     const lb = this.game.lobby;
-    const opName = lb?.operatorName || 'Viper_Leader';
+    const opName = lb?.operatorName || 'OPERATOR';
     const friends = lb?.friends || [];
     return `<div class="card op-profile-card">
-      <h3>OPERATOR PROFILE &amp; LOGIN</h3>
-      <div class="op-login-box">
-        <label>CALLSIGN:
-          <input type="text" id="inputCallsignSocial" class="input-callsign" maxlength="20" value="${esc(opName)}" placeholder="Soldier Callsign">
-        </label>
-        <button type="button" id="btnLoginSaveSocial" class="btn-login-save">LOG IN / SAVE</button>
-      </div>
+      <h3>OPERATOR PROFILE</h3>
+      ${this.operatorProfile?.name ? `<div class="operator-account"><img src="${esc(this.operatorProfile.picture || '')}" alt="" /><div><b>${esc(this.operatorProfile.name)}</b><small>${esc(this.operatorProfile.email || 'GOOGLE ACCOUNT')}</small></div></div>` : `<div class="auth-copy">Link a Google account from the home lobby to create your persistent operator profile.</div>`}
       <div class="op-stats-summary">
-        <span>STATUS: <b>VERIFIED OPERATOR</b></span>
+        <span>STATUS: <b>${this.operatorProfile?.name ? 'GOOGLE VERIFIED' : 'GUEST'}</b></span>
         <span>DIVISION: <b>SPECOPS RECON</b></span>
-        <span>SQUAD COMMS: <b>ONLINE &amp; ACTIVE</b></span>
+        <span>SQUAD COMMS: <b>AVAILABLE IN MULTIPLAYER</b></span>
       </div>
     </div>
 
@@ -333,10 +344,10 @@ export class Menu {
           <div class="friend-row">
             <div class="friend-info">
               <span class="friend-name"><b>${esc(f.name)}</b> <small>${f.rank}</small></span>
-              <span class="friend-status">${f.status}</span>
+          <span class="friend-status">${this.game.multiplayer?.onlinePlayers.some((n) => n.toLowerCase() === f.name.toLowerCase()) ? 'ONLINE · READY TO PLAY' : 'OFFLINE'}</span>
             </div>
             <div class="friend-actions">
-              <button type="button" class="btn-fr-invite" data-invite-lobby="${esc(f.name)}">INVITE TO LOBBY</button>
+              <button type="button" class="btn-fr-invite" data-invite-lobby="${esc(f.name)}">INVITE TO SQUAD</button>
               <button type="button" class="btn-fr-duel" data-duel-friend="${esc(f.name)}">1V1 DUEL ⚔️</button>
             </div>
           </div>
@@ -347,14 +358,14 @@ export class Menu {
 
   lobbyHtml() {
     const lb = this.game.lobby;
-    const op1 = lb?.operatorName || 'Viper_Leader';
-    const op2 = lb?.squadmateName || 'Ghost_Bravo';
+    const op1 = lb?.operatorName || 'OPERATOR';
+    const op2 = lb?.squadmateName || 'OPEN SQUAD SLOT';
     const isMic = lb?.micActive ?? false;
     const mapName = this.game.selectedMap === 'airdrop' ? 'MAP 02: AIRDROP WARZONE (PARACHUTE DROP)' : 'MAP 01: DOCKYARD HARBOR (GROUND)';
     return `<div class="card lobby-main-card">
       <div class="lobby-card-head">
         <h3>3D SQUAD LOBBY // SQUAD ALPHA</h3>
-        <span class="lobby-tag">TWO OPERATORS READY ON PODIUM</span>
+      <span class="lobby-tag">${this.operatorProfile?.name ? 'OPERATOR VERIFIED · SQUAD SLOT OPEN' : 'GUEST SESSION · SIGN IN TO SAVE PROFILE'}</span>
       </div>
       <p class="lobby-desc">Both operators are standing live in 3D on the squad podium. Talk with your squadmate via live microphone comms before deploying.</p>
       
@@ -553,22 +564,24 @@ export class Menu {
       });
     });
 
-    // --- Operator Login & Callsign Save ---
-    const handleLoginSave = (inpId, btnId) => {
-      const inp = m.querySelector(inpId);
-      const btn = m.querySelector(btnId);
-      if (inp && btn) {
-        btn.addEventListener('click', () => {
-          const val = inp.value.trim() || 'Viper_Leader';
-          g.lobby?.setOperatorName(val);
-          g.audio?.ui('medal');
-          btn.textContent = 'SAVED & VERIFIED ✓';
-          setTimeout(() => (btn.textContent = 'LOG IN / SAVE'), 2000);
-        });
-      }
+    this.mountGoogleSignIn();
+    m.querySelector('[data-signout]')?.addEventListener('click', () => {
+      this.googleCredential = ''; this.operatorProfile = null; g.multiplayer?.setIdentity('', null); g.lobby?.setOperatorName(g.multiplayer?.playerName || 'OPERATOR'); this.renderPage();
+    });
+    m.onsubmit = async (event) => {
+      const nameForm = event.target.closest('[data-name-form]');
+      if (!nameForm) return;
+      event.preventDefault();
+      const input = nameForm.querySelector('input');
+      const status = m.querySelector('[data-auth-message]');
+      try {
+        status.textContent = 'SAVING OPERATOR PROFILE…';
+        const response = await fetch('/api/profile/name', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: this.googleCredential, name: input.value }) });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Could not save callsign.');
+        this.operatorProfile = data.profile; g.lobby?.setProfile(data.profile); g.multiplayer?.setIdentity(this.googleCredential, data.profile); this.renderPage();
+      } catch (error) { status.textContent = error.message; }
     };
-    handleLoginSave('#inputCallsign', '#btnLoginSave');
-    handleLoginSave('#inputCallsignSocial', '#btnLoginSaveSocial');
 
     // --- Search Players & Add Friend ---
     const btnSearch = m.querySelector('#btnSearchPlayer');
@@ -584,7 +597,7 @@ export class Menu {
           <div class="search-item">
             <div class="s-meta">
               <strong>${esc(query)}</strong>
-              <span>RANK: SPECIALIST ★ · REGION: GLOBAL · STATUS: ONLINE</span>
+              <span>ADD THIS CALLSIGN TO YOUR SQUAD FRIENDS</span>
             </div>
             <button type="button" class="btn-add-op" data-add-friend="${esc(query)}">+ ADD FRIEND</button>
           </div>
@@ -596,10 +609,11 @@ export class Menu {
       const addFr = e.target.closest('[data-add-friend]');
       if (addFr) {
         const name = addFr.dataset.addFriend;
-        g.lobby?.addFriend(name);
+        const added = g.lobby?.addFriend(name);
         g.audio?.ui('streak');
-        addFr.textContent = 'FRIEND ADDED ✓';
+        addFr.textContent = added ? 'FRIEND ADDED ✓' : 'ALREADY ADDED';
         addFr.disabled = true;
+        g.multiplayer?.refreshFriends();
         setTimeout(() => this.renderPage(), 900);
         return;
       }
@@ -607,9 +621,9 @@ export class Menu {
       if (invLobby) {
         const name = invLobby.dataset.inviteLobby;
         g.lobby?.setSquadmate(name);
-        g.audio?.ui('streak');
-        invLobby.textContent = 'IN LOBBY ✓';
-        setTimeout(() => this.renderPage(), 900);
+        g.multiplayer?.open();
+        g.multiplayer?.inviteFriend(name);
+        g.audio?.ui('click');
         return;
       }
       const duelFr = e.target.closest('[data-duel-friend]');
@@ -632,6 +646,7 @@ export class Menu {
       el.addEventListener('input', () => {
         let v = el.type === 'checkbox' ? el.checked : el.type === 'range' ? parseFloat(el.value) : el.value;
         s[key] = v;
+        if (key === 'botCount') s.botCountAuto = false;
         if (el.type === 'range') el.style.setProperty('--p', `${((v - el.min) / (el.max - el.min)) * 100}%`);
         const lbl = m.querySelector(`[data-val="${key}"]`);
         if (lbl) lbl.textContent = key === 'volume' ? Math.round(v * 100) : key === 'renderScale' || key === 'sharpness' ? Math.round(v * 100) + '%' : v;
@@ -689,14 +704,74 @@ export class Menu {
     }));
   }
 
+  mountGoogleSignIn() {
+    const host = this.main.querySelector('#googleSignInButton');
+    if (!host || this.operatorProfile?.name) return;
+    if (this.googleClientId === undefined) {
+      if (!this.googleConfigPromise) this.googleConfigPromise = fetch('/api/config').then(async (response) => {
+        if (!response.ok) throw new Error('The account service is unreachable. Restart the game server.');
+        const config = await response.json();
+        this.googleClientId = config.googleClientId || '';
+      }).catch((error) => {
+        this.googleClientId = '';
+        this.googleConfigError = error.message;
+      }).finally(() => this.mountGoogleSignIn());
+      return;
+    }
+    if (!this.googleClientId) {
+      const message = this.main.querySelector('[data-auth-message]');
+      if (message) message.textContent = this.googleConfigError || 'SET GOOGLE_CLIENT_ID IN .env TO ENABLE GOOGLE SIGN-IN';
+      return;
+    }
+    const clientId = this.googleClientId;
+    const render = () => {
+      if (!window.google?.accounts?.id || !host.isConnected || host.dataset.rendered) return;
+      host.dataset.rendered = 'true';
+      window.google.accounts.id.initialize({ client_id: clientId, callback: async ({ credential }) => {
+        const message = this.main.querySelector('[data-auth-message]');
+        if (!credential || this.authBusy) return;
+        this.authBusy = true;
+        if (message) message.textContent = 'VERIFYING GOOGLE ACCOUNT…';
+        try {
+          const response = await fetch('/api/auth/google', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential }) });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error || 'Google sign-in failed.');
+          this.googleCredential = credential;
+          if (data.needsName) {
+            const slot = this.main.querySelector('.auth-name-slot');
+            if (slot) slot.innerHTML = `<form class="operator-name-form" data-name-form><label>CHOOSE YOUR UNIQUE CALLSIGN<input class="input-callsign" name="name" minlength="3" maxlength="20" required autocomplete="nickname" placeholder="Your battlefield name"></label><button class="btn-login-save" type="submit">CREATE OPERATOR</button></form>`;
+            if (message) message.textContent = 'FIRST DEPLOYMENT · SET YOUR CALLSIGN';
+            slot?.querySelector('input')?.focus();
+          } else {
+            this.operatorProfile = data.profile;
+            this.game.lobby?.setProfile(data.profile);
+            this.game.multiplayer?.setIdentity(credential, data.profile);
+            this.renderPage();
+          }
+        } catch (error) { if (message) message.textContent = error.message; }
+        finally { this.authBusy = false; }
+      } });
+      window.google.accounts.id.renderButton(host, { type: 'standard', theme: 'filled_black', size: 'large', shape: 'rectangular', text: 'continue_with', logo_alignment: 'left', width: Math.min(320, host.clientWidth || 320) });
+    };
+    if (window.google?.accounts?.id) { render(); return; }
+    if (!window.__atomicGoogleScript) window.__atomicGoogleScript = new Promise((resolve, reject) => {
+      const script = document.createElement('script'); script.src = 'https://accounts.google.com/gsi/client'; script.async = true; script.defer = true;
+      script.onload = resolve; script.onerror = () => reject(new Error('Google sign-in could not load.'));
+      document.head.appendChild(script);
+    });
+    window.__atomicGoogleScript.then(render).catch((error) => {
+      const message = this.main.querySelector('[data-auth-message]'); if (message) message.textContent = error.message;
+    });
+  }
+
   _stopGunPreview() { cancelAnimationFrame(this._gunPreviewFrame); this._gunPreview?.dispose(); this._gunPreview = null; this._gunPreviewScene = null; }
   _mountGunPreview(id) {
     this._stopGunPreview();
     const canvas=this.main.querySelector('[data-gun-preview]'); if(!canvas)return;
-    const R=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true}); R.setPixelRatio(Math.min(devicePixelRatio||1,1.5)); R.setSize(canvas.clientWidth,canvas.clientHeight,false); R.outputColorSpace=THREE.SRGBColorSpace; this._gunPreview=R;
+    const R=new THREE.WebGLRenderer({canvas,alpha:true,antialias:false,powerPreference:'low-power'}); R.setPixelRatio(Math.min(devicePixelRatio||1,1)); R.setSize(canvas.clientWidth,canvas.clientHeight,false); R.outputColorSpace=THREE.SRGBColorSpace; this._gunPreview=R;
     const scene=new THREE.Scene(); scene.add(new THREE.HemisphereLight(0xc5d9e8,0x29241b,2)); const key=new THREE.DirectionalLight(0xffdfac,3.2);key.position.set(2,4,3);scene.add(key);const fill=new THREE.DirectionalLight(0x7da9c5,1.2);fill.position.set(-3,1,-2);scene.add(fill);this._gunPreviewScene=scene;
     const camera=new THREE.PerspectiveCamera(32,canvas.clientWidth/canvas.clientHeight,.01,100);camera.position.set(0,.15,3.4);this._gunPreviewCamera=camera;this._showGunPreview(id);
-    const frame=()=>{if(!this._gunPreview)return;this._gunPreviewFrame=requestAnimationFrame(frame);if(this._gunPreviewModel)this._gunPreviewModel.rotation.y+=.006;R.render(scene,camera);};frame();
+    let lastRender=0; const frame=(now)=>{if(!this._gunPreview)return;this._gunPreviewFrame=requestAnimationFrame(frame);if(now-lastRender<1000/30)return;lastRender=now;if(this._gunPreviewModel)this._gunPreviewModel.rotation.y+=.012;R.render(scene,camera);};frame(0);
   }
   _showGunPreview(id) {
     if(!this._gunPreviewScene)return;this._previewRequested=id;const def=WEAPONS[id],src=this.game.gunModels.src[def?.model];if(!src){this.game.gunModels.ensure([def?.model].filter(Boolean)).then(()=>{if(this._previewRequested===id&&this.game.gunModels.src[def?.model])this._showGunPreview(id);});return;}

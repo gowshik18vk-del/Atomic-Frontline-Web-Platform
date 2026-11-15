@@ -21,7 +21,7 @@ const fnv = (str) => { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) 
 /** Deterministic target list (shared by bake + runtime). */
 export function pvsTargets(level) {
   const chunks = [];
-  for (const o of level.group.children) {
+  for (const o of (level.mapGroups?.dockyard?.children || level.group.children)) {
     if (!o.isMesh || !/^lvl_/.test(o.name) || !o.userData.chunk || o.userData.chunk === 'G') continue;
     if (o.castShadow) continue; // its own shadow must never depend on camera visibility
     chunks.push(o);

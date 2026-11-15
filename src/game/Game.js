@@ -32,6 +32,7 @@ import { AimRecoil } from './weapons/Recoil.js';
 import { Airdrop } from './Airdrop.js';
 import { Lobby } from './Lobby.js';
 import { LootDrops } from './LootDrops.js';
+import { CinematicOverview } from './CinematicOverview.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
 
@@ -59,6 +60,7 @@ export class Game {
     this.selectedMap = 'dockyard'; // 'dockyard' | 'airdrop'
     this.airdrop = null;
     this.lobby = null;
+    this.cinematicOverview = null;
   }
 
   async init(onProgress) {
@@ -136,6 +138,7 @@ export class Game {
     this.airdrop = new Airdrop(this);
     this.lobby = new Lobby(this);
     this.lootDrops = new LootDrops(this);
+    this.cinematicOverview = new CinematicOverview(this);
     this._wirePlayerEvents();
     this.buildLoadout();
     this.lobby.initCharacters(this.charTemplate, this.gunModels);
@@ -307,6 +310,7 @@ export class Game {
   // ------------------------------------------------------------------ match
   startMatch(modeKey, mapKey) {
     if (mapKey) this.selectedMap = mapKey;
+    this.level.setMap(this.selectedMap);
     // Bots carry any weapon: make sure every FP rig has streamed in (normally done while the menu is up).
     if (!this._rigsReady) {
       return this.gunModels.loadRest().then(() => { this._rigsReady = true; return this.startMatch(modeKey, mapKey); });
@@ -375,6 +379,14 @@ export class Game {
 
   togglePerspective() {
     return this.setPerspective(this.perspective === 'first' ? 'second' : 'first');
+  }
+
+  startCinematicOverview(sectorIdx = 0) {
+    this.cinematicOverview?.start(sectorIdx);
+  }
+
+  stopCinematicOverview() {
+    this.cinematicOverview?.stop();
   }
 
   equipGunGameWeapon(weaponId) {
@@ -789,24 +801,30 @@ export class Game {
       this._updateGrenades(dt);
       this.uavTime = Math.max(0, this.uavTime - dt);
     }
-    this.physics.step(dt);
-    this.lootDrops?.update(dt, this.player, live && inp.justPressed('interact'));
+    if (this.started && !this.paused) this.physics.step(dt);
+    if (this.started) this.lootDrops?.update(dt, this.player, live && inp.justPressed('interact'));
 
     // Camera + viewmodel + soldier model.
-    this.fpcam.update(dt, p, this.currentWeapon);
-    this.renderer.camera.updateMatrixWorld();
-    const isFirstPerson = this.perspective === 'first';
-    if (isFirstPerson) {
-      if (this.playerModel) this.playerModel.root.visible = false;
-      this.viewmodel.holder.visible = p.alive && this.started;
-      this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam });
+    if (this.cinematicOverview?.active) {
+      this.cinematicOverview.update(dt);
+      if (this.playerModel?.root) this.playerModel.root.visible = false;
+      if (this.viewmodel?.holder) this.viewmodel.holder.visible = false;
     } else {
-      this.viewmodel.holder.visible = false;
-      if (this.playerModel) {
-        this.playerModel.root.visible = p.alive && this.started;
-        p.weapon = this.currentWeapon;
-        p.crouch = p.crouching ? 1 : 0;
-        this.playerModel.update(dt, p);
+      this.fpcam.update(dt, p, this.currentWeapon);
+      this.renderer.camera.updateMatrixWorld();
+      const isFirstPerson = this.perspective === 'first';
+      if (isFirstPerson) {
+        if (this.playerModel) this.playerModel.root.visible = false;
+        this.viewmodel.holder.visible = p.alive && this.started;
+        this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam });
+      } else {
+        this.viewmodel.holder.visible = false;
+        if (this.playerModel) {
+          this.playerModel.root.visible = p.alive && this.started;
+          p.weapon = this.currentWeapon;
+          p.crouch = p.crouching ? 1 : 0;
+          this.playerModel.update(dt, p);
+        }
       }
     }
     this.audio.updateListener(this.renderer.camera);

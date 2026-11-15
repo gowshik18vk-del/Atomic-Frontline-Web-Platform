@@ -16,9 +16,16 @@ if not exist node_modules\vite\bin\vite.js (
     exit /b 1
   )
 )
-call npm run build
-if errorlevel 1 pause & exit /b 1
+if not exist dist\index.html (
+  echo Building Atomic Frontline for high-speed launch...
+  call npm run build
+  if errorlevel 1 pause & exit /b 1
+) else if "%1"=="--build" (
+  echo Rebuilding Atomic Frontline...
+  call npm run build
+  if errorlevel 1 pause & exit /b 1
+)
 start "Atomic Frontline relay" /min cmd /c "node server\multiplayer.js"
 start "Atomic Frontline game" /min cmd /c "node_modules\.bin\vite.cmd preview"
-timeout /t 4 /nobreak >nul
+timeout /t 1 /nobreak >nul
 start "" http://localhost:5173

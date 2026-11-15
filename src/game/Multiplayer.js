@@ -15,7 +15,11 @@ export class Multiplayer {
     this.isSpeaking = false;
     this.hostId = '';
     this.playerCount = 1;
-    this.playerName = 'Soldier_' + Math.floor(Math.random() * 900 + 100);
+    this.playerName = localStorage.getItem('atomicfrontline.callsign') || `OPERATOR_${Math.floor(100 + Math.random() * 900)}`;
+    this.googleCredential = '';
+    game.lobby?.setOperatorName(this.playerName);
+    this.onlinePlayers = [];
+    this.pendingSocketActions = [];
     this.selectedMode = 'tdm';
     this.isQuickMatch = false;
 
@@ -59,31 +63,24 @@ export class Multiplayer {
           <small class="mp-comms-tip">Clear 48kHz audio comms with low-latency squad transmission.</small>
         </div>
 
-        <div class="mp-divider"><span>OR HOST / JOIN PRIVATE ROOM</span></div>
-        
-        <div class="mp-private-box">
-          <button class="mp-sub-btn" data-create>＋ CREATE PRIVATE ROOM</button>
-          <form class="mp-join" data-join-form>
-            <input id="mpRoomCode" data-room maxlength="200" placeholder="Room code / invite link" autocomplete="off" spellcheck="false">
-            <button type="submit" data-connect>JOIN</button>
-          </form>
+        <div class="mp-squad-card">
+          <div class="mp-party-label"><span>YOUR SQUAD</span><span data-online-count>CONNECT TO SEE ONLINE</span></div>
+          <label class="mp-name">YOUR CALLSIGN <input data-name maxlength="20" value="${this.playerName}" placeholder="Choose your callsign" autocomplete="nickname"></label>
+          <div class="mp-add-friend"><input data-friend-name maxlength="20" placeholder="Friend's callsign"><button type="button" data-add-friend>ADD FRIEND</button></div>
+          <div class="mp-roster mp-friends" data-friends></div>
+          <p class="mp-empty-friends" data-empty-friends>Add a friend's callsign. When they are online, invite them directly to your squad.</p>
         </div>
-        
-        <label class="mp-name">CALLSIGN <input data-name maxlength="20" value="${this.playerName}" placeholder="Soldier" autocomplete="nickname"></label>
-        <p class="mp-status" data-status role="status" aria-live="polite">Select a mode and click Quick Play to join a match.</p>
+        <p class="mp-status" data-status role="status" aria-live="polite">Connect to the game service to see your friends online.</p>
       </div>
+
+      <div class="mp-incoming" data-incoming hidden></div>
 
       <div class="mp-lobby" data-lobby hidden>
         <div class="mp-room-heading">
           <div><span class="mp-overline">WARZONE LOBBY</span><h2 data-active-room>MATCH ACTIVE</h2></div>
           <span class="mp-lock" data-badge>LIVE MATCH</span>
         </div>
-        <div class="mp-code-card">
-          <div><span>MATCH IDENTIFIER</span><strong data-room-code>------</strong></div>
-          <button data-copy-code>Copy code</button>
-        </div>
         <div class="mp-actions">
-          <button class="mp-share" data-copy>Invite link <span>↗</span></button>
           <button class="mp-voice" data-voice aria-pressed="false">VOICE OFF</button>
         </div>
         <div class="mp-party-label"><span>CONNECTED OPERATORS</span><span data-count>1 / 8 READY</span></div>
@@ -102,8 +99,6 @@ export class Multiplayer {
       </div>
     `;
 
-    const invite = new URLSearchParams(location.search).get('room');
-    if (invite) this.panel.querySelector('[data-room]').value = invite;
     document.body.append(this.panel);
 
     this.panel.addEventListener('click', (e) => {
@@ -114,22 +109,20 @@ export class Multiplayer {
         this.g.audio.ui('click');
         return;
       }
-      const a = e.target.closest('[data-quick],[data-create],[data-copy],[data-copy-code],[data-voice],[data-close],[data-leave],[data-mode]');
+      const a = e.target.closest('[data-quick],[data-add-friend],[data-invite-friend],[data-accept-invite],[data-decline-invite],[data-voice],[data-close],[data-leave],[data-mode]');
       if (!a) return;
       if (a.hasAttribute('data-close')) this.close();
       else if (a.hasAttribute('data-quick')) this.quickMatch(this.selectedMode);
-      else if (a.hasAttribute('data-create')) this.createRoom();
-      else if (a.hasAttribute('data-copy')) this.copyInvite();
-      else if (a.hasAttribute('data-copy-code')) this.copyCode();
+      else if (a.hasAttribute('data-add-friend')) this.addFriend();
+      else if (a.hasAttribute('data-invite-friend')) this.inviteFriend(a.dataset.inviteFriend);
+      else if (a.hasAttribute('data-accept-invite')) this.respondInvite(a.dataset.acceptInvite, true);
+      else if (a.hasAttribute('data-decline-invite')) this.respondInvite(a.dataset.declineInvite, false);
       else if (a.hasAttribute('data-voice')) this.voice();
       else if (a.hasAttribute('data-leave')) this.leaveRoom();
       else if (a.hasAttribute('data-mode') && this.id === this.hostId) this.send({ type: 'choose-mode', mode: a.dataset.mode });
     });
 
-    this.panel.querySelector('[data-join-form]').addEventListener('submit', (e) => {
-      e.preventDefault();
-      this.connect();
-    });
+    this.panel.querySelector('[data-name]').addEventListener('change', (e) => this.setPlayerName(e.target.value));
 
     const btn = document.createElement('button');
     btn.className = 'mp-launch';
@@ -146,16 +139,86 @@ export class Multiplayer {
       }
     };
     window.addEventListener('keydown', this.onKeyDown);
-    if (invite) setTimeout(() => { this.g.menu?.close(); this.open(); this.connect(invite); }, 250);
+    this.refreshFriends();
   }
 
   status(t) {
     this.panel.querySelectorAll('[data-status]').forEach((node) => node.textContent = t);
   }
 
+  ensureSocialConnection() {
+    if (this.ws?.readyState === WebSocket.OPEN || this.ws?.readyState === WebSocket.CONNECTING) return;
+    this._connectSocket();
+  }
+
+  setPlayerName(value) {
+    const clean = String(value || '').trim().replace(/\s+/g, '_').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 20);
+    if (clean.length < 3) return;
+    this.playerName = clean;
+    this.g.lobby?.setOperatorName(clean);
+    const input = this.panel.querySelector('[data-name]');
+    if (input && input.value !== clean) input.value = clean;
+    if (this.ws?.readyState === WebSocket.OPEN) this.send({ type: 'identify', name: clean, credential: this.googleCredential });
+  }
+
+  setIdentity(credential, profile) {
+    this.googleCredential = credential || '';
+    if (profile?.name) {
+      this.playerName = profile.name;
+      const input = this.panel.querySelector('[data-name]');
+      if (input) { input.value = profile.name; input.readOnly = true; }
+    } else {
+      this.playerName = `GUEST_${Math.floor(100 + Math.random() * 900)}`;
+      const input = this.panel.querySelector('[data-name]');
+      if (input) { input.value = this.playerName; input.readOnly = false; }
+    }
+    if (this.ws?.readyState === WebSocket.OPEN) this.send({ type: 'identify', name: this.playerName, credential: this.googleCredential });
+  }
+
+  addFriend() {
+    const input = this.panel.querySelector('[data-friend-name]');
+    const name = String(input?.value || '').trim().replace(/\s+/g, '_').slice(0, 20);
+    if (name.length < 3) return this.status('Enter your friend’s 3–20 character callsign.');
+    if (name.toLowerCase() === this.playerName.toLowerCase()) return this.status('That is your own callsign.');
+    if (!this.g.lobby?.addFriend(name)) return this.status('That friend is already on your list.');
+    if (input) input.value = '';
+    this.refreshFriends();
+    this.status(`${name} added to your squad list. They must use the same game service to appear online.`);
+  }
+
+  refreshFriends() {
+    const root = this.panel.querySelector('[data-friends]');
+    if (!root) return;
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const friends = this.g.lobby?.friends || [];
+    root.innerHTML = friends.map((friend) => {
+      const online = this.onlinePlayers.some((p) => p.toLowerCase() === friend.name.toLowerCase());
+      return `<div class="mp-player ${online ? 'online' : 'offline'}"><span><i></i>${esc(friend.name)}</span><small>${online ? 'ONLINE' : 'OFFLINE'}</small>${online ? `<button type="button" data-invite-friend="${esc(friend.name)}">INVITE</button>` : ''}</div>`;
+    }).join('');
+    this.panel.querySelector('[data-empty-friends]').hidden = friends.length > 0;
+  }
+
+  inviteFriend(name) {
+    if (this.ws?.readyState !== WebSocket.OPEN) {
+      if (this.ws?.readyState === WebSocket.CONNECTING) this.pendingSocketActions.push(() => this.inviteFriend(name));
+      else this._connectSocket(() => this.inviteFriend(name));
+      return this.status('Connecting to the game service…');
+    }
+    this.setPlayerName(this.panel.querySelector('[data-name]')?.value || this.playerName);
+    this.send({ type: 'party-invite', to: name, mode: this.selectedMode, mapKey: this.g.selectedMap });
+    this.status(`Sending a squad invite to ${name}…`);
+  }
+
+  respondInvite(party, accept) {
+    this.send({ type: 'party-response', party, accept });
+    this.panel.querySelector('[data-incoming]').hidden = true;
+    this.status(accept ? 'Joining your friend’s squad…' : 'Invite declined.');
+  }
+
   open() {
     this.panel.classList.add('open');
     this.launchButton?.setAttribute('aria-expanded', 'true');
+    this.ensureSocialConnection();
   }
 
   close() {
@@ -167,82 +230,14 @@ export class Multiplayer {
     this.panel.classList.contains('open') ? this.close() : this.open();
   }
 
-  makeRoomCode() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', bytes = new Uint8Array(6);
-    crypto.getRandomValues(bytes);
-    return [...bytes].map((n) => chars[n % chars.length]).join('');
-  }
-
-  createRoom() {
-    this.panel.querySelector('[data-room]').value = this.makeRoomCode();
-    this.connect();
-  }
-
-  normalizeRoom(value) {
-    const raw = String(value || '').trim();
-    try {
-      const u = new URL(raw, location.href);
-      const fromUrl = u.searchParams.get('room');
-      if (fromUrl) return fromUrl.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16);
-    } catch {}
-    return raw.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16);
-  }
-
-  async copyText(value, success) {
-    try {
-      await navigator.clipboard.writeText(value);
-      this.status(success);
-    } catch {
-      const input = document.createElement('textarea');
-      input.value = value;
-      input.style.cssText = 'position:fixed;opacity:0;';
-      document.body.append(input);
-      input.select();
-      const ok = document.execCommand('copy');
-      input.remove();
-      this.status(ok ? success : `Copy this: ${value}`);
-    }
-  }
-
-  async copyInvite() {
-    if (!this.room) return this.status('Join or quick match first.');
-    const u = new URL(location.href);
-    u.search = ''; u.hash = '';
-    u.searchParams.set('room', this.room);
-    await this.copyText(u.href, 'Invite link copied — send it to your squad.');
-  }
-
-  async copyCode() {
-    if (!this.room) return;
-    await this.copyText(this.room, 'Room code copied.');
-  }
-
   quickMatch(mode = 'tdm') {
     this.selectedMode = mode;
     this.isQuickMatch = true;
-    this.playerName = this.panel.querySelector('[data-name]').value.trim().slice(0, 20) || 'Soldier';
+    this.setPlayerName(this.panel.querySelector('[data-name]').value);
     this.status(`Finding public ${mode.toUpperCase()} match...`);
 
     const proceed = () => {
-      this.ws.send(JSON.stringify({ type: 'quick-match', mode, name: this.playerName }));
-    };
-
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      proceed();
-      return;
-    }
-    this._connectSocket(proceed);
-  }
-
-  connect(input) {
-    const room = this.normalizeRoom(input ?? this.panel.querySelector('[data-room]').value);
-    if (!room) return this.status('Paste an invite link or room code.');
-    this.panel.querySelector('[data-room]').value = room;
-    this.playerName = this.panel.querySelector('[data-name]').value.trim().slice(0, 20) || 'Soldier';
-    this.isQuickMatch = false;
-
-    const proceed = () => {
-      this.ws.send(JSON.stringify({ type: 'join', room, name: this.playerName, mode: this.selectedMode }));
+      this.ws.send(JSON.stringify({ type: 'quick-match', mode, name: this.playerName, mapKey: this.g.selectedMap }));
     };
 
     if (this.ws?.readyState === WebSocket.OPEN) {
@@ -253,28 +248,25 @@ export class Multiplayer {
   }
 
   _connectSocket(onOpen) {
+    if (this.ws?.readyState === WebSocket.OPEN) { onOpen?.(); return; }
+    if (this.ws?.readyState === WebSocket.CONNECTING) { if (onOpen) this.pendingSocketActions.push(onOpen); return; }
     this.status('Connecting to multiplayer network...');
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = new WebSocket(`${protocol}//${location.host}/multiplayer`);
     this.ws = socket;
-    socket.onopen = () => onOpen?.();
-    socket.onmessage = (e) => this.message(JSON.parse(e.data));
-    socket.onerror = () => {
-      this.status('Connecting locally with tactical bot squad. Launching match...');
-      // Seamless offline / local fallback so multiplayer button never fails
-      setTimeout(() => {
-        this.close();
-        this.g.menu?.close();
-        this.g.startMatch(this.selectedMode);
-        this.g.paused = false;
-        if (!this.g.input.touchActive) this.g.input.lock();
-        this.g.hud.banner(`COMBAT ZONE · ${this.selectedMode.toUpperCase()}`, 'LIVE TACTICAL SQUAD DEPLOYED', 3, 'ally');
-      }, 500);
+    socket.onopen = () => {
+      this.setPlayerName(this.panel.querySelector('[data-name]')?.value || this.playerName);
+      socket.send(JSON.stringify({ type: 'identify', name: this.playerName, credential: this.googleCredential }));
+      onOpen?.();
+      for (const action of this.pendingSocketActions.splice(0)) action();
     };
+    socket.onmessage = (e) => { try { this.message(JSON.parse(e.data)); } catch (error) { console.warn('Invalid multiplayer message', error); } };
+    socket.onerror = () => this.status('Game service is unreachable. Start the game server or ask the party host to reopen it.');
     socket.onclose = () => {
       if (this.ws !== socket) return;
       this.ws = null;
-      if (this.room) this.status('Disconnected from lobby.');
+      if (this.room) this.status('Disconnected from match. Reopen multiplayer to reconnect.');
+      else this.status('Offline. Reopen multiplayer to reconnect.');
     };
   }
 
@@ -286,6 +278,7 @@ export class Multiplayer {
     }
     if (m.type === 'joined') {
       this.room = m.room;
+      if (m.mapKey === 'airdrop' || m.mapKey === 'dockyard') this.g.selectedMap = m.mapKey;
       this.hostId = m.hostId;
       this.playerCount = m.count;
       this.team = m.team;
@@ -293,11 +286,10 @@ export class Multiplayer {
       this.panel.dataset.connected = 'true';
       this.panel.querySelector('[data-entry]').hidden = true;
       this.panel.querySelector('[data-lobby]').hidden = false;
-      this.panel.querySelector('[data-room-code]').textContent = this.room;
-      this.panel.querySelector('[data-active-room]').textContent = `${(m.mode || this.selectedMode).toUpperCase()} · ${this.room}`;
+      this.panel.querySelector('[data-active-room]').textContent = `${(m.mode || this.selectedMode).toUpperCase()} · SQUAD MATCH`;
       this.renderLobby();
-      this.status(`Connected to ${this.room}.`);
-      for (const p of m.roster) {
+      this.status('Your squad is deployed.');
+      for (const p of m.roster || []) {
         this.makeAvatar(p.id, p.name, p.team);
         this.ensureVoice(p.id, true);
       }
@@ -306,7 +298,7 @@ export class Multiplayer {
         this.close();
         this.g.menu?.close();
         const mode = m.mode || this.selectedMode || 'tdm';
-        this.g.startMatch(mode);
+        this.g.startMatch(mode, m.mapKey || this.g.selectedMap);
         this.g.paused = false;
         if (!this.g.input.touchActive) this.g.input.lock();
         this.g.hud.banner(`WARZONE: ${this.room}`, `${mode.toUpperCase()} · LIVE FIRE ACTIVE`, 3.5, 'ally');
@@ -329,6 +321,21 @@ export class Multiplayer {
       this.renderLobby();
       this.status('An operator disconnected.');
     }
+    if (m.type === 'online-list') {
+      this.onlinePlayers = (m.players || []).filter((name) => String(name).toLowerCase() !== this.playerName.toLowerCase());
+      this.panel.querySelector('[data-online-count]').textContent = `${this.onlinePlayers.length} ONLINE`;
+      this.refreshFriends();
+    }
+    if (m.type === 'party-invitation') {
+      const region = this.panel.querySelector('[data-incoming]');
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      region.innerHTML = `<div><b>${esc(m.from)} invited you to a squad</b><small>${esc((m.mode || 'tdm').toUpperCase())} · ${m.mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR'}</small></div><button type="button" data-accept-invite="${esc(m.party)}">ACCEPT</button><button type="button" data-decline-invite="${esc(m.party)}">DECLINE</button>`;
+      region.hidden = false; this.open(); this.status(`Squad invite from ${m.from}.`);
+    }
+    if (m.type === 'party-invite-sent') this.status(`Squad invite sent to ${m.to}. Waiting for them to accept…`);
+    if (m.type === 'party-declined') this.status(`${m.name} declined the squad invite.`);
+    if (m.type === 'party-member-joined') this.status(`${m.name} joined your squad. Deploying…`);
+    if (m.type === 'party-expired') this.status('The party host went offline.');
     if (m.type === 'state') {
       const p = this.remote.get(m.id);
       if (p && m.state) {

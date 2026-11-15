@@ -72,7 +72,13 @@ export class Level {
     this.mats = materials;
     this.name = 'Atomic Frontline: Depot';
     this.group = new THREE.Group();
-    this.batches = new Map(); // material -> { geos: [{g, cast}] }
+    this.mapGroups = { dockyard: new THREE.Group(), airdrop: new THREE.Group() };
+    this.mapGroups.dockyard.name = 'Map_Dockyard';
+    this.mapGroups.airdrop.name = 'Map_AirdropWarzone';
+    this.group.add(this.mapGroups.dockyard, this.mapGroups.airdrop);
+    this.mapGroups.airdrop.visible = false;
+    this.activeMap = 'dockyard';
+    this.batches = new Map(); // material -> map name -> { geos: [{g, cast}] }
     this.navGeos = [];
     this.minimapShapes = [];
     this.spawns = { 0: [], 1: [], ffa: [], airdrop: { 0: [], 1: [], ffa: [] } };
@@ -88,8 +94,17 @@ export class Level {
 
   // ---------------------------------------------------------------- primitives
   _push(m, g, cast = true) {
-    if (!this.batches.has(m)) this.batches.set(m, { geos: [] });
-    this.batches.get(m).geos.push({ g, cast });
+    if (!this.batches.has(m)) this.batches.set(m, { dockyard: [], airdrop: [] });
+    this.batches.get(m)[this.activeMap].push({ g, cast });
+  }
+
+  setMap(mapKey = 'dockyard') {
+    const selected = mapKey === 'airdrop' ? 'airdrop' : 'dockyard';
+    for (const [key, group] of Object.entries(this.mapGroups)) group.visible = key === selected;
+    if (this.game.renderer.scene.fog) {
+      this.game.renderer.scene.fog.color.set(selected === 'airdrop' ? 0xbca06e : 0x40444a);
+      this.game.renderer.scene.fog.density = selected === 'airdrop' ? 0.0022 : 0.0031;
+    }
   }
 
   /** Axis-aligned (optionally Y-rotated) box. center = box centre. */
@@ -654,7 +669,7 @@ export class Level {
             return batchedOBS(...a);
           };
         }
-        this.group.add(bm);
+        this.mapGroups.dockyard.add(bm);
         this.propBatches.push(bm);
         this.mats.applyUnify(part.mat, 'prop');
       }
@@ -707,20 +722,37 @@ export class Level {
     this.buildSpawnScreens();
     this.dressDecals();
     this.defineSpawns();
+    this.activeMap = 'airdrop';
     this.buildAirdropWarzone();
+    this.activeMap = 'dockyard';
     this.finalize();
   }
 
   buildAirdropWarzone() {
     const x0 = 72, x1 = 148, z0 = -42, z1 = 42;
+    const makeMat = (name, color, roughness = 0.92, metalness = 0.04) => {
+      const mat = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+      mat.name = name; this.mats.mats[name] = mat;
+      return mat;
+    };
+    makeMat('dropGround', 0x827852);
+    makeMat('dropConcrete', 0x8b8064);
+    makeMat('dropHangar', 0x726a51, 0.88, 0.18);
+    makeMat('dropOlive', 0x586248, 0.72, 0.3);
+    makeMat('dropRust', 0x8a4930, 0.76, 0.28);
+    this.box('dropGround', 110, -0.1, 0, 200, 0.2, 130, { uv: 6, map: false, nav: false, surface: 'dirt' });
+    // Low, broken berms and a broad dust-colored apron give the airborne island its own silhouette and palette.
+    for (const [x, z, w, d, h, rot] of [[44,-54,34,18,7,.2],[78,-54,29,15,5,-.25],[145,-53,37,18,8,.12],[178,-36,25,30,6,-.35],[43,42,33,23,9,-.1],[177,43,35,24,8,.25]]) {
+      this.box('dropGround', x, h / 2 - 0.02, z, w, h, d, { uv: 3, rot, map: false, nav: false, collide: false, cast: false });
+    }
     this.box('asphalt', 110, 0.012, 0, 74, 0.025, 80, { uv: 5, collide: false, map: false });
-    this.box('concreteDirty', 110, 0.026, 0, 76, 0.05, 84, { uv: 4, map: false });
+    this.box('dropConcrete', 110, 0.026, 0, 76, 0.05, 84, { uv: 4, map: false });
     this.box('metalDark', 110, 0.04, 0, 76, 0.08, 84, { uv: 3, surface: 'concrete', map: false });
 
     for (const [xA, zA, xB, zB] of [[x0, z0, x1, z0], [x1, z1, x0, z1], [x0, z1, x0, z0], [x1, z0, x1, z1]]) {
       const cx = (xA + xB) / 2, cz = (zA + zB) / 2;
       const alongX = Math.abs(xB - xA) > 1;
-      this.box('concreteWall', cx, 1.8, cz, alongX ? x1 - x0 : 0.7, 3.6, alongX ? 0.7 : z1 - z0, { uv: 2, map: false });
+      this.box('dropConcrete', cx, 1.8, cz, alongX ? x1 - x0 : 0.7, 3.6, alongX ? 0.7 : z1 - z0, { uv: 2, map: false });
       for (let t = 0; t <= 12; t++) {
         const px = alongX ? x0 + t * (x1 - x0) / 12 : cx;
         const pz = alongX ? cz : z0 + t * (z1 - z0) / 12;
@@ -729,17 +761,17 @@ export class Level {
     }
 
     const hangar = (x, z, w, d) => {
-      this.box('concrete', x, 2.4, z - d / 2, w, 4.8, 0.55, { uv: 2 });
-      this.box('concrete', x - w / 2, 2.4, z, 0.55, 4.8, d, { uv: 2 });
-      this.box('concrete', x + w / 2, 2.4, z, 0.55, 4.8, d, { uv: 2 });
-      this.box('metalDark', x, 4.85, z, w + 0.5, 0.3, d + 0.5, { uv: 1 });
-      this.box('concreteFloor', x, 0.06, z, w - 0.6, 0.12, d - 0.6, { uv: 2, collide: false, map: false });
+      this.box('dropHangar', x, 2.4, z - d / 2, w, 4.8, 0.55, { uv: 2 });
+      this.box('dropHangar', x - w / 2, 2.4, z, 0.55, 4.8, d, { uv: 2 });
+      this.box('dropHangar', x + w / 2, 2.4, z, 0.55, 4.8, d, { uv: 2 });
+      this.box('dropOlive', x, 4.85, z, w + 0.5, 0.3, d + 0.5, { uv: 1 });
+      this.box('dropGround', x, 0.06, z, w - 0.6, 0.12, d - 0.6, { uv: 2, collide: false, map: false });
     };
     hangar(110, -23, 24, 22);
     hangar(88, 20, 12, 15);
     hangar(134, 20, 12, 15);
 
-    const container = (x, z, rot = 0, color = 'metalPainted') => {
+    const container = (x, z, rot = 0, color = 'dropOlive') => {
       this.box(color, x, 1.35, z, 11.8, 2.7, 2.8, { rot, uv: 1.6, surface: 'metal' });
       for (let i = -5; i <= 5; i++) {
         const offset = i * 0.95;
@@ -747,9 +779,9 @@ export class Level {
         this.box('metalDark', px, 1.35, pz, 0.055, 2.45, 2.86, { rot, uv: 0.8, map: false });
       }
     };
-    container(91, -3, 0); container(105, 5, Math.PI / 2, 'brick');
-    container(126, -4, 0); container(113, 18, Math.PI / 2);
-    container(81, -22, 0, 'brick'); container(139, -20, Math.PI / 2);
+    container(91, -3, 0); container(105, 5, Math.PI / 2, 'dropRust');
+    container(126, -4, 0); container(113, 18, Math.PI / 2, 'dropOlive');
+    container(81, -22, 0, 'dropRust'); container(139, -20, Math.PI / 2, 'dropOlive');
     for (const [x, z, rot] of [[100, -14, 0], [120, 12, Math.PI / 2], [83, 8, 0], [137, 8, Math.PI / 2]]) {
       this.box('woodDark', x, 0.55, z, 1.8, 1.1, 1.8, { rot, uv: 1 });
       this.box('metalDark', x, 1.13, z, 1.86, 0.08, 1.86, { rot, map: false, nav: false, collide: false });
@@ -1687,7 +1719,9 @@ export class Level {
 
   finalize() {
     const scene = this.game.renderer.scene;
-    for (const [mat, { geos }] of this.batches) {
+    for (const [mat, mapBatches] of this.batches) for (const mapKey of ['dockyard', 'airdrop']) {
+      const geos = mapBatches[mapKey];
+      if (!geos.length) continue;
       const castG = geos.filter((x) => x.cast !== false).map((x) => x.g);
       const noCastG = geos.filter((x) => x.cast === false).map((x) => x.g);
       for (const [list, cast] of [[castG, true], [noCastG, false]]) {
@@ -1733,7 +1767,7 @@ export class Level {
           mesh.name = 'lvl_' + (mat.name || 'mat') + '@' + key + (cast ? '' : '~');
           mesh.userData.chunk = key;
           if (mat.transparent) mesh.renderOrder = mat.name === 'glass' ? 3 : 1;
-          this.group.add(mesh);
+          this.mapGroups[mapKey].add(mesh);
         }
       }
     }

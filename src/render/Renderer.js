@@ -208,7 +208,7 @@ export class Renderer {
   constructor(canvas, settings) {
     this.settings = settings;
     this.renderer = new THREE.WebGLRenderer({
-      canvas, antialias: false, stencil: false, depth: true, powerPreference: 'high-performance',
+      canvas, antialias: false, stencil: false, depth: true, powerPreference: 'low-power',
     });
     const r = this.renderer;
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -353,6 +353,7 @@ export class Renderer {
     const tier = software || mobile ? 0 : integrated ? 1 : 2;
     this.gpuInfo = { name, tier, software, mobile, integrated, apple };
     if (window.__qaFixedDt || navigator.webdriver) return;
+    if (s.botCountAuto !== false) s.botCount = tier === 0 ? 2 : tier === 1 ? 3 : 4;
     if (s.qualityAuto !== false) s.quality = tier;
     if (s.upscalingAuto !== false) s.upscaling = ['performance', 'balanced', 'quality'][tier];
   }

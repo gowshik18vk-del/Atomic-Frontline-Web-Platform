@@ -621,6 +621,35 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   -webkit-backdrop-filter: blur(12px);
 }
 
+#loading .dock-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding-bottom: 6px;
+}
+
+#loading .dock-action-title {
+  font-family: var(--font2, 'Teko', impact, sans-serif);
+  font-size: clamp(16px, 2.2vw, 22px);
+  font-weight: 700;
+  letter-spacing: 0.26em;
+  color: #ffc83d;
+  text-transform: uppercase;
+  text-shadow: 0 0 12px rgba(255, 200, 61, 0.35);
+  line-height: 1;
+}
+
+#loading .dock-status-pulse {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: #4ade80;
+  text-shadow: 0 0 8px rgba(74, 222, 128, 0.6);
+  text-transform: uppercase;
+  animation: beaconStrobe 2s infinite;
+}
+
 #loading .loader-status-row {
   display: flex;
   justify-content: space-between;

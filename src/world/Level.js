@@ -359,7 +359,7 @@ export class Level {
         const bh = Math.min(top - yBase, sh + 0.05);
         const g = this.box(mat, c.x, top - bh / 2, c.z, width, bh, sr, { rot: dirAngle, map: i === steps - 1 });
         // That block is collision/nav only: remove it from the render batch.
-        const b = this.batches.get(this.mats.get(mat)); b.geos.pop();
+        this.batches.get(this.mats.get(mat))[this.activeMap].pop();
         void g;
       }
     }

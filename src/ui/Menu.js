@@ -138,12 +138,19 @@ export class Menu {
 
   async _handleAuthState(user) {
     if (!user) {
-      this.authUser = null; this.authToken = ''; this.operatorProfile = null; this.authState = 'signed-out';
+      this.authUser = null; this.authToken = '';
+      if (localStorage.getItem('atomicfrontline.guestMode') === 'true') {
+        const savedName = localStorage.getItem('atomicfrontline.callsign') || 'GUEST_OPERATOR';
+        this.activateGuest(savedName);
+        return;
+      }
+      this.operatorProfile = null; this.authState = 'signed-out';
       this.game.multiplayer?.setIdentity('', null);
       this.game.lobby?.setOperatorName(this.game.multiplayer?.playerName || 'OPERATOR');
       this.page = 'login'; this.renderPage();
       return;
     }
+    localStorage.removeItem('atomicfrontline.guestMode');
     if (this.authUser?.uid === user.uid && this.authState === 'profile-ready') {
       const token = await user.getIdToken();
       if (token !== this.authToken) {
@@ -167,6 +174,46 @@ export class Menu {
     } catch (error) {
       this.authState = 'error'; this.authMessage = firebaseCredentialError(error); this.page = 'login'; this.renderPage();
     }
+  }
+
+  activateGuest(callsign = null) {
+    const inputCallsign = this.main?.querySelector('#guestCallsignInput')?.value?.trim();
+    const savedName = localStorage.getItem('atomicfrontline.callsign') || 'GUEST_OPERATOR';
+    let chosen = (callsign || inputCallsign || savedName || 'OPERATOR').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16);
+    if (chosen.length < 3) chosen = 'OPERATOR_' + Math.floor(100 + Math.random() * 900);
+
+    const guestUid = localStorage.getItem('atomicfrontline.guestUid') || ('guest_' + Math.random().toString(36).slice(2, 10));
+    localStorage.setItem('atomicfrontline.guestUid', guestUid);
+    localStorage.setItem('atomicfrontline.callsign', chosen);
+    localStorage.setItem('atomicfrontline.guestMode', 'true');
+
+    const guestProfile = {
+      id: guestUid,
+      playerId: guestUid,
+      uid: guestUid,
+      nickname: chosen,
+      name: chosen,
+      avatar: 'recon',
+      email: '',
+      picture: '',
+      isGuest: true,
+      level: 1,
+      experience: Number(this.s.career.xp || 0),
+      totalMatches: Number(this.s.career.matches || 0),
+      wins: Number(this.s.career.wins || 0),
+      kills: Number(this.s.career.kills || 0),
+      deaths: Number(this.s.career.deaths || 0),
+      settings: { ...this.s },
+    };
+
+    this.operatorProfile = guestProfile;
+    this.authState = 'profile-ready';
+    this.authMessage = '';
+    this.game.lobby?.setProfile(guestProfile);
+    this.game.multiplayer?.setIdentity('guest-token', guestProfile, 'guest');
+    this.page = 'home';
+    this.renderPage();
+    this.game.audio?.ui?.('streak');
   }
 
   async _activateProfile(profile, user = this.authUser) {
@@ -328,6 +375,9 @@ export class Menu {
   loginHtml() {
     const ready = firebaseConfigured;
     const status = this.authState === 'checking' ? 'CHECKING SAVED ACCOUNT…' : this.authState === 'loading-profile' ? 'RESTORING PLAYER PROFILE…' : this.authMessage;
+    const savedName = localStorage.getItem('atomicfrontline.callsign') || 'OPERATOR_' + Math.floor(100 + Math.random() * 900);
+    const isError = this.authState === 'error' || (status && (status.includes('not enabled') || status.includes('failed') || status.includes('error')));
+
     return `<section class="auth-stage" aria-label="Atomic Frontline account sign in">
       <header class="auth-stage-head">
         <div class="auth-wordmark"><span class="auth-mark"><i></i><i></i><i></i></span><span>ATOMIC <b>FRONTLINE</b><small>TACTICAL OPERATIONS NETWORK</small></span></div>
@@ -336,12 +386,48 @@ export class Menu {
       <div class="auth-stage-title"><span>DEPLOYMENT ZONE // 01</span><h1>ENTER THE<br><b>BATTLE</b></h1><p>YOUR SQUAD IS WAITING.</p></div>
       <div class="auth-entry-card">
         <div class="auth-entry-heading"><span>OPERATOR AUTHENTICATION</span><i></i></div>
-        <p>Sign in to save your operator, career and settings across devices.</p>
+        <p>Sign in with Google to sync your career stats across devices, or deploy instantly as Guest.</p>
         <button type="button" class="auth-provider google" data-provider="google" ${ready ? '' : 'disabled'}><span class="auth-provider-icon google-icon">G</span><b>CONTINUE WITH GOOGLE</b><span class="auth-provider-arrow">›</span></button>
         <button type="button" class="auth-provider facebook" data-provider="facebook" ${ready ? '' : 'disabled'}><span class="auth-provider-icon facebook-icon">f</span><b>CONTINUE WITH FACEBOOK</b><span class="auth-provider-arrow">›</span></button>
-        <div class="auth-stage-message" data-auth-message role="status" aria-live="polite">${esc(status || '')}</div>
+
+        <div class="auth-divider"><span>OR PLAY AS GUEST</span></div>
+
+        <div class="guest-entry-row">
+          <div class="guest-input-wrap">
+            <span class="guest-input-lbl">SOLDIER CALLSIGN</span>
+            <input type="text" id="guestCallsignInput" class="guest-callsign-input" placeholder="Callsign" maxlength="16" value="${esc(savedName)}" autocomplete="off" spellcheck="false">
+          </div>
+          <button type="button" class="btn-guest-deploy" data-act-guest="play">
+            <span class="guest-bolt">⚡</span>
+            <b>DEPLOY NOW</b>
+            <span>›</span>
+          </button>
+        </div>
+
+        ${status ? `
+          <div class="auth-status-panel ${isError ? 'auth-panel-error' : ''}">
+            <div class="auth-panel-head">
+              <span>${isError ? '⚠️ AUTHENTICATION NOTICE' : 'ℹ️ SYSTEM STATUS'}</span>
+            </div>
+            <div class="auth-panel-msg" data-auth-message>${esc(status)}</div>
+            ${isError ? `
+              <div class="auth-panel-bypass">
+                <button type="button" class="btn-error-guest-instant" data-act-guest="play">⚡ SKIP &amp; PLAY AS GUEST OPERATOR NOW</button>
+              </div>
+              <div class="auth-firebase-guide">
+                <b>HOW TO ENABLE GOOGLE LOGIN IN FIREBASE:</b>
+                <ol>
+                  <li>Open <code>console.firebase.google.com/project/atomic-frontline/authentication</code></li>
+                  <li>Click <b>Get Started</b> (if not started yet)</li>
+                  <li>Click <b>Sign-in method</b> &rarr; <b>Google</b> &rarr; toggle <b>Enable</b> &rarr; choose project support email &rarr; <b>Save</b></li>
+                </ol>
+              </div>
+            ` : ''}
+          </div>
+        ` : ''}
+
         ${ready ? '' : '<div class="auth-config-hint">ACCOUNT SIGN-IN IS NOT CONFIGURED YET. Add the Firebase web settings to <code>.env</code> and enable Google and Facebook providers in Firebase Authentication.</div>'}
-        <div class="auth-terms">SIGN-IN SECURED BY FIREBASE AUTHENTICATION · YOUR GAME PROFILE IS STORED IN FIRESTORE</div>
+        <div class="auth-terms">SIGN-IN SECURED BY FIREBASE AUTHENTICATION · SUPPORTS CLOUD &amp; LOCAL GUEST PROFILES</div>
       </div>
       <footer class="auth-stage-foot"><span>ATOMIC FRONTLINE</span><span>SECURE PLAYER IDENTITY · FIREBASE AUTH</span></footer>
     </section>`;
@@ -382,7 +468,7 @@ export class Menu {
     const playerIdShort = this.operatorProfile?.playerId ? `AF-${this.operatorProfile.playerId.slice(0, 8).toUpperCase()}` : 'PLAYER';
     return `<section class="home-lobby" aria-label="Deployment lobby">
       <header class="home-topbar">
-        <div class="home-operator"><span class="home-avatar"><b>${playerAvatar}</b></span><span><small>${this.operatorProfile?.name ? `SIGNED IN · ${esc(playerIdShort)}` : 'GUEST PROFILE'}</small><strong>${esc(this.operatorProfile?.name || playerName)}</strong></span><button type="button" class="home-profile-link" data-act="social">${this.operatorProfile?.name ? 'PROFILE' : 'ACCOUNT'}</button>${this.operatorProfile?.name ? '<button type="button" class="home-profile-link" data-signout>SIGN OUT</button>' : ''}</div>
+        <div class="home-operator"><span class="home-avatar"><b>${playerAvatar}</b></span><span><small>${this.operatorProfile?.isGuest ? 'GUEST OPERATOR' : (this.operatorProfile?.name ? `SIGNED IN · ${esc(playerIdShort)}` : 'GUEST PROFILE')}</small><strong>${esc(this.operatorProfile?.name || playerName)}</strong></span><button type="button" class="home-profile-link" data-act="social">${this.operatorProfile?.name ? 'PROFILE' : 'ACCOUNT'}</button>${!this.operatorProfile?.isGuest && this.operatorProfile?.name ? '<button type="button" class="home-profile-link" data-signout>SIGN OUT</button>' : '<button type="button" class="home-profile-link" data-act="login">SIGN IN</button>'}</div>
         ${this.operatorProfile?.name ? '' : '<div class="home-signin"><div id="googleSignInButton" class="google-signin-slot"></div><small data-auth-message role="status">CHECKING GOOGLE SIGN-IN…</small><div class="auth-name-slot"></div></div>'}
         <div class="home-wallet" aria-label="Career summary"><span><small>LEVEL</small><b>${levelInfo(career.xp).lvl}</b></span><span><small>WINS</small><b>${career.wins}</b></span><span><small>ELIMS</small><b>${career.kills}</b></span><button type="button" class="home-ruby" data-act="events" aria-label="Ruby wallet and operation event">◆ ${this.progression.data.ruby.toLocaleString()} <small>RUBY</small></button><button type="button" data-act="social" aria-label="Friends and profile">♙ <i>${friends.length}</i></button></div>
       </header>
@@ -416,9 +502,9 @@ export class Menu {
     const insignia = AVATARS.find((avatar) => avatar.id === this.operatorProfile?.avatar)?.symbol || '◈';
     return `<div class="card op-profile-card">
       <h3>OPERATOR PROFILE</h3>
-      ${this.operatorProfile?.name ? `<div class="operator-account"><span class="profile-insignia" aria-label="${esc(this.operatorProfile.avatar || 'operator')} insignia">${insignia}</span><div><b>${esc(this.operatorProfile.name)}</b><small>PLAYER ID: ${esc(this.operatorProfile.playerId || this.operatorProfile.id)}</small><small>${esc(this.operatorProfile.email || 'FIREBASE ACCOUNT')}</small></div><button type="button" class="btn-login-save" data-signout>SIGN OUT</button></div>` : `<div class="auth-copy">Sign in with Google or Facebook to load or create your persistent operator profile.</div><button type="button" class="btn-login-save" data-act="login">OPEN SECURE SIGN-IN</button>`}
+      ${!this.operatorProfile?.isGuest && this.operatorProfile?.name ? `<div class="operator-account"><span class="profile-insignia" aria-label="${esc(this.operatorProfile.avatar || 'operator')} insignia">${insignia}</span><div><b>${esc(this.operatorProfile.name)}</b><small>PLAYER ID: ${esc(this.operatorProfile.playerId || this.operatorProfile.id)}</small><small>${esc(this.operatorProfile.email || 'FIREBASE ACCOUNT')}</small></div><button type="button" class="btn-login-save" data-signout>SIGN OUT</button></div>` : `<div class="auth-copy">Currently active as <b>${esc(this.operatorProfile?.name || opName)} (Guest Session)</b>. Sign in with Google to sync stats, loadouts, and rankings to the cloud.</div><button type="button" class="btn-login-save" data-act="login">LINK GOOGLE ACCOUNT</button>`}
       <div class="op-stats-summary">
-        <span>STATUS: <b>${this.operatorProfile?.name ? 'GOOGLE VERIFIED' : 'GUEST'}</b></span>
+        <span>STATUS: <b>${!this.operatorProfile?.isGuest && this.operatorProfile?.name ? 'GOOGLE VERIFIED' : 'GUEST OPERATOR'}</b></span>
         <span>DIVISION: <b>SPECOPS RECON</b></span>
         <span>SQUAD COMMS: <b>AVAILABLE IN MULTIPLAYER</b></span>
       </div>
@@ -738,13 +824,40 @@ export class Menu {
       button.disabled = true;
       if (message) message.textContent = `CONNECTING TO ${button.dataset.provider.toUpperCase()}…`;
       try { await startProviderSignIn(button.dataset.provider); }
-      catch (error) { if (message) message.textContent = firebaseCredentialError(error); }
+      catch (error) {
+        this.authState = 'error';
+        this.authMessage = firebaseCredentialError(error);
+        this.renderPage();
+      }
       finally { this.authBusy = false; if (button.isConnected) button.disabled = !firebaseConfigured; }
     }));
+    m.querySelectorAll('[data-act-guest="play"]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.activateGuest();
+      });
+    });
+    const guestInput = m.querySelector('#guestCallsignInput');
+    if (guestInput) {
+      guestInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.activateGuest();
+        }
+      });
+    }
     m.querySelectorAll('[data-signout]').forEach((button) => button.addEventListener('click', async () => {
       button.disabled = true;
+      localStorage.removeItem('atomicfrontline.guestMode');
+      this.operatorProfile = null;
+      this.authUser = null;
+      this.authToken = '';
       try { await endSession(); }
-      catch (error) { this.authMessage = firebaseCredentialError(error); button.disabled = false; }
+      catch (error) { this.authMessage = firebaseCredentialError(error); }
+      finally {
+        this.authState = 'signed-out';
+        this.page = 'login';
+        this.renderPage();
+      }
     }));
     m.querySelector('[data-open-credits]')?.addEventListener('click', () => { this.page = 'credits'; this.renderPage(); });
     const nicknameInput = m.querySelector('[name="nickname"]');

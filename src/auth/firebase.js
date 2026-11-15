@@ -78,16 +78,18 @@ export async function endSession() {
 }
 
 export function firebaseCredentialError(error) {
+  const code = error?.code || '';
   const messages = {
+    'auth/configuration-not-found': 'Google Sign-In is not enabled in Firebase Console. Go to Firebase Console > Authentication > Sign-in method and enable Google (or click "Deploy as Guest" below to play immediately).',
+    'auth/operation-not-allowed': 'This sign-in provider is disabled in Firebase Console. Enable Google under Authentication > Sign-in method.',
+    'auth/unauthorized-domain': 'This domain/port is not in Firebase authorized domains. Add localhost to Firebase Console > Authentication > Settings > Authorized domains.',
     'auth/account-exists-with-different-credential': 'This email already uses another sign-in method. Sign in with that provider first.',
-    'auth/popup-closed-by-user': 'Sign-in window was closed before finishing.',
-    'auth/cancelled-popup-request': 'Another sign-in window is already open.',
+    'auth/popup-closed-by-user': 'Sign-in popup was closed before finishing.',
+    'auth/cancelled-popup-request': 'Another sign-in popup is already in progress.',
     'auth/network-request-failed': 'Network error. Check your connection and try again.',
-    'auth/unauthorized-domain': 'Add this game URL to Firebase Authentication’s authorized domains.',
-    'auth/operation-not-allowed': 'Enable this provider in the Firebase Console.',
     'auth/invalid-api-key': 'Check VITE_FIREBASE_API_KEY in your local environment.',
   };
-  return messages[error?.code] || error?.message || 'Sign-in failed. Please try again.';
+  return messages[code] || error?.message || 'Sign-in failed. Please try again.';
 }
 
 export async function loadPlayerProfile(uid) {

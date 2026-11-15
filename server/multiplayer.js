@@ -7,6 +7,8 @@ import { dirname, resolve } from 'node:path';
 import { OAuth2Client } from 'google-auth-library';
 const PORT = Number(process.env.PORT || 8081);
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID;
+const FIREBASE_API_KEY = process.env.VITE_FIREBASE_API_KEY || '';
+const FIREBASE_PROJECT_ID = process.env.VITE_FIREBASE_PROJECT_ID || '';
 const profilesPath = resolve(process.env.ATOMIC_PROFILE_STORE || 'data/operator-profiles.json');
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 let profiles = {};
@@ -29,6 +31,26 @@ async function verifiedGoogleUser(credential) {
   const payload = ticket.getPayload();
   if (!payload?.sub || !payload.email_verified) throw Object.assign(new Error('Google account could not be verified.'), { status: 401 });
   return { id: payload.sub, email: payload.email || '', picture: payload.picture || '', googleName: payload.name || '' };
+}
+async function verifiedFirebasePlayer(idToken, requestedName) {
+  if (!FIREBASE_API_KEY || !FIREBASE_PROJECT_ID) throw Object.assign(new Error('Firebase multiplayer identity is not configured.'), { status: 503 });
+  if (typeof idToken !== 'string' || idToken.length > 12_000) throw Object.assign(new Error('Invalid Firebase sign-in token.'), { status: 400 });
+  const lookup = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_API_KEY)}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken }),
+  });
+  const authData = await lookup.json();
+  const user = authData?.users?.[0];
+  if (!lookup.ok || !user?.localId) throw Object.assign(new Error('Firebase sign-in expired. Sign in again.'), { status: 401 });
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(FIREBASE_PROJECT_ID)}/databases/(default)/documents/players/${encodeURIComponent(user.localId)}?key=${encodeURIComponent(FIREBASE_API_KEY)}`;
+  const response = await fetch(url, { headers: { authorization: `Bearer ${idToken}` } });
+  const document = await response.json();
+  const fields = document?.fields || {};
+  const profileName = fields.nickname?.stringValue || '';
+  const savedUid = fields.uid?.stringValue || '';
+  if (!response.ok || savedUid !== user.localId || profileName.toLocaleLowerCase() !== String(requestedName || '').toLocaleLowerCase()) {
+    throw Object.assign(new Error('Finish player setup or sign in again to use this callsign.'), { status: 401 });
+  }
+  return { id: user.localId, name: profileName, email: user.email || '', picture: user.photoUrl || '' };
 }
 async function saveProfiles() {
   const tmp = `${profilesPath}.tmp`;
@@ -109,12 +131,18 @@ wss.on('connection', ws => {
       if (name.length < 3) return send(ws, { type: 'error', message: 'Choose a callsign with at least 3 characters.' });
       if (m.credential) {
         let user;
-        try { user = await verifiedGoogleUser(m.credential); }
-        catch { return send(ws, { type: 'error', message: 'Google account verification failed. Sign in again.' }); }
-        const profile = profiles[user.id];
-        const profileName = String(profile?.name || '').replace(/\s+/g, '_');
-        if (!profileName || profileName.toLowerCase() !== name.toLowerCase()) return send(ws, { type: 'error', message: 'Your Google account has no saved callsign. Finish account setup first.' });
-        ws.userId = user.id; name = profileName;
+        if (m.provider === 'firebase') {
+          try { user = await verifiedFirebasePlayer(m.credential, name); }
+          catch (error) { return send(ws, { type: 'error', message: error.status === 503 ? error.message : error.status === 401 ? error.message : 'Firebase account verification failed. Sign in again.' }); }
+          ws.userId = user.id; name = user.name;
+        } else {
+          try { user = await verifiedGoogleUser(m.credential); }
+          catch { return send(ws, { type: 'error', message: 'Google account verification failed. Sign in again.' }); }
+          const profile = profiles[user.id];
+          const profileName = String(profile?.name || '').replace(/\s+/g, '_');
+          if (!profileName || profileName.toLowerCase() !== name.toLowerCase()) return send(ws, { type: 'error', message: 'Your Google account has no saved callsign. Finish account setup first.' });
+          ws.userId = user.id; name = profileName;
+        }
       } else {
         const claimed = Object.values(profiles).find(profile => profile.name?.replace(/\s+/g, '_').toLowerCase() === name.toLowerCase());
         if (claimed) return send(ws, { type: 'error', message: 'That callsign is registered. Sign in with its Google account.' });

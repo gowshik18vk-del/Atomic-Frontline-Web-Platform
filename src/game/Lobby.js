@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp, damp } from '../core/MathUtil.js';
+import { HeroOperative } from './HeroOperative.js';
 
 /**
  * 3D Squad Lobby & Social Comms System (PUBG / Free Fire style).
@@ -99,6 +100,7 @@ export class Lobby {
   initCharacters(charTemplate, gunModels) {
     if (!charTemplate) return;
     this.op1 = charTemplate.instance(0);
+    HeroOperative.applyToCharacter(this.op1);
     this.op1.root.position.copy(this.op1Dummy.position);
     this.op1.root.rotation.y = this.op1Dummy.yaw;
     this.group.add(this.op1.root);

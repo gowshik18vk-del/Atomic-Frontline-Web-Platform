@@ -11,46 +11,113 @@ import { TouchControls } from './ui/TouchControls.js';
 const settings = loadSettings();
 const canvas = document.getElementById('game');
 const loading = document.getElementById('loading');
-const bar = loading.querySelector('.bar i');
-const progressBar = loading.querySelector('.bar');
-const percent = loading.querySelector('.percent');
-const msg = loading.querySelector('.msg');
-const loadingVideo = loading.querySelector('.loader-film');
-const loaderStartedAt = performance.now();
-const TIPS = [
-  'Double-tap Shift to tactical sprint, then press C to slide.',
-  'Press Space at a waist-high wall to vault without losing speed.',
-  'Wood, plaster and thin metal can be shot through. Concrete cannot.',
-  'Four kills without dying calls in a UAV.',
-  'Tactical reloads keep a round chambered and are faster.',
-  'Bots hear footsteps and gunfire. Walk with Alt or crouch to move quietly.',
-  'Switch between First-Person [1P] and Over-The-Shoulder [2P] anytime with [P] or [X].',
-];
-loading.querySelector('.tip').textContent = 'TIP · ' + TIPS[(Math.random() * TIPS.length) | 0];
-loadingVideo?.play().catch(() => {});
 
-const game = new Game(canvas, settings);
-window.__game = game; // debugging / automated playtests
+// UI references for AAA loading screen
+const barFill = document.getElementById('loaderBarFill');
+const progressTrack = document.getElementById('loaderProgressTrack');
+const percentEl = document.getElementById('loaderPercent');
+const stageTextEl = document.getElementById('loaderStageText');
+const stageDetailEl = document.getElementById('loaderStageDetail');
+const tipTextEl = document.getElementById('loaderTipText');
+const errorBoxEl = document.getElementById('loaderErrorBox');
+const errorMsgEl = document.getElementById('loaderErrorMsg');
+const btnRetryEl = document.getElementById('btnRetryInit');
+
+const TIPS = [
+  'Explore the battlefield before engaging.',
+  'Stay aware of your surroundings at all times.',
+  'Teamwork improves your chances of victory.',
+  'Learn the map and discover high-ground strategic locations.',
+  'Switch between First-Person [1P] and Over-The-Shoulder [2P] anytime with [P] or [X].',
+  'Double-tap Shift to tactical sprint, then press C to slide behind cover.',
+  'Wood, plaster, and thin sheet metal can be penetrated by rifle rounds.',
+  'Four kills without dying calls in a tactical UAV scanner.',
+  'Tactical reloads keep a live round chambered and are faster than dry reloads.',
+  'Bots listen for footsteps and gunfire. Walk with Alt or crouch to remain silent.',
+  'In 2P shooting mode, your character equips the Hero Operative armor and custom rifle.',
+];
+
+let tipIndex = Math.floor(Math.random() * TIPS.length);
+if (tipTextEl) tipTextEl.textContent = TIPS[tipIndex];
+
+let tipTimer = null;
+function startTipRotation() {
+  if (tipTimer) clearInterval(tipTimer);
+  tipTimer = setInterval(() => {
+    if (!tipTextEl) return;
+    tipTextEl.classList.add('fading');
+    setTimeout(() => {
+      tipIndex = (tipIndex + 1) % TIPS.length;
+      tipTextEl.textContent = TIPS[tipIndex];
+      tipTextEl.classList.remove('fading');
+    }, 350);
+  }, 4200);
+}
+
+function stopTipRotation() {
+  if (tipTimer) {
+    clearInterval(tipTimer);
+    tipTimer = null;
+  }
+}
+
+startTipRotation();
+
+let game = new Game(canvas, settings);
+window.__game = game;
 
 async function boot() {
+  if (errorBoxEl) errorBoxEl.style.display = 'none';
+
   try {
-    await game.init((p, label) => {
+    await game.init((p, stage, detail) => {
       const value = Math.max(0, Math.min(100, Math.round(p * 100)));
-      bar.style.width = `${value}%`;
-      percent.textContent = String(value).padStart(2, '0');
-      progressBar.setAttribute('aria-valuenow', String(value));
-      if (label) msg.textContent = String(label).split('/').pop().replace(/\.(glb|gltf|jpg|hdr|ogg)$/, '');
+      if (barFill) barFill.style.width = `${value}%`;
+      if (percentEl) percentEl.textContent = String(value);
+      if (progressTrack) progressTrack.setAttribute('aria-valuenow', String(value));
+      if (stageTextEl && stage) stageTextEl.textContent = stage;
+      if (stageDetailEl && detail) stageDetailEl.textContent = detail;
     });
   } catch (e) {
-    console.error(e);
-    msg.textContent = 'Failed to load: ' + e.message;
+    console.error('Game initialization failed:', e);
+    stopTipRotation();
+    if (stageTextEl) stageTextEl.textContent = 'INITIALIZATION ERROR';
+    if (stageDetailEl) stageDetailEl.textContent = e.message || 'Check network connection or graphics drivers.';
+    if (errorBoxEl) {
+      errorBoxEl.style.display = 'flex';
+      if (errorMsgEl) errorMsgEl.textContent = e.message || 'INITIALIZATION ENCOUNTERED A PROBLEM';
+    }
+    if (btnRetryEl) {
+      btnRetryEl.onclick = () => {
+        errorBoxEl.style.display = 'none';
+        if (barFill) barFill.style.width = '0%';
+        if (percentEl) percentEl.textContent = '0';
+        if (stageTextEl) stageTextEl.textContent = 'INITIALIZING GAME ENGINE';
+        if (stageDetailEl) stageDetailEl.textContent = 'Retrying engine initialization...';
+        startTipRotation();
+        boot();
+      };
+    }
     return;
   }
 
-  // Assets are loaded — immediate, fast transition to main menu
-  loading.classList.add('fading');
-  await new Promise((r) => setTimeout(r, 40));
-  loading.remove();
+  // Ensure full 100% completion is shown smoothly
+  if (barFill) barFill.style.width = '100%';
+  if (percentEl) percentEl.textContent = '100%';
+  if (stageTextEl) stageTextEl.textContent = 'FINALIZING';
+  if (stageDetailEl) stageDetailEl.textContent = 'Deployment ready. Welcome to Atomic Frontline.';
+
+  stopTipRotation();
+
+  // Smooth cinematic transition to the game lobby
+  await new Promise((r) => setTimeout(r, 120));
+  if (loading) {
+    loading.style.transition = 'opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1)';
+    loading.style.opacity = '0';
+    await new Promise((r) => setTimeout(r, 400));
+    loading.remove();
+  }
+
   game.multiplayer = new Multiplayer(game);
   game.touchControls = new TouchControls(game);
   const menu = new Menu(game);
@@ -61,12 +128,21 @@ async function boot() {
   game.onMatchEnd = (result) => {
     game.paused = true;
     game.input.unlock();
-    game.hud.banner(result, game.mode.teams ? `${game.mode.score[game.player.team]} — ${game.mode.score[1 - game.player.team]}` : '', 4, result === 'VICTORY' ? 'ally' : result === 'DEFEAT' ? 'enemy' : '');
+    game.hud.banner(
+      result,
+      game.mode.teams ? `${game.mode.score[game.player.team]} — ${game.mode.score[1 - game.player.team]}` : '',
+      4,
+      result === 'VICTORY' ? 'ally' : result === 'DEFEAT' ? 'enemy' : ''
+    );
     game.audio.ui(result === 'VICTORY' ? 'streak' : 'medal');
-    setTimeout(() => { game.started = false; game.hud.show(false); menu.showEnd(result); }, 2500);
+    setTimeout(() => {
+      game.started = false;
+      game.hud.show(false);
+      menu.showEnd(result);
+    }, 2500);
   };
 
-  // Pointer lock handling: losing lock pauses (Esc on desktop; touch uses dedicated pause button).
+  // Pointer lock handling
   game.input.onLockChange = (locked) => {
     menu.clickToPlay.style.display = 'none';
     if (!locked && game.started && game.match.state === 'live' && !menu.isOpen) {
@@ -75,34 +151,36 @@ async function boot() {
       menu.open(true);
     }
   };
+
   canvas.addEventListener('click', () => {
     if (game.input.touchActive) return;
     if (game.started && !game.paused && !game.input.locked) game.input.lock();
   });
-  // Gunsmith selections are pre-match only; live matches keep the locked loadout.
+
   addEventListener('beforeunload', () => saveSettings(settings));
 
   let last = performance.now();
-  const FRAME_BUDGET = 1000 / 60; // keep uncapped high-refresh displays from running the GPU flat out
+  const FRAME_BUDGET = 1000 / 60;
   const frameErrors = new Set();
   const frame = (now) => {
-    // QA harness hook: fixed simulation step so headless tests are deterministic and fast.
     requestAnimationFrame(frame);
     if (document.hidden || (now - last < FRAME_BUDGET && !window.__qaFixedDt)) return;
     const raw = Math.max(0, (now - last) / 1000);
-    // Real-time down to 10 fps (below that the game slows rather than tunnelling); no slow-mo at 20–60 fps.
     const dt = window.__qaFixedDt ?? Math.min(0.1, raw);
     last = now;
-    // Never let one bad frame kill the loop; report each distinct error once.
     try {
       game.touchControls?.update();
       game.update(dt);
     } catch (e) {
       const key = e?.message;
-      if (!frameErrors.has(key)) { frameErrors.add(key); console.error(e); }
+      if (!frameErrors.has(key)) {
+        frameErrors.add(key);
+        console.error(e);
+      }
       game.input.endFrame();
     }
   };
   requestAnimationFrame(frame);
 }
+
 boot();

@@ -10,11 +10,20 @@ A locally runnable, full 3D first-person shooter built with Three.js, Rapier phy
 
 For manual use: run `npm install`, then `npm run dev`, then open `http://localhost:5173`.
 
-## Google operator accounts
+## Player accounts and first launch
 
-Google sign-in needs a Google Identity Services **Web application OAuth client ID**. Create one in Google Cloud Console and add the game origin (for local play, `http://localhost:5173`) to its authorized JavaScript origins. Copy `.env.example` to `.env` and set `GOOGLE_CLIENT_ID` to that client ID. Restart the game after changing the file. The launcher starts the profile API and multiplayer relay together; the client ID is read at runtime, so no rebuild is required.
+The game opens an account-entry screen before the lobby. Google and Facebook sign-in use Firebase Authentication; new accounts choose a unique 3–16 character nickname and an operator insignia. Firebase Auth restores returning sessions, and player profiles, settings, and career totals are stored in Cloud Firestore. There is no guest sign-in in this flow.
 
-On first Google sign-in, choose a unique 3–20 character callsign. The profile is stored on the host PC in `data/operator-profiles.json`; that file is ignored by Git. The browser keeps the short-lived Google ID token in memory only, and the server verifies it before reading or changing a profile. For LAN or public hosting, add each HTTPS game origin to the OAuth client and serve the game and API over HTTPS.
+1. Create a Firebase project and register a Web App.
+2. In **Authentication → Sign-in method**, enable Google and Facebook. For Facebook, create/configure a Meta app and add its App ID and App Secret in Firebase's Facebook provider settings. Never put the Facebook App Secret in Vite variables or client code.
+3. In **Authentication → Settings → Authorized domains**, add the local development host and every deployed game domain. Configure the OAuth redirect domains required by the enabled providers.
+4. Copy `.env.example` to `.env`, then fill in the Firebase Web App values for `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`, and `VITE_FIREBASE_STORAGE_BUCKET` when provided.
+5. Publish [firestore.rules](firestore.rules) to the project's Firestore database before testing profile creation. Create the Firestore database in production mode first; these rules enforce owner-only profile reads, unique nickname reservations, and authenticated profile writes.
+6. Restart `npm run dev` after changing `.env`. Vite uses these public web settings at build time; production deployments must define the same `VITE_FIREBASE_*` variables before `npm run build`.
+
+The Web API key in the Firebase Web App settings identifies the project and is intended for the client. Firestore rules and Firebase Auth enforce access. The multiplayer relay uses the Firebase project ID, Web API key, ID-token lookup, and owner-authenticated profile read to validate the callsign before joining online presence. The existing relay is separate from Firebase; Firebase login by itself does not add hosted matchmaking or synchronized gameplay. On Vercel, deploy the Vite frontend with the Firebase variables and deploy the Node multiplayer relay to a separate persistent Node host if online play is needed; configure its URL/proxy and HTTPS/WSS for production.
+
+The stored profile includes the Firebase UID, nickname, selected insignia, optional provider email/photo, player ID, timestamps, career totals, and selected settings. The Firebase UID is the stable player ID. Profile documents are readable only by their owner; nickname availability records contain only the nickname and UID and support direct availability checks.
 
 ## Controls
 

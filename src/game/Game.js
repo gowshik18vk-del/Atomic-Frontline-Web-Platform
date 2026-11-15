@@ -1,3 +1,4 @@
+import { prepareAuth } from '../auth/firebase.js';
 import * as THREE from 'three';
 import { Renderer } from '../render/Renderer.js';
 import { Effects } from '../render/Effects.js';
@@ -33,6 +34,7 @@ import { Airdrop } from './Airdrop.js';
 import { Lobby } from './Lobby.js';
 import { LootDrops } from './LootDrops.js';
 import { CinematicOverview } from './CinematicOverview.js';
+import { HeroOperative } from './HeroOperative.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
 
@@ -65,6 +67,7 @@ export class Game {
 
   async init(onProgress) {
     const s = this.settings;
+    onProgress?.(0.02, 'INITIALIZING GAME ENGINE', 'Setting up WebGL 2.0 Renderer & display viewport...');
     this.renderer = new Renderer(this.canvas, s);
     this.perf = new Perf(this); window.__perf = this.perf;
     // Perf: cached static sun shadow (render/ShadowCache.js); must wrap shadowMap.render before the proxy layer.
@@ -73,10 +76,18 @@ export class Game {
     this.perf.mark('renderer');
     this.input = new Input(this.canvas);
     this.audio = new Audio();
+    onProgress?.(0.08, 'INITIALIZING GAME ENGINE', 'Compiling Rapier physics WASM & collision solvers...');
     this.physics = await Physics.create();
     this.perf.mark('physics');
+    onProgress?.(0.15, 'INITIALIZING GAME ENGINE', 'Core engine & audio DSP initialized.');
+
+    onProgress?.(0.16, 'LOADING GAME ASSETS', 'Initializing 3D asset pipeline...');
     this.assets = new Assets(this.renderer.renderer);
-    this.assets.onProgress = onProgress;
+    this.assets.onProgress = (ratio, label) => {
+      const assetProgress = 0.16 + Math.min(1, Math.max(0, ratio)) * 0.58;
+      const cleanLabel = label ? String(label).split('/').pop().replace(/\.(glb|gltf|jpg|hdr|webp|ogg)$/, '') : 'sector assets';
+      onProgress?.(assetProgress, 'LOADING GAME ASSETS', `Loading ${cleanLabel}...`);
+    };
 
     this.materials = new Materials(this.assets);
     this.level = new Level(this, this.materials);
@@ -93,29 +104,44 @@ export class Game {
       lodCacheLoad(),
     ]);
     this.perf.mark('assets loaded');
-    onProgress?.(0.92, 'Building level');
+
+    // Stage 3: LOADING PLAYER DATA
+    onProgress?.(0.76, 'LOADING PLAYER DATA', 'Validating operator profile and combat loadout...');
+    try {
+      if (typeof prepareAuth === 'function') {
+        await prepareAuth().catch(() => {});
+      }
+    } catch (_) {}
+    onProgress?.(0.82, 'LOADING PLAYER DATA', 'Player profile and custom configurations loaded.');
+
+    // Stage 4: PREPARING ENVIRONMENT
+    onProgress?.(0.84, 'PREPARING ENVIRONMENT', 'Constructing sector architecture and tactical props...');
     await new Promise((r) => setTimeout(r, 0));
     this.level.build();
     this.level.placeProps();
     this.level.setupEnvironment(hdr);
     consolidateStaticShadows(this.level.group); // perf: ~70 static shadow draws -> a handful
     this.shadowCache.light = this.level.sun; this.shadowCache.invalidate();
-    // Perf: precomputed visibility (render/Pvs.js, baked by tools/perf/bake_pvs.mjs).
+
+    onProgress?.(0.88, 'PREPARING ENVIRONMENT', 'Calculating Potentially Visible Sets (PVS)...');
     this.pvs = new Pvs(this);
     await this.pvs.load();
     this.renderer.viewScene.environment = this.renderer.scene.environment;
     this.renderer.viewScene.environmentIntensity = 0.9;
     this.perf.tag(this.renderer.scene, 'level'); this.perf.mark('level built');
-    // Living war-zone ambience (fires/wrecks add colliders + nav proxies, so build before the navmesh).
+
+    onProgress?.(0.92, 'PREPARING ENVIRONMENT', 'Activating war-zone environmental soundscape...');
     this.ambience = new Ambience(this);
     await this.ambience.init();
     this.perf.tag(this.renderer.scene, 'ambience'); this.perf.mark('ambience');
 
-    onProgress?.(0.95, 'Generating navmesh');
+    // Stage 5: INITIALIZING GAME SYSTEMS
+    onProgress?.(0.94, 'INITIALIZING GAME SYSTEMS', 'Generating tactical AI navmesh & patrol waypoints...');
     await new Promise((r) => setTimeout(r, 0));
     this.nav = await Navigation.create(this.level);
     this.perf.mark('navmesh');
 
+    onProgress?.(0.96, 'INITIALIZING GAME SYSTEMS', 'Rigging Hero Operative with cybernetic combat gear...');
     this.effects = new Effects(this);
     this.ballistics = new Ballistics(this);
     this.player = new Player(this);
@@ -128,6 +154,7 @@ export class Game {
     this.charTemplate = new CharacterTemplate(this.assets.models.soldier, this.gunModels, this.assets.models.soldierTac);
     this.charTemplate.camera = this.renderer.camera; // perf: render-time body LOD (Lod.DistanceLod)
     this.playerModel = this.charTemplate.instance(0);
+    HeroOperative.applyToCharacter(this.playerModel);
     this.renderer.scene.add(this.playerModel.root);
     this.playerModel.root.visible = false;
     this.playerModel.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.materials.applyIndoor(m); });
@@ -144,23 +171,20 @@ export class Game {
     this.lobby.initCharacters(this.charTemplate, this.gunModels);
     this.perf.tag(this.renderer.scene, 'effects+viewmodel');
     // Perf: N physical point lights (by quality) stand in for every logical PointLight (render/LightPool.js).
-    // Built with the maximum (8); the active count follows the graphics features (presets / adaptive / benchmark).
     this.lightPool = new LightPool(this.renderer.scene, this.renderer.camera, 8);
     this.lightPool.adopt();
     this.renderer.onFeatures = (f) => this.applyGraphicsFeatures(f);
     this.adaptive = new AdaptiveQuality(this);
     this.applyGraphicsFeatures(this.renderer.features);
 
-    // Patch every material for indoor IBL attenuation (after all scene content exists).
+    // Stage 6: FINALIZING
+    onProgress?.(0.98, 'FINALIZING', 'Pre-compiling shaders and calibrating viewports...');
     this.level.applyInteriorOcclusion();
-    // Pre-compile shaders to avoid hitches on first view.
-    // Perf/robustness: create the sun shadow map now. Passes that run before the first world pass (scope, light
-    // probe) never update shadows, and a null map binds a compare-less fallback (GL sampler mismatch).
     this.renderer.primeShadows();
     setInterval(lodCacheSave, 10000); // persist newly computed LODs (menu, match start) in the background (perf)
-    onProgress?.(1, 'Ready');
-    // Stream the remaining FP weapon rigs while the menu is up (startMatch awaits them).
     this.gunModels.loadRest().then(() => { this._rigsReady = true; });
+
+    onProgress?.(1.0, 'FINALIZING', 'Deployment ready. Welcome to Atomic Frontline.');
   }
 
   finishStartup() {

@@ -1,0 +1,76 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function validNickname(value) {
+      return value is string && value.matches('^[a-z0-9_]{3,16}$');
+    }
+
+    match /nicknames/{nicknameLower} {
+      // Nickname availability checks need a single-document read; no collection listing.
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'nickname', 'nicknameLower'])
+        && request.resource.data.uid == request.auth.uid
+        && validNickname(nicknameLower)
+        && request.resource.data.nickname == nicknameLower
+        && request.resource.data.nicknameLower == nicknameLower;
+
+      // Nickname reservations cannot be transferred or removed by clients.
+      allow update, delete: if false;
+    }
+
+    match /players/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list: if false;
+
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly([
+          'uid', 'nickname', 'nicknameLower', 'avatar', 'playerId', 'createdAt', 'lastLoginAt',
+          'level', 'experience', 'totalMatches', 'wins', 'kills', 'deaths', 'settings', 'email', 'photoURL'
+        ])
+        && request.resource.data.uid == uid
+        && request.resource.data.playerId == uid
+        && validNickname(request.resource.data.nickname)
+        && request.resource.data.nicknameLower == request.resource.data.nickname
+        && request.resource.data.avatar in ['recon', 'vanguard', 'phantom', 'sentinel']
+        && getAfter(/databases/$(database)/documents/nicknames/$(request.resource.data.nicknameLower)).data.uid == uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.lastLoginAt is timestamp
+        && request.resource.data.settings is map
+        && request.resource.data.level is number
+        && request.resource.data.experience is number
+        && request.resource.data.totalMatches is number
+        && request.resource.data.wins is number
+        && request.resource.data.kills is number
+        && request.resource.data.deaths is number;
+
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.playerId == resource.data.playerId
+        && request.resource.data.nickname == resource.data.nickname
+        && request.resource.data.nicknameLower == resource.data.nicknameLower
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'avatar', 'lastLoginAt', 'level', 'experience', 'totalMatches', 'wins', 'kills', 'deaths', 'settings'
+        ])
+        && (!('avatar' in request.resource.data) || request.resource.data.avatar in ['recon', 'vanguard', 'phantom', 'sentinel'])
+        && (!('settings' in request.resource.data) || request.resource.data.settings is map)
+        && (!('level' in request.resource.data) || request.resource.data.level is number)
+        && (!('experience' in request.resource.data) || request.resource.data.experience is number)
+        && (!('totalMatches' in request.resource.data) || request.resource.data.totalMatches is number)
+        && (!('wins' in request.resource.data) || request.resource.data.wins is number)
+        && (!('kills' in request.resource.data) || request.resource.data.kills is number)
+        && (!('deaths' in request.resource.data) || request.resource.data.deaths is number);
+
+      allow delete: if false;
+    }
+  }
+}

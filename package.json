@@ -27,11 +27,15 @@
     "@recast-navigation/generators": "^0.43.1",
     "@recast-navigation/three": "^0.43.1",
     "dotenv": "^18.0.10",
+    "firebase": "^13.3.0",
     "google-auth-library": "^11.3.4",
     "n8ao": "^2.0.1",
     "postprocessing": "^6.39.5",
     "three": "^0.186.1",
     "ws": "^8.23.0"
+  },
+  "overrides": {
+    "@grpc/grpc-js": "^1.13.6"
   },
   "devDependencies": {
     "@gltf-transform/cli": "^4.5.1",

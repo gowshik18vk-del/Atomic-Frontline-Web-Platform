@@ -17,6 +17,7 @@ export class Multiplayer {
     this.playerCount = 1;
     this.playerName = localStorage.getItem('atomicfrontline.callsign') || `OPERATOR_${Math.floor(100 + Math.random() * 900)}`;
     this.googleCredential = '';
+    this.identityProvider = '';
     game.lobby?.setOperatorName(this.playerName);
     this.onlinePlayers = [];
     this.pendingSocketActions = [];
@@ -151,18 +152,19 @@ export class Multiplayer {
     this._connectSocket();
   }
 
-  setPlayerName(value) {
+  setPlayerName(value, sync = true) {
     const clean = String(value || '').trim().replace(/\s+/g, '_').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 20);
     if (clean.length < 3) return;
     this.playerName = clean;
     this.g.lobby?.setOperatorName(clean);
     const input = this.panel.querySelector('[data-name]');
     if (input && input.value !== clean) input.value = clean;
-    if (this.ws?.readyState === WebSocket.OPEN) this.send({ type: 'identify', name: clean, credential: this.googleCredential });
+    if (sync && this.ws?.readyState === WebSocket.OPEN) this.send({ type: 'identify', name: clean, credential: this.googleCredential, provider: this.identityProvider });
   }
 
-  setIdentity(credential, profile) {
+  setIdentity(credential, profile, provider = '') {
     this.googleCredential = credential || '';
+    this.identityProvider = provider;
     if (profile?.name) {
       this.playerName = profile.name;
       const input = this.panel.querySelector('[data-name]');
@@ -172,7 +174,7 @@ export class Multiplayer {
       const input = this.panel.querySelector('[data-name]');
       if (input) { input.value = this.playerName; input.readOnly = false; }
     }
-    if (this.ws?.readyState === WebSocket.OPEN) this.send({ type: 'identify', name: this.playerName, credential: this.googleCredential });
+    if (this.ws?.readyState === WebSocket.OPEN) this.send({ type: 'identify', name: this.playerName, credential: this.googleCredential, provider: this.identityProvider });
   }
 
   addFriend() {
@@ -251,12 +253,14 @@ export class Multiplayer {
     if (this.ws?.readyState === WebSocket.OPEN) { onOpen?.(); return; }
     if (this.ws?.readyState === WebSocket.CONNECTING) { if (onOpen) this.pendingSocketActions.push(onOpen); return; }
     this.status('Connecting to multiplayer network...');
+    const configuredRelay = import.meta.env.VITE_MULTIPLAYER_URL;
     const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const socket = new WebSocket(`${protocol}//${location.host}/multiplayer`);
+    const relayUrl = configuredRelay || `${protocol}//${location.host}/multiplayer`;
+    const socket = new WebSocket(relayUrl);
     this.ws = socket;
     socket.onopen = () => {
-      this.setPlayerName(this.panel.querySelector('[data-name]')?.value || this.playerName);
-      socket.send(JSON.stringify({ type: 'identify', name: this.playerName, credential: this.googleCredential }));
+      this.setPlayerName(this.panel.querySelector('[data-name]')?.value || this.playerName, false);
+      socket.send(JSON.stringify({ type: 'identify', name: this.playerName, credential: this.googleCredential, provider: this.identityProvider }));
       onOpen?.();
       for (const action of this.pendingSocketActions.splice(0)) action();
     };

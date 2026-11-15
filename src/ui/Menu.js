@@ -3,6 +3,7 @@ import { WEAPONS, ATTACHMENTS, SLOTS, PRIMARY_LIST, SECONDARY_LIST, computeStats
 import { DIFFICULTY } from '../game/bots/Bot.js';
 import { MEDALS, medalSvg } from './HUD.js';
 import { runBenchmark } from '../render/Benchmark.js';
+import { AVATARS, checkNicknameAvailable, createPlayerProfile, endSession, firebaseConfigured, firebaseCredentialError, loadPlayerProfile, prepareAuth, saveLoginTime, savePlayerProgress, savePlayerSettings, startProviderSignIn, watchAuth } from '../auth/firebase.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -74,9 +75,14 @@ export class Menu {
   constructor(game) {
     this.game = game;
     this.s = game.settings;
-    this.googleCredential = '';
     this.operatorProfile = null;
     this.authBusy = false;
+    this.authState = firebaseConfigured ? 'checking' : 'unconfigured';
+    this.authMessage = firebaseConfigured ? 'RESTORING YOUR PLAYER SESSION…' : 'FIREBASE SETUP REQUIRED TO ENABLE PLAYER ACCOUNTS';
+    this.authUser = null;
+    this.authToken = '';
+    this.selectedAvatar = AVATARS[0].id;
+    this._authUnsubscribe = null;
     this.el = h(`<div class="menu" id="menu">
       <div class="bgfx"></div>
       <div class="side">
@@ -107,13 +113,104 @@ export class Menu {
     });
     this.clickToPlay = h('<div id="clicktoplay">CLICK TO PLAY</div>');
     document.body.appendChild(this.clickToPlay);
+    this.page = 'login';
+    this.renderPage();
+    this._initializeAuth();
+  }
+
+  async _initializeAuth() {
+    if (!firebaseConfigured) return;
+    try {
+      await prepareAuth();
+      this._authUnsubscribe = watchAuth((user) => this._handleAuthState(user));
+    } catch (error) {
+      this.authState = 'error';
+      this.authMessage = firebaseCredentialError(error);
+      this.renderPage();
+    }
+  }
+
+  async _handleAuthState(user) {
+    if (!user) {
+      this.authUser = null; this.authToken = ''; this.operatorProfile = null; this.authState = 'signed-out';
+      this.game.multiplayer?.setIdentity('', null);
+      this.game.lobby?.setOperatorName(this.game.multiplayer?.playerName || 'OPERATOR');
+      if (!this.paused) { this.page = 'login'; this.renderPage(); }
+      return;
+    }
+    if (this.authUser?.uid === user.uid && ['loading-profile', 'profile-ready'].includes(this.authState)) return;
+    this.authUser = user; this.authState = 'loading-profile'; this.authMessage = 'LOADING PLAYER PROFILE…';
+    this.page = 'login'; this.renderPage();
+    try {
+      this.authToken = await user.getIdToken();
+      const profile = await loadPlayerProfile(user.uid);
+      if (!profile) {
+        this.authState = 'new-player'; this.page = 'create-profile'; this.authMessage = 'FIRST DEPLOYMENT · CREATE YOUR OPERATOR';
+        this.renderPage();
+        return;
+      }
+      await this._activateProfile(profile, user);
+    } catch (error) {
+      this.authState = 'error'; this.authMessage = firebaseCredentialError(error); this.page = 'login'; this.renderPage();
+    }
+  }
+
+  async _activateProfile(profile, user = this.authUser) {
+    if (!user || !profile?.nickname) throw new Error('Your player profile is incomplete. Contact support before creating another profile.');
+    const normalized = {
+      ...profile,
+      id: user.uid,
+      name: profile.nickname,
+      email: profile.email || user.email || '',
+      picture: profile.photoURL || user.photoURL || '',
+    };
+    this.authUser = user;
+    this.authToken = await user.getIdToken();
+    this.operatorProfile = normalized;
+    this.authState = 'profile-ready';
+    this.authMessage = '';
+    if (profile.level) this.s.career.xp = Number(profile.experience || this.s.career.xp || 0);
+    if (profile.totalMatches !== undefined) this.s.career.matches = Number(profile.totalMatches) || 0;
+    if (profile.wins !== undefined) this.s.career.wins = Number(profile.wins) || 0;
+    if (profile.kills !== undefined) this.s.career.kills = Number(profile.kills) || 0;
+    if (profile.deaths !== undefined) this.s.career.deaths = Number(profile.deaths) || 0;
+    if (profile.settings) {
+      const stored = profile.settings;
+      if (['first', 'second'].includes(stored.perspective)) this.s.perspective = stored.perspective;
+      for (const [key, min, max] of [['quality', 0, 3], ['volume', 0, 1], ['fov', 60, 120], ['viewmodelFov', 35, 80], ['sensitivity', 0.1, 5], ['adsSensMult', 0.1, 3], ['renderScale', 0.5, 1], ['sharpness', 0, 1], ['adaptiveLevel', 0, 4], ['botCount', 1, 12]]) {
+        if (Number.isFinite(stored[key]) && stored[key] >= min && stored[key] <= max) this.s[key] = stored[key];
+      }
+      for (const key of ['invertY', 'fpsCounter', 'dynamicRes', 'holdCrouch', 'toggleAds', 'reduceMotion', 'botCountAuto', 'godMode', 'qualityAuto', 'upscalingAuto', 'adaptiveQuality']) {
+        if (typeof stored[key] === 'boolean') this.s[key] = stored[key];
+      }
+      if (['off', 'quality', 'balanced', 'performance', 'dynamic'].includes(stored.upscaling)) this.s.upscaling = stored.upscaling;
+      if (['recruit', 'regular', 'hardened', 'veteran'].includes(stored.botDifficulty)) this.s.botDifficulty = stored.botDifficulty;
+      if (/^#[0-9a-f]{6}$/i.test(stored.crosshairColor || '')) this.s.crosshairColor = stored.crosshairColor;
+      if (stored.loadout && WEAPONS[stored.loadout.primary] && WEAPONS[stored.loadout.secondary]) this.s.loadout = { ...this.s.loadout, ...stored.loadout };
+      this.game.setPerspective?.(this.s.perspective);
+      this.game.audio?.setVolume(this.s.volume);
+      this.game.applyLoadoutChange?.();
+      saveSettings(this.s);
+    }
+    this.game.lobby?.setProfile(normalized);
+    this.game.multiplayer?.setIdentity(this.authToken, normalized, 'firebase');
+    saveLoginTime(user.uid).catch((error) => console.warn('Could not update player login time:', error));
     this.page = 'home';
     this.renderPage();
   }
 
-  open(paused = false, page = 'home') {
+  persistSettingsToCloud() {
+    if (!this.authUser?.uid) return;
+    clearTimeout(this._cloudSettingsTimer);
+    this._cloudSettingsTimer = setTimeout(() => {
+      this._cloudSettingsTimer = null;
+      savePlayerSettings(this.authUser?.uid, this.s).catch((error) => console.warn('Could not save player settings:', error));
+    }, 700);
+  }
+
+  open(paused = false, page = null) {
     this.paused = paused;
-    this.page = page;
+    this.page = page || (paused ? 'home' : (this.operatorProfile ? 'home' : 'login'));
     this.el.classList.add('on');
     this.el.classList.toggle('paused', paused);
     this.el.querySelector('[data-act=resume]').style.display = paused ? '' : 'none';
@@ -164,6 +261,8 @@ export class Menu {
     } else if (act === 'resume') {
       this.close(); g.paused = false;
       if (!g.input.touchActive) g.input.lock();
+    } else if (act === 'login') {
+      this.page = 'login'; this.renderPage();
     } else if (act === 'leave') {
       g.started = false; g.hud.show(false); g.match.state = 'idle';
       this.open(false);
@@ -183,12 +282,15 @@ export class Menu {
       controls: this.controlsHtml,
       credits: this.creditsHtml,
       home: this.homeHtml,
+      login: this.loginHtml,
+      'create-profile': this.createProfileHtml,
       social: this.socialHtml,
       lobby: this.lobbyHtml,
     };
     m.innerHTML = (pages[this.page] || this.homeHtml).call(this);
     m.dataset.page = this.page;
     this.el.classList.toggle('lobby-home', this.page === 'home' && !this.paused);
+    this.el.classList.toggle('auth-screen', ['login', 'create-profile'].includes(this.page) && !this.paused);
     m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap');
     this.el.querySelectorAll('nav .btn').forEach((b) => b.classList.toggle('sel', b.dataset.act === this.page));
     this.renderProfile();
@@ -206,6 +308,50 @@ export class Menu {
   }
 
   // ---------------------------------------------------------------- pages
+  loginHtml() {
+    const ready = firebaseConfigured;
+    const status = this.authState === 'checking' ? 'CHECKING SAVED ACCOUNT…' : this.authState === 'loading-profile' ? 'RESTORING PLAYER PROFILE…' : this.authMessage;
+    return `<section class="auth-stage" aria-label="Atomic Frontline account sign in">
+      <header class="auth-stage-head">
+        <div class="auth-wordmark"><span class="auth-mark"><i></i><i></i><i></i></span><span>ATOMIC <b>FRONTLINE</b><small>TACTICAL OPERATIONS NETWORK</small></span></div>
+        <div class="auth-build"><i></i> PLAYER ACCESS <span>·</span> SECURE SESSION</div>
+      </header>
+      <div class="auth-stage-title"><span>DEPLOYMENT ZONE // 01</span><h1>ENTER THE<br><b>BATTLE</b></h1><p>YOUR SQUAD IS WAITING.</p></div>
+      <div class="auth-entry-card">
+        <div class="auth-entry-heading"><span>OPERATOR AUTHENTICATION</span><i></i></div>
+        <p>Sign in to save your operator, career and settings across devices.</p>
+        <button type="button" class="auth-provider google" data-provider="google" ${ready ? '' : 'disabled'}><span class="auth-provider-icon google-icon">G</span><b>CONTINUE WITH GOOGLE</b><span class="auth-provider-arrow">›</span></button>
+        <button type="button" class="auth-provider facebook" data-provider="facebook" ${ready ? '' : 'disabled'}><span class="auth-provider-icon facebook-icon">f</span><b>CONTINUE WITH FACEBOOK</b><span class="auth-provider-arrow">›</span></button>
+        <div class="auth-stage-message" data-auth-message role="status" aria-live="polite">${esc(status || '')}</div>
+        ${ready ? '' : '<div class="auth-config-hint">ACCOUNT SIGN-IN IS NOT CONFIGURED YET. Add the Firebase web settings to <code>.env</code> and enable Google and Facebook providers in Firebase Authentication.</div>'}
+        <div class="auth-terms">SIGN-IN SECURED BY FIREBASE AUTHENTICATION · YOUR GAME PROFILE IS STORED IN FIRESTORE</div>
+      </div>
+      <footer class="auth-stage-foot"><span>ATOMIC FRONTLINE</span><span>SECURE PLAYER IDENTITY · FIREBASE AUTH</span></footer>
+    </section>`;
+  }
+
+  createProfileHtml() {
+    const avatars = AVATARS.map((avatar) => `<button type="button" class="create-avatar ${this.selectedAvatar === avatar.id ? 'selected' : ''}" data-avatar="${avatar.id}" aria-pressed="${this.selectedAvatar === avatar.id}"><span>${avatar.symbol}</span><small>${avatar.name}</small></button>`).join('');
+    const shortId = this.authUser?.uid ? `AF-${this.authUser.uid.slice(0, 8).toUpperCase()}` : 'PLAYER ID ASSIGNED AFTER SIGN-IN';
+    return `<section class="auth-stage create-stage" aria-label="Create player profile">
+      <header class="auth-stage-head"><div class="auth-wordmark"><span class="auth-mark"><i></i><i></i><i></i></span><span>ATOMIC <b>FRONTLINE</b><small>PLAYER REGISTRATION</small></span></div><div class="auth-build">STEP 02 <span>·</span> OPERATOR PROFILE</div></header>
+      <div class="create-profile-card">
+        <div class="auth-entry-heading"><span>CREATE YOUR OPERATOR</span><i></i></div>
+        <p>Choose a callsign and field insignia. Your player ID stays with this account.</p>
+        <div class="profile-preview"><div class="preview-avatar" data-preview-avatar>${AVATARS.find((a) => a.id === this.selectedAvatar)?.symbol || '◈'}</div><div><small>PROFILE PREVIEW</small><strong data-preview-name>YOUR CALLSIGN</strong><span>${esc(shortId)}</span></div></div>
+        <form data-player-form novalidate>
+          <label class="nickname-label" for="playerNickname">PLAYER NICKNAME <small>3–16 CHARACTERS · LETTERS, NUMBERS, UNDERSCORE</small></label>
+          <input id="playerNickname" name="nickname" class="player-nickname" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" autocomplete="nickname" placeholder="Choose your callsign">
+          <div class="nickname-status" data-nick-status role="status">CHECKING NICKNAME AVAILABILITY HAPPENS AS YOU TYPE</div>
+          <fieldset class="avatar-picker"><legend>CHOOSE YOUR INSIGNIA</legend><div>${avatars}</div></fieldset>
+          <div class="auth-stage-message" data-auth-message role="status" aria-live="polite">${esc(this.authMessage)}</div>
+          <button type="submit" class="create-profile-submit" data-create-profile>CONFIRM OPERATOR <span>›</span></button>
+        </form>
+      </div>
+      <footer class="auth-stage-foot"><span>IDENTITY: ${esc(this.authUser?.email || 'VERIFIED ACCOUNT')}</span><button type="button" data-signout>CANCEL AND SIGN OUT</button></footer>
+    </section>`;
+  }
+
   homeHtml() {
     const g = this.game;
     const isFirst = this.s.perspective === 'first';
@@ -215,9 +361,11 @@ export class Menu {
     const career = this.s.career;
     const mapName = curMap === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR';
     const playerName = g.lobby?.operatorName || 'GUEST OPERATOR';
+    const playerAvatar = AVATARS.find((avatar) => avatar.id === this.operatorProfile?.avatar)?.symbol || 'AF';
+    const playerIdShort = this.operatorProfile?.playerId ? `AF-${this.operatorProfile.playerId.slice(0, 8).toUpperCase()}` : 'PLAYER';
     return `<section class="home-lobby" aria-label="Deployment lobby">
       <header class="home-topbar">
-        <div class="home-operator"><span class="home-avatar">${this.operatorProfile?.picture ? `<img src="${esc(this.operatorProfile.picture)}" alt="">` : '<b>AF</b>'}</span><span><small>${this.operatorProfile?.name ? 'SIGNED IN' : 'GUEST PROFILE'}</small><strong>${esc(this.operatorProfile?.name || playerName)}</strong></span><button type="button" class="home-profile-link" data-act="social">${this.operatorProfile?.name ? 'PROFILE' : 'ACCOUNT'}</button>${this.operatorProfile?.name ? '<button type="button" class="home-profile-link" data-signout>SIGN OUT</button>' : ''}</div>
+        <div class="home-operator"><span class="home-avatar"><b>${playerAvatar}</b></span><span><small>${this.operatorProfile?.name ? `SIGNED IN · ${esc(playerIdShort)}` : 'GUEST PROFILE'}</small><strong>${esc(this.operatorProfile?.name || playerName)}</strong></span><button type="button" class="home-profile-link" data-act="social">${this.operatorProfile?.name ? 'PROFILE' : 'ACCOUNT'}</button>${this.operatorProfile?.name ? '<button type="button" class="home-profile-link" data-signout>SIGN OUT</button>' : ''}</div>
         ${this.operatorProfile?.name ? '' : '<div class="home-signin"><div id="googleSignInButton" class="google-signin-slot"></div><small data-auth-message role="status">CHECKING GOOGLE SIGN-IN…</small><div class="auth-name-slot"></div></div>'}
         <div class="home-wallet" aria-label="Career summary"><span><small>LEVEL</small><b>${levelInfo(career.xp).lvl}</b></span><span><small>WINS</small><b>${career.wins}</b></span><span><small>ELIMS</small><b>${career.kills}</b></span><button type="button" data-act="social" aria-label="Friends and profile">♙ <i>${friends.length}</i></button></div>
       </header>
@@ -250,7 +398,7 @@ export class Menu {
     const friends = lb?.friends || [];
     return `<div class="card op-profile-card">
       <h3>OPERATOR PROFILE</h3>
-      ${this.operatorProfile?.name ? `<div class="operator-account"><img src="${esc(this.operatorProfile.picture || '')}" alt="" /><div><b>${esc(this.operatorProfile.name)}</b><small>${esc(this.operatorProfile.email || 'GOOGLE ACCOUNT')}</small></div></div>` : `<div class="auth-copy">Link a Google account from the home lobby to create your persistent operator profile.</div>`}
+      ${this.operatorProfile?.name ? `<div class="operator-account"><img src="${esc(this.operatorProfile.picture || '')}" alt="" /><div><b>${esc(this.operatorProfile.name)}</b><small>${esc(this.operatorProfile.email || 'FIREBASE ACCOUNT')}</small></div><button type="button" class="btn-login-save" data-signout>SIGN OUT</button></div>` : `<div class="auth-copy">Sign in with Google or Facebook to load or create your persistent operator profile.</div><button type="button" class="btn-login-save" data-act="login">OPEN SECURE SIGN-IN</button>`}
       <div class="op-stats-summary">
         <span>STATUS: <b>${this.operatorProfile?.name ? 'GOOGLE VERIFIED' : 'GUEST'}</b></span>
         <span>DIVISION: <b>SPECOPS RECON</b></span>
@@ -482,6 +630,7 @@ export class Menu {
         if (pill) pill.textContent = p === 'first' ? '● ACTIVE: 1P FIRST PERSON' : '● ACTIVE: 2P OVER-SHOULDER';
         g.audio?.ui('click');
         saveSettings(s);
+        this.persistSettingsToCloud();
       });
     });
 
@@ -497,23 +646,59 @@ export class Menu {
       });
     });
 
-    this.mountGoogleSignIn();
-    m.querySelector('[data-signout]')?.addEventListener('click', () => {
-      this.googleCredential = ''; this.operatorProfile = null; g.multiplayer?.setIdentity('', null); g.lobby?.setOperatorName(g.multiplayer?.playerName || 'OPERATOR'); this.renderPage();
-    });
+    m.querySelectorAll('[data-provider]').forEach((button) => button.addEventListener('click', async () => {
+      const message = m.querySelector('[data-auth-message]');
+      this.authBusy = true;
+      button.disabled = true;
+      if (message) message.textContent = `CONNECTING TO ${button.dataset.provider.toUpperCase()}…`;
+      try { await startProviderSignIn(button.dataset.provider); }
+      catch (error) { if (message) message.textContent = firebaseCredentialError(error); }
+      finally { this.authBusy = false; if (button.isConnected) button.disabled = !firebaseConfigured; }
+    }));
+    m.querySelectorAll('[data-signout]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await endSession(); }
+      catch (error) { this.authMessage = firebaseCredentialError(error); button.disabled = false; }
+    }));
+    m.querySelector('[data-open-credits]')?.addEventListener('click', () => { this.page = 'credits'; this.renderPage(); });
+    const nicknameInput = m.querySelector('[name="nickname"]');
+    if (nicknameInput) {
+      const status = m.querySelector('[data-nick-status]');
+      let checkTimer;
+      nicknameInput.addEventListener('input', () => {
+        const value = nicknameInput.value.trim();
+        const preview = m.querySelector('[data-preview-name]');
+        if (preview) preview.textContent = value || 'YOUR CALLSIGN';
+        clearTimeout(checkTimer);
+        if (!/^[A-Za-z0-9_]{3,16}$/.test(value)) { if (status) status.textContent = 'USE 3–16 LETTERS, NUMBERS, OR UNDERSCORES'; return; }
+        if (status) status.textContent = 'CHECKING AVAILABILITY…';
+        checkTimer = setTimeout(async () => {
+          try { const available = await checkNicknameAvailable(value); if (status && nicknameInput.value.trim() === value) status.textContent = available ? 'NICKNAME AVAILABLE' : 'NICKNAME ALREADY IN USE'; }
+          catch (error) { if (status) status.textContent = firebaseCredentialError(error); }
+        }, 350);
+      });
+    }
+    m.querySelectorAll('[data-avatar]').forEach((button) => button.addEventListener('click', () => {
+      this.selectedAvatar = button.dataset.avatar;
+      m.querySelectorAll('[data-avatar]').forEach((item) => { const selected = item.dataset.avatar === this.selectedAvatar; item.classList.toggle('selected', selected); item.setAttribute('aria-pressed', String(selected)); });
+      const preview = m.querySelector('[data-preview-avatar]');
+      if (preview) preview.textContent = AVATARS.find((item) => item.id === this.selectedAvatar)?.symbol || '◈';
+    }));
     m.onsubmit = async (event) => {
-      const nameForm = event.target.closest('[data-name-form]');
-      if (!nameForm) return;
+      const profileForm = event.target.closest('[data-player-form]');
+      if (!profileForm) return;
       event.preventDefault();
-      const input = nameForm.querySelector('input');
-      const status = m.querySelector('[data-auth-message]');
+      const input = profileForm.querySelector('[name="nickname"]');
+      const status = profileForm.querySelector('[data-auth-message]');
+      const submit = profileForm.querySelector('[data-create-profile]');
+      const nickname = input.value.trim();
+      if (!/^[A-Za-z0-9_]{3,16}$/.test(nickname)) { if (status) status.textContent = 'USE 3–16 LETTERS, NUMBERS, OR UNDERSCORES.'; input.focus(); return; }
+      if (submit) submit.disabled = true;
       try {
-        status.textContent = 'SAVING OPERATOR PROFILE…';
-        const response = await fetch('/api/profile/name', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential: this.googleCredential, name: input.value }) });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Could not save callsign.');
-        this.operatorProfile = data.profile; g.lobby?.setProfile(data.profile); g.multiplayer?.setIdentity(this.googleCredential, data.profile); this.renderPage();
-      } catch (error) { status.textContent = error.message; }
+        if (status) status.textContent = 'RESERVING NICKNAME AND SAVING PROFILE…';
+        const profile = await createPlayerProfile(this.authUser, nickname, this.selectedAvatar, this.s);
+        await this._activateProfile(profile, this.authUser);
+      } catch (error) { if (status) status.textContent = firebaseCredentialError(error); if (submit) submit.disabled = false; }
     };
 
     // --- Search Players & Add Friend ---
@@ -588,6 +773,7 @@ export class Menu {
         if (['renderScale', 'sharpness', 'dynamicRes', 'adaptiveQuality'].includes(key)) { g.renderer.applySettings(); refreshRes(); }
         if (el.type === 'checkbox') g.audio.ui('click');
         saveSettings(s);
+        this.persistSettingsToCloud();
       });
     });
     m.querySelectorAll('[data-seg]').forEach((el) => el.addEventListener('click', () => {
@@ -611,18 +797,19 @@ export class Menu {
       }
       g.audio.ui('click');
       saveSettings(s);
+      this.persistSettingsToCloud();
     }));
     m.querySelector('[data-bench]')?.addEventListener('click', () => { g.audio.ui('click'); runBenchmark(g); });
     m.querySelectorAll('[data-color]').forEach((el) => el.addEventListener('click', () => {
       s.crosshairColor = el.dataset.color;
       el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));
-      g.audio.ui('click'); saveSettings(s);
+      g.audio.ui('click'); saveSettings(s); this.persistSettingsToCloud();
     }));
     m.querySelectorAll('[data-gs-weapon]').forEach((el) => el.addEventListener('click', () => {
       const id = el.dataset.gsWeapon;
       if (el.dataset.gsSlot === 'primary') s.loadout.primary = id; else s.loadout.secondary = id;
       this.gsWeapon = id;
-      saveSettings(s); g.audio.ui('click'); g.applyLoadoutChange(); this._rerender();
+      saveSettings(s); this.persistSettingsToCloud(); g.audio.ui('click'); g.applyLoadoutChange(); this._rerender();
     }));
     m.querySelectorAll('[data-gs-att]').forEach((el) => el.addEventListener('click', () => {
       const cur = this.gsWeapon;
@@ -633,68 +820,8 @@ export class Menu {
       const store = { ...att };
       for (const sl of SLOTS) if (!(sl in store)) store[sl] = null;
       s.loadout.attachments[cur] = store;
-      saveSettings(s); g.audio.ui('click'); g.applyLoadoutChange(); this._rerender();
+      saveSettings(s); this.persistSettingsToCloud(); g.audio.ui('click'); g.applyLoadoutChange(); this._rerender();
     }));
-  }
-
-  mountGoogleSignIn() {
-    const host = this.main.querySelector('#googleSignInButton');
-    if (!host || this.operatorProfile?.name) return;
-    if (this.googleClientId === undefined) {
-      if (!this.googleConfigPromise) this.googleConfigPromise = fetch('/api/config').then(async (response) => {
-        if (!response.ok) throw new Error('The account service is unreachable. Restart the game server.');
-        const config = await response.json();
-        this.googleClientId = config.googleClientId || '';
-      }).catch((error) => {
-        this.googleClientId = '';
-        this.googleConfigError = error.message;
-      }).finally(() => this.mountGoogleSignIn());
-      return;
-    }
-    if (!this.googleClientId) {
-      const message = this.main.querySelector('[data-auth-message]');
-      if (message) message.textContent = this.googleConfigError || 'SET GOOGLE_CLIENT_ID IN .env TO ENABLE GOOGLE SIGN-IN';
-      return;
-    }
-    const clientId = this.googleClientId;
-    const render = () => {
-      if (!window.google?.accounts?.id || !host.isConnected || host.dataset.rendered) return;
-      host.dataset.rendered = 'true';
-      window.google.accounts.id.initialize({ client_id: clientId, callback: async ({ credential }) => {
-        const message = this.main.querySelector('[data-auth-message]');
-        if (!credential || this.authBusy) return;
-        this.authBusy = true;
-        if (message) message.textContent = 'VERIFYING GOOGLE ACCOUNT…';
-        try {
-          const response = await fetch('/api/auth/google', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ credential }) });
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error || 'Google sign-in failed.');
-          this.googleCredential = credential;
-          if (data.needsName) {
-            const slot = this.main.querySelector('.auth-name-slot');
-            if (slot) slot.innerHTML = `<form class="operator-name-form" data-name-form><label>CHOOSE YOUR UNIQUE CALLSIGN<input class="input-callsign" name="name" minlength="3" maxlength="20" required autocomplete="nickname" placeholder="Your battlefield name"></label><button class="btn-login-save" type="submit">CREATE OPERATOR</button></form>`;
-            if (message) message.textContent = 'FIRST DEPLOYMENT · SET YOUR CALLSIGN';
-            slot?.querySelector('input')?.focus();
-          } else {
-            this.operatorProfile = data.profile;
-            this.game.lobby?.setProfile(data.profile);
-            this.game.multiplayer?.setIdentity(credential, data.profile);
-            this.renderPage();
-          }
-        } catch (error) { if (message) message.textContent = error.message; }
-        finally { this.authBusy = false; }
-      } });
-      window.google.accounts.id.renderButton(host, { type: 'standard', theme: 'filled_black', size: 'large', shape: 'rectangular', text: 'continue_with', logo_alignment: 'left', width: Math.min(320, host.clientWidth || 320) });
-    };
-    if (window.google?.accounts?.id) { render(); return; }
-    if (!window.__atomicGoogleScript) window.__atomicGoogleScript = new Promise((resolve, reject) => {
-      const script = document.createElement('script'); script.src = 'https://accounts.google.com/gsi/client'; script.async = true; script.defer = true;
-      script.onload = resolve; script.onerror = () => reject(new Error('Google sign-in could not load.'));
-      document.head.appendChild(script);
-    });
-    window.__atomicGoogleScript.then(render).catch((error) => {
-      const message = this.main.querySelector('[data-auth-message]'); if (message) message.textContent = error.message;
-    });
   }
 
   _stopGunPreview() { cancelAnimationFrame(this._gunPreviewFrame); this._gunPreview?.dispose(); this._gunPreview = null; this._gunPreviewScene = null; }
@@ -731,6 +858,10 @@ export class Menu {
     c.xp += xpGain; c.matches++; if (result === 'VICTORY') c.wins++;
     c.kills += p.stats.kills; c.deaths += p.stats.deaths;
     saveSettings(this.s);
+    if (this.authUser?.uid) {
+      savePlayerProgress(this.authUser.uid, { ...c, level: levelInfo(c.xp).lvl }).catch((error) => console.warn('Could not save player progress:', error));
+      this.persistSettingsToCloud();
+    }
     const after = levelInfo(c.xp);
     const sorted = [...g.actors].sort((a, b) => b.stats.score - a.stats.score);
     const place = sorted.indexOf(p) + 1;

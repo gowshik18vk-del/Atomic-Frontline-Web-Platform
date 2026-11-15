@@ -188,6 +188,7 @@ export class Menu {
     };
     m.innerHTML = (pages[this.page] || this.homeHtml).call(this);
     m.dataset.page = this.page;
+    this.el.classList.toggle('lobby-home', this.page === 'home' && !this.paused);
     m.classList.remove('swap'); void m.offsetWidth; m.classList.add('swap');
     this.el.querySelectorAll('nav .btn').forEach((b) => b.classList.toggle('sel', b.dataset.act === this.page));
     this.renderProfile();
@@ -206,109 +207,41 @@ export class Menu {
 
   // ---------------------------------------------------------------- pages
   homeHtml() {
-    const lo = this.s.loadout;
     const g = this.game;
-    const opName = g.lobby?.operatorName || 'OPERATOR';
     const isFirst = this.s.perspective === 'first';
     const curMap = g.selectedMap || 'dockyard';
+    const friends = g.lobby?.friends || [];
+    const online = new Set((g.multiplayer?.onlinePlayers || []).map((name) => name.toLowerCase()));
+    const career = this.s.career;
+    const mapName = curMap === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR';
+    const playerName = g.lobby?.operatorName || 'GUEST OPERATOR';
+    return `<section class="home-lobby" aria-label="Deployment lobby">
+      <header class="home-topbar">
+        <div class="home-operator"><span class="home-avatar">${this.operatorProfile?.picture ? `<img src="${esc(this.operatorProfile.picture)}" alt="">` : '<b>AF</b>'}</span><span><small>${this.operatorProfile?.name ? 'SIGNED IN' : 'GUEST PROFILE'}</small><strong>${esc(this.operatorProfile?.name || playerName)}</strong></span><button type="button" class="home-profile-link" data-act="social">${this.operatorProfile?.name ? 'PROFILE' : 'ACCOUNT'}</button>${this.operatorProfile?.name ? '<button type="button" class="home-profile-link" data-signout>SIGN OUT</button>' : ''}</div>
+        ${this.operatorProfile?.name ? '' : '<div class="home-signin"><div id="googleSignInButton" class="google-signin-slot"></div><small data-auth-message role="status">CHECKING GOOGLE SIGN-IN…</small><div class="auth-name-slot"></div></div>'}
+        <div class="home-wallet" aria-label="Career summary"><span><small>LEVEL</small><b>${levelInfo(career.xp).lvl}</b></span><span><small>WINS</small><b>${career.wins}</b></span><span><small>ELIMS</small><b>${career.kills}</b></span><button type="button" data-act="social" aria-label="Friends and profile">♙ <i>${friends.length}</i></button></div>
+      </header>
 
-    const wcard = (id, slotLabel) => {
-      const def = WEAPONS[id];
-      const att = { ...(def.defaults || {}), ...(lo.attachments[id] || {}) };
-      const list = SLOTS.filter((sl) => att[sl]).map((sl) => `<span>${esc(ATTACHMENTS[att[sl]]?.name ?? '')}</span>`).join('');
-      return `<div class="wcard" data-act="gunsmith"><div class="slotlbl">${slotLabel}</div><div class="wn">${esc(def.name)}</div><div class="wc">${esc(def.cls)}</div><div class="atts">${list || '<span class="dim">No attachments</span>'}</div></div>`;
-    };
-    const d = DIFFICULTY[this.s.botDifficulty]?.label ?? '';
+      <aside class="home-friends" aria-label="Friends">
+        <div class="home-friends-head"><span>FRIENDS</span><button type="button" data-act="social" aria-label="Manage friends">＋</button></div>
+        ${friends.length ? `<div class="home-friends-list">${friends.slice(0, 5).map((friend) => {
+          const isOnline = online.has(String(friend.name).toLowerCase());
+          return `<div class="home-friend"><i class="${isOnline ? 'online' : ''}"></i><span><b>${esc(friend.name)}</b><small>${isOnline ? 'ONLINE' : 'OFFLINE'}</small></span>${isOnline ? `<button type="button" data-invite-lobby="${esc(friend.name)}">INVITE</button>` : ''}</div>`;
+        }).join('')}</div>` : '<p class="home-friends-empty">Add friends by callsign to invite them to your squad.</p>'}
+        <button type="button" class="home-add-friends" data-act="social">FIND FRIENDS</button>
+      </aside>
 
-    return `
-      <!-- Prominent Perspective Selector -->
-      <div class="card persp-card-main">
-        <div class="card-head-row">
-          <h3>COMBAT SHOOTING PERSPECTIVE</h3>
-          <span class="active-persp-pill">${isFirst ? '● ACTIVE: 1P FIRST PERSON' : '● ACTIVE: 2P OVER-SHOULDER'}</span>
+      <footer class="home-deploy-dock">
+        <div class="home-queue-label"><i></i><span>READY TO DEPLOY<small>SELECT YOUR BATTLEFIELD</small></span></div>
+        <div class="home-map-options" role="group" aria-label="Select map">
+          <button type="button" class="home-map-option ${curMap === 'dockyard' ? 'active' : ''}" data-choose-map="dockyard"><small>MAP 01</small><b>DOCKYARD</b></button>
+          <button type="button" class="home-map-option ${curMap === 'airdrop' ? 'active' : ''}" data-choose-map="airdrop"><small>MAP 02</small><b>AIRDROP WARZONE</b></button>
         </div>
-        <div class="persp-main-buttons">
-          <button type="button" class="btn-persp-choice ${isFirst ? 'active' : ''}" data-choose-persp="first">
-            <span class="persp-icon">🎯</span>
-            <div class="persp-text">
-              <strong>1P · FIRST PERSON SHOOTING MODE</strong>
-              <small>Direct Iron Sights &amp; Scope Zoom · True ADS</small>
-            </div>
-            <span class="sel-indicator">${isFirst ? 'SELECTED' : 'SELECT'}</span>
-          </button>
-          <button type="button" class="btn-persp-choice ${!isFirst ? 'active' : ''}" data-choose-persp="second">
-            <span class="persp-icon">🏃</span>
-            <div class="persp-text">
-              <strong>2P · SECOND PERSON (OVER-SHOULDER)</strong>
-              <small>Tactical Full-Body View · Gears / PUBG / Free Fire</small>
-            </div>
-            <span class="sel-indicator">${!isFirst ? 'SELECTED' : 'SELECT'}</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Tactical Deployment Maps -->
-      <div class="card map-select-main">
-        <div class="card-head-row">
-          <h3>TACTICAL DEPLOYMENT MAP</h3>
-          <span class="active-map-pill">CURRENT: ${curMap === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR'}</span>
-        </div>
-        <div class="map-cards-row">
-          <div class="map-pick ${curMap === 'dockyard' ? 'active' : ''}" data-choose-map="dockyard">
-            <div class="map-tag-lbl">MAP 01</div>
-            <h4>DOCKYARD HARBOR</h4>
-            <p>Industrial Depot: Ground infiltration, container yard catwalks and close quarters warehouse depot.</p>
-            <span class="map-subtag">TACTICAL GROUND DEPLOYMENT</span>
-          </div>
-          <div class="map-pick ${curMap === 'airdrop' ? 'active' : ''}" data-choose-map="airdrop">
-            <div class="map-tag-lbl gold">MAP 02 · NEW</div>
-            <h4>AIRDROP WARZONE</h4>
-            <p>Warzone Island: C-130 military airplane flight overhead, high-altitude skydive and steerable parachute landing!</p>
-            <span class="map-subtag gold">✈️ FLIGHT INFILTRATION &amp; PARACHUTE DROP</span>
-          </div>
-        </div>
-      </div>
-
-      <!-- Verified operator account -->
-      <div class="card operator-login-card">
-        <div class="op-login-head">
-          <h3>OPERATOR ACCOUNT</h3>
-          <span class="op-status-dot">${this.operatorProfile?.name ? '● ACCOUNT LINKED' : '● SIGN IN REQUIRED'}</span>
-        </div>
-        ${this.operatorProfile?.name ? `<div class="operator-account"><img src="${esc(this.operatorProfile.picture || '')}" alt="" /><div><b>${esc(this.operatorProfile.name)}</b><small>${esc(this.operatorProfile.email || 'GOOGLE ACCOUNT')}</small></div><button type="button" class="btn-login-save" data-signout>SIGN OUT</button></div>` : `<p class="auth-copy">Sign in with Google to save your callsign and operator profile across sessions.</p><div id="googleSignInButton" class="google-signin-slot"></div><div class="auth-message" data-auth-message role="status">CHECKING GOOGLE SIGN-IN SERVICE…</div>`}
-        <div class="auth-name-slot"></div>
-      </div>
-
-      <!-- 1v1 Duel Quick Challenge -->
-      <div class="card duel-action-card">
-        <div class="duel-flex">
-          <div>
-            <h4>1 VS 1 DUEL WITH FRIEND</h4>
-            <p>Challenge squadmate <b>${esc(g.lobby?.squadmateName || 'RIVAL_OPERATOR')}</b> to an intense head-to-head tactical showdown!</p>
-          </div>
-          <button type="button" class="btn-duel-launch" data-act="duel">START 1V1 DUEL ⚔️</button>
-        </div>
-      </div>
-
-      <!-- Cinematic Overview Action Card -->
-      <div class="card cinematic-action-card">
-        <div class="cinematic-flex">
-          <div>
-            <div class="cinematic-badge">🎬 INTERACTIVE 3D TOUR</div>
-            <h4>CINEMATIC WARZONE OVERVIEW</h4>
-            <p>Take an aerial recon drone flight through Dockyard Harbor, Airdrop Warzone, tactical barricades, and inspect the game's full combat manual.</p>
-          </div>
-          <button type="button" class="btn-cinematic-launch" data-act="cinematic">LAUNCH 3D OVERVIEW 🎬</button>
-        </div>
-      </div>
-
-      <div class="card hero"><h3>Loadout</h3><div class="loadout">${wcard(lo.primary, 'PRIMARY')}${wcard(lo.secondary, 'SECONDARY')}
-          <div class="wcard eq"><div class="slotlbl">LETHAL</div><div class="wn">Frag ×2</div><div class="wc">Hold G to cook · 3.2s fuse</div><div class="atts"><span>Killstreak · UAV at 4</span></div></div></div></div>
-      <div class="card"><h3>Briefing</h3><div class="brief">
-        <div><b>Atomic Frontline: Depot</b><span>Warehouse catwalks, a two-storey office, the container yard and the western ruins. Long sightlines down the road; close quarters inside.</span></div>
-        <div><b>Bots · ${esc(d)}</b><span>${this.s.botCount} per team. They hear gunfire and footsteps, flank, throw grenades and use cover.</span></div>
-        <div><b>Movement</b><span>Double-tap <kbd>Shift</kbd> to tactical sprint, <kbd>C</kbd> while sprinting to slide, <kbd>Space</kbd> at a ledge to vault or mantle.</span></div>
-      </div></div>`;
+        <div class="home-camera-choice" role="group" aria-label="Camera view"><button type="button" data-choose-persp="first" class="${isFirst ? 'active' : ''}">1P</button><button type="button" data-choose-persp="second" class="${!isFirst ? 'active' : ''}">3P</button></div>
+        <button type="button" class="home-loadout" data-act="gunsmith"><small>LOADOUT</small><b>${esc(WEAPONS[this.s.loadout.primary]?.name || 'RIFLE')}</b><span>CHANGE ›</span></button>
+        <button type="button" class="home-start" data-act="tdm"><span>START</span><small>TEAM DEATHMATCH · ${esc(mapName)}</small><b aria-hidden="true">▶</b></button>
+      </footer>
+    </section>`;
   }
 
   socialHtml() {

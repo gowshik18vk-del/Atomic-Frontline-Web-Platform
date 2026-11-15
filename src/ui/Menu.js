@@ -961,7 +961,14 @@ export class Menu {
       } catch (error) {
         console.warn('Sign-in error:', error);
         this.authState = 'error';
-        this.authMessage = firebaseCredentialError(error);
+        const msg = firebaseCredentialError(error);
+        if (provider === 'facebook' && (error?.code?.includes('configuration') || error?.code?.includes('operation-not-allowed') || String(error?.message).includes('configuration-not-found'))) {
+          this.authMessage = 'Facebook Sign-In is not enabled in Firebase Console. Go to Firebase Console > Authentication > Sign-in method > Facebook to add your Meta App ID & Secret, or continue with Google or Guest.';
+        } else if (provider === 'google' && (error?.code?.includes('configuration') || String(error?.message).includes('configuration-not-found'))) {
+          this.authMessage = 'Google Sign-In is not enabled in your Firebase Console. Go to Firebase Console > Authentication > Sign-in method > Google to enable it, or click Deploy Now below to play as Guest.';
+        } else {
+          this.authMessage = msg;
+        }
         this.renderPage();
       } finally {
         this.authBusy = false;

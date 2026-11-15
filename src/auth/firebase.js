@@ -70,9 +70,9 @@ export async function startProviderSignIn(providerName) {
   } else {
     provider.setCustomParameters({ prompt: 'select_account' });
   }
-  const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.matchMedia('(pointer: coarse)').matches;
+  const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || (window.innerWidth <= 768 && window.matchMedia('(pointer: coarse)').matches);
   try {
-    if (mobile) {
+    if (isMobileDevice) {
       await signInWithRedirect(auth, provider);
       return null;
     }
@@ -91,18 +91,26 @@ export async function endSession() {
 }
 
 export function firebaseCredentialError(error) {
-  const code = error?.code || '';
+  let code = error?.code || '';
+  const rawMsg = typeof error === 'string' ? error : (error?.message || '');
+  if (!code && rawMsg) {
+    const match = rawMsg.match(/auth\/([a-z0-9-]+)/i);
+    if (match) {
+      code = 'auth/' + match[1].toLowerCase();
+    }
+  }
+
   const messages = {
-    'auth/configuration-not-found': 'Authentication is not yet fully configured in Firebase Console. Enable Google/Facebook under Authentication > Sign-in method, or deploy as Guest.',
-    'auth/operation-not-allowed': 'This sign-in provider is disabled in Firebase Console. For Google: enable Google under Authentication > Sign-in method. For Facebook: add your Meta App ID & App Secret in Firebase Console > Authentication > Sign-in method > Facebook.',
-    'auth/unauthorized-domain': 'This domain/port is not in Firebase authorized domains. Add localhost (or your hosted domain) in Firebase Console > Authentication > Settings > Authorized domains.',
-    'auth/account-exists-with-different-credential': 'An account already exists with the same email using a different sign-in method. Sign in with the original provider first.',
-    'auth/popup-closed-by-user': 'Sign-in popup was closed before completing.',
+    'auth/configuration-not-found': 'Firebase Authentication configuration not found for this provider. Enable Google or Facebook in Firebase Console > Authentication > Sign-in method, or deploy instantly as Guest below.',
+    'auth/operation-not-allowed': 'This sign-in provider is currently disabled in your Firebase Console. Go to Firebase Console > Authentication > Sign-in method to enable Google or Facebook.',
+    'auth/unauthorized-domain': 'This domain is not in your Firebase authorized domains list. Add your domain/localhost in Firebase Console > Authentication > Settings > Authorized domains.',
+    'auth/account-exists-with-different-credential': 'An account already exists with the same email using a different sign-in method. Sign in with your original provider first.',
+    'auth/popup-closed-by-user': 'Sign-in popup was closed before completing authentication.',
     'auth/cancelled-popup-request': 'Another sign-in popup is already in progress.',
     'auth/network-request-failed': 'Network error occurred. Check your internet connection and try again.',
     'auth/invalid-api-key': 'Invalid Firebase API Key. Check VITE_FIREBASE_API_KEY in your local environment.',
   };
-  return messages[code] || error?.message || 'Authentication failed. Please try again.';
+  return messages[code] || rawMsg || 'Authentication failed. Please try again.';
 }
 
 export async function loadPlayerProfile(uid) {

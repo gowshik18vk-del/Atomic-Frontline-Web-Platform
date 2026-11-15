@@ -12,289 +12,75 @@
 <body>
   <canvas id="game"></canvas>
 
-  <!-- AAA Cinematic Battle Royale Loading Screen -->
+  <!-- AAA Cinematic Loading Screen — cinematic key art, restrained military interface -->
   <div id="loading" role="status" aria-label="Loading Atomic Frontline">
-    <!-- Atmospheric Environment & Battlefield Artwork -->
-    <div class="loader-backdrop" aria-hidden="true">
-      <div class="sky-gradient-layer"></div>
-      <div class="fog-drift-layer back"></div>
-      
-      <!-- Central Battlefield & Operative Artwork -->
-      <div class="battlefield-art-container">
-        <svg class="battlefield-svg" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
-          <defs>
-            <!-- Atmospheric Sunbeam Glow -->
-            <radialGradient id="sunGlow" cx="65%" cy="30%" r="55%">
-              <stop offset="0%" stop-color="#ffdc82" stop-opacity="0.32" />
-              <stop offset="35%" stop-color="#e09a30" stop-opacity="0.14" />
-              <stop offset="70%" stop-color="#2a3328" stop-opacity="0.04" />
-              <stop offset="100%" stop-color="#080b0e" stop-opacity="0" />
-            </radialGradient>
-
-            <!-- Coastal Water Gradient -->
-            <linearGradient id="seaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stop-color="#141f26" />
-              <stop offset="50%" stop-color="#0e171c" />
-              <stop offset="100%" stop-color="#070b0d" />
-            </linearGradient>
-
-            <!-- Fortress Concrete & Steel Gradient -->
-            <linearGradient id="towerGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#1e252a" />
-              <stop offset="45%" stop-color="#181e22" />
-              <stop offset="100%" stop-color="#0d1114" />
-            </linearGradient>
-
-            <!-- Operative Body Suit & Vest Gradient -->
-            <linearGradient id="suitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#222b24" />
-              <stop offset="50%" stop-color="#171d18" />
-              <stop offset="100%" stop-color="#0c100d" />
-            </linearGradient>
-
-            <!-- Operative Tactical Armor Highlight -->
-            <linearGradient id="armorGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stop-color="#2d362e" />
-              <stop offset="100%" stop-color="#131914" />
-            </linearGradient>
-
-            <!-- Weapon Metal & Carbon Gradient -->
-            <linearGradient id="weaponGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#363c42" />
-              <stop offset="35%" stop-color="#1f2327" />
-              <stop offset="70%" stop-color="#14181b" />
-              <stop offset="100%" stop-color="#0a0c0e" />
-            </linearGradient>
-
-            <!-- Subtle Gold Accent Shimmer -->
-            <linearGradient id="goldShimmer" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stop-color="#99772a" />
-              <stop offset="50%" stop-color="#ffd56b" />
-              <stop offset="100%" stop-color="#99772a" />
-            </linearGradient>
-          </defs>
-
-          <!-- Sky & Horizon -->
-          <rect width="1440" height="900" fill="#090c0f" />
-          <circle cx="940" cy="270" r="620" fill="url(#sunGlow)" />
-
-          <!-- Distant Coastal Mountain Ridges -->
-          <path d="M0,520 Q320,440 680,490 T1440,460 L1440,900 L0,900 Z" fill="#10151a" opacity="0.85" />
-          <path d="M0,560 Q420,490 840,540 T1440,510 L1440,900 L0,900 Z" fill="#131a1f" opacity="0.9" />
-
-          <!-- C-130 Military Transport Ingress in Sky -->
-          <g class="loader-plane" transform="translate(680, 160) scale(0.68)">
-            <!-- Fuselage -->
-            <ellipse cx="0" cy="0" rx="90" ry="14" fill="#1b2320" />
-            <!-- Wings -->
-            <polygon points="-25,-6 35,-6 10,-85 -10,-85" fill="#151c19" />
-            <polygon points="-25,6 35,6 10,85 -10,85" fill="#151c19" />
-            <!-- Tail stabilizers -->
-            <polygon points="65,-3 88,-3 82,-35 72,-35" fill="#151c19" />
-            <polygon points="65,3 88,3 82,35 72,35" fill="#151c19" />
-            <polygon points="65,0 85,0 92,-28 78,-28" fill="#18201d" />
-            <!-- Engine nacelles & propellers -->
-            <rect x="-8" y="-48" width="16" height="6" rx="2" fill="#242c28" />
-            <rect x="-8" y="-28" width="16" height="6" rx="2" fill="#242c28" />
-            <rect x="-8" y="24" width="16" height="6" rx="2" fill="#242c28" />
-            <rect x="-8" y="44" width="16" height="6" rx="2" fill="#242c28" />
-            <!-- Navigation strobe light -->
-            <circle cx="8" cy="-84" r="2.5" fill="#ff3344" class="strobe-red" />
-            <circle cx="8" cy="84" r="2.5" fill="#33ff66" class="strobe-green" />
-          </g>
-
-          <!-- Coastal Military Watchtower & Concrete Fortress (Right Flank) -->
-          <g class="loader-fortress" transform="translate(1080, 260)">
-            <!-- Tower Base & Buttress -->
-            <polygon points="40,320 220,320 190,40 70,40" fill="url(#towerGrad)" />
-            <!-- Searchlight Platform & Observation Deck -->
-            <rect x="55" y="18" width="150" height="26" rx="2" fill="#242b31" />
-            <!-- Security Windows -->
-            <rect x="75" y="26" width="22" height="10" fill="#ffd77a" opacity="0.8" />
-            <rect x="110" y="26" width="22" height="10" fill="#ffd77a" opacity="0.8" />
-            <rect x="145" y="26" width="22" height="10" fill="#ffd77a" opacity="0.8" />
-            <!-- Comms Mast & Radar Dish -->
-            <line x1="130" y1="18" x2="130" y2="-45" stroke="#3d464f" stroke-width="3" />
-            <line x1="115" y1="-25" x2="145" y2="-25" stroke="#3d464f" stroke-width="2" />
-            <circle cx="130" cy="-45" r="4" fill="#ff4d5a" />
-            <!-- Spotter Searchlight Beam -->
-            <polygon points="120,20 -480,480 -380,560 140,24" fill="#fff3c4" opacity="0.04" />
-          </g>
-
-          <!-- Rocky Coastline & Wave Surge -->
-          <path d="M0,640 Q360,600 740,630 T1440,610 L1440,900 L0,900 Z" fill="url(#seaGrad)" />
-          <path d="M0,690 C280,670 540,710 820,680 C1100,650 1320,690 1440,670 L1440,900 L0,900 Z" fill="#0b1013" />
-
-          <!-- Center-Foreground Hero Operative Holding Assault Rifle -->
-          <g class="loader-operative-hero" transform="translate(620, 230)">
-            <!-- Shadow under Operative -->
-            <ellipse cx="60" cy="580" rx="190" ry="24" fill="#040608" opacity="0.75" />
-
-            <!-- Legs & Combat Trousers (Tactical Stance) -->
-            <!-- Left Leg (braced back) -->
-            <path d="M-30,340 L-65,490 L-85,570 L-35,575 L-15,490 L0,340 Z" fill="url(#suitGrad)" />
-            <rect x="-82" y="475" width="45" height="16" rx="4" fill="#1b211c" /> <!-- Knee Pad -->
-            <!-- Left Boot -->
-            <path d="M-88,565 L-30,565 L-25,585 L-95,585 Z" fill="#0e120f" />
-
-            <!-- Right Leg (bent forward knee) -->
-            <path d="M40,340 L75,470 L85,565 L145,565 L125,470 L75,340 Z" fill="url(#suitGrad)" />
-            <rect x="70" y="460" width="46" height="18" rx="4" fill="#1b211c" /> <!-- Knee Pad -->
-            <!-- Right Boot -->
-            <path d="M80,560 L148,560 L155,585 L75,585 Z" fill="#0e120f" />
-
-            <!-- Torso & Ballistic Vest (Leaning forward into the aim) -->
-            <path d="M-25,170 L125,170 L110,360 L-10,360 Z" fill="url(#suitGrad)" />
-            <!-- Modular Armor Vest Plates -->
-            <path d="M-15,185 L115,185 L105,335 L-5,335 Z" fill="url(#armorGrad)" stroke="#3a453b" stroke-width="1.5" />
-            <!-- SpecOps Emblem & Gold Service Insignia -->
-            <polygon points="50,215 58,230 42,230" fill="url(#goldShimmer)" />
-            <rect x="35" y="235" width="30" height="4" fill="#ffc83d" opacity="0.85" />
-            <!-- Ammo Magazine Pouches -->
-            <rect x="5" y="275" width="22" height="42" rx="3" fill="#1c241e" stroke="#2c372f" stroke-width="1" />
-            <rect x="32" y="275" width="22" height="42" rx="3" fill="#1c241e" stroke="#2c372f" stroke-width="1" />
-            <rect x="59" y="275" width="22" height="42" rx="3" fill="#1c241e" stroke="#2c372f" stroke-width="1" />
-            <!-- Radio Rig & Antenna on Left Shoulder -->
-            <rect x="-18" y="165" width="16" height="28" rx="2" fill="#151b17" />
-            <line x1="-10" y1="165" x2="-10" y2="125" stroke="#222a24" stroke-width="2" />
-
-            <!-- Head & Tactical Helmet -->
-            <g class="op-head">
-              <!-- Balaclava & Neck -->
-              <rect x="25" y="125" width="45" height="48" rx="8" fill="#121714" />
-              <!-- Tactical Helmet -->
-              <ellipse cx="48" cy="112" rx="36" ry="34" fill="#202722" />
-              <path d="M14,115 C18,85 78,85 82,115 Z" fill="#2a332c" />
-              <!-- NVG Mount & Rail -->
-              <rect x="40" y="88" width="18" height="14" rx="2" fill="#354037" />
-              <!-- Tactical Combat Mask & Eye Protection Visor -->
-              <path d="M30,118 L76,118 L72,138 L34,138 Z" fill="#161b18" />
-              <rect x="35" y="121" width="36" height="9" rx="2" fill="#ffd066" opacity="0.45" /> <!-- Amber Visor Glass -->
-              <!-- Silver Hair Fringe escaping under helmet brim -->
-              <polygon points="26,114 36,128 32,114" fill="#e8ecf4" />
-              <polygon points="34,115 44,129 40,115" fill="#e8ecf4" />
-              <polygon points="68,115 76,126 72,114" fill="#e8ecf4" />
-            </g>
-
-            <!-- Arms & Hands Gripping the Tactical Rifle -->
-            <!-- Left Arm (extended forward gripping the handguard) -->
-            <path d="M-10,180 L-35,260 L-15,310 L-65,335 L-85,255 L-25,175 Z" fill="url(#suitGrad)" />
-            <ellipse cx="-68" cy="330" rx="14" ry="12" fill="#1a201b" /> <!-- Left Glove on Barrel Handguard -->
-
-            <!-- Right Arm (shoulder braced, hand on trigger grip) -->
-            <path d="M115,180 L160,250 L140,320 L105,315 L125,255 L100,185 Z" fill="url(#suitGrad)" />
-            <ellipse cx="108" cy="315" rx="14" ry="12" fill="#1a201b" /> <!-- Right Glove on Pistol Grip -->
-
-            <!-- Tactical Assault Rifle (Firmly held in ready firing stance) -->
-            <g class="op-assault-rifle" transform="translate(15, 290) rotate(-14)">
-              <!-- Buttstock against right shoulder -->
-              <polygon points="120,-10 170,-18 165,18 115,10" fill="url(#weaponGrad)" />
-              <rect x="155" y="-16" width="12" height="32" rx="2" fill="#121517" /> <!-- Rubber Recoil Pad -->
-              <!-- Buffer Tube & Receiver -->
-              <rect x="40" y="-12" width="85" height="24" rx="3" fill="url(#weaponGrad)" />
-              <!-- Pistol Grip -->
-              <polygon points="75,10 92,10 82,48 65,48" fill="#15191c" />
-              <!-- Trigger & Trigger Guard -->
-              <path d="M68,12 C68,26 80,26 80,12" fill="none" stroke="#252c31" stroke-width="2" />
-              <line x1="74" y1="14" x2="72" y2="22" stroke="#444f56" stroke-width="2" />
-              <!-- Curved High-Capacity Magazine -->
-              <path d="M28,12 L48,12 L38,68 L16,65 Z" fill="#181d20" stroke="#273036" stroke-width="1.5" />
-              <!-- Top Picatinny Rail -->
-              <rect x="-40" y="-18" width="160" height="6" fill="#2d353b" />
-              <!-- Holographic Optic Sight -->
-              <rect x="35" y="-36" width="38" height="18" rx="2" fill="url(#weaponGrad)" />
-              <circle cx="54" cy="-27" r="5" fill="none" stroke="#ffc83d" stroke-width="1.5" />
-              <circle cx="54" cy="-27" r="1.5" fill="#ff4d5a" /> <!-- Illuminated Red Dot Reticle -->
-              <!-- Forward Handguard & Heat Shroud -->
-              <rect x="-65" y="-14" width="105" height="22" rx="2" fill="url(#weaponGrad)" />
-              <line x1="-55" y1="-8" x2="25" y2="-8" stroke="#101315" stroke-width="2" />
-              <line x1="-55" y1="0" x2="25" y2="0" stroke="#101315" stroke-width="2" />
-              <!-- Angled Tactical Foregrip (Held by Left Hand) -->
-              <polygon points="-52,8 -38,8 -46,32 -60,32" fill="#15191c" />
-              <!-- Outer Barrel & Gas Block -->
-              <rect x="-125" y="-7" width="65" height="10" fill="#262d33" />
-              <!-- Muzzle Brake / Flash Hider -->
-              <polygon points="-145,-9 -125,-7 -125,3 -145,5" fill="#1c2125" />
-              <rect x="-142" y="-8" width="3" height="12" fill="#0e1113" />
-              <!-- Tactical Green Laser Pointer Module -->
-              <rect x="-45" y="-6" width="22" height="7" rx="1" fill="#181f1a" />
-              <line x1="-45" y1="-2.5" x2="-480" y2="-12" stroke="#33ff66" stroke-width="1.2" opacity="0.35" stroke-dasharray="8,4" />
-            </g>
-          </g>
-
-          <!-- Floating Smoke & Battlefield Embers -->
-          <g class="loader-particles" opacity="0.6">
-            <circle cx="520" cy="420" r="1.5" fill="#ffd77a" class="ember e1" />
-            <circle cx="680" cy="380" r="2.2" fill="#ffb44a" class="ember e2" />
-            <circle cx="790" cy="460" r="1.8" fill="#ffd77a" class="ember e3" />
-            <circle cx="890" cy="340" r="2.5" fill="#ff9933" class="ember e4" />
-            <circle cx="610" cy="510" r="1.6" fill="#ffd77a" class="ember e5" />
-            <circle cx="730" cy="290" r="2.0" fill="#ffb44a" class="ember e6" />
-          </g>
-        </svg>
-      </div>
-
-      <!-- Foreground Fog & Cinematic Vignette -->
-      <div class="fog-drift-layer front"></div>
-      <div class="cinematic-vignette"></div>
+    <!-- Cinematic background: squad key art with film grade (graceful dark fallback if art is absent) -->
+    <div class="cine-bg" aria-hidden="true">
+      <img class="cine-img" id="cineImg" src="./assets/loading-squad.jpg" alt="" draggable="false" />
+      <div class="cine-grade"></div>
+      <div class="cine-vignette"></div>
+      <div class="cine-grain"></div>
     </div>
 
-    <!-- UI Overlay Layout -->
-    <div class="loader-overlay-frame">
-      <!-- Top: Game Branding -->
-      <header class="loader-top-branding">
-        <div class="brand-crest-box">
-          <span class="brand-crest-star" aria-hidden="true">★</span>
-          <div class="brand-title-wrap">
-            <h1 class="brand-title">ATOMIC <span class="gold-text">FRONTLINE</span></h1>
+    <!-- Interface frame -->
+    <div class="loader-frame">
+      <!-- TOP LEFT: brand / TOP RIGHT: version + connection -->
+      <header class="lf-top">
+        <div class="lf-brand">
+          <svg class="lf-emblem" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2.6 L20.8 20.4 H15.2 L12 13.6 L8.8 20.4 H3.2 Z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" />
+            <circle cx="12" cy="8.6" r="1.45" fill="currentColor" />
+          </svg>
+          <div class="lf-brand-text">
+            <span class="lf-title">ATOMIC <b>FRONTLINE</b></span>
+            <span class="lf-sub">TACTICAL OPERATIONS</span>
           </div>
         </div>
-        <div class="brand-action-line">PREPARE FOR BATTLE</div>
-        <div class="brand-sub-line">THE BATTLEFIELD IS WAITING.</div>
+        <div class="lf-status">
+          <span class="lf-conn" id="loaderConn"><i class="lf-dot"></i><span id="loaderConnText">ONLINE</span></span>
+          <span class="lf-sep" aria-hidden="true"></span>
+          <span class="lf-version" id="loaderVersion">VER 1.0.0</span>
+        </div>
       </header>
 
-      <!-- Bottom: Actual Loading Progress System & Rotating Game Tips -->
-      <footer class="loader-bottom-dock">
-        <!-- Call to Battle Action Heading -->
-        <div class="dock-header-row">
-          <span class="dock-action-title">PREPARE FOR BATTLE</span>
-          <span class="dock-status-pulse">● COMBAT READINESS ACTIVE</span>
-        </div>
+      <!-- CENTER: key art stays visually dominant — deliberately empty -->
 
-        <!-- Stage Status & Exact Percentage -->
-        <div class="loader-status-row">
-          <div class="stage-info">
-            <span class="stage-tag">SYSTEM STATUS</span>
-            <strong class="stage-text" id="loaderStageText">INITIALIZING GAME ENGINE</strong>
-            <small class="stage-detail" id="loaderStageDetail">Verifying hardware shaders and WebGL 2.0 context...</small>
+      <!-- BOTTOM: initialization status -->
+      <div class="lf-bottom">
+        <div class="lf-cols">
+          <div class="lf-left">
+            <span class="lf-category" id="loaderCategory">SYSTEM BOOT</span>
+            <strong class="lf-stage" id="loaderStageText">INITIALIZING GAME ENGINE</strong>
+            <span class="lf-detail" id="loaderStageDetail">Setting up WebGL 2.0 renderer...</span>
+            <span class="lf-tip"><i class="lf-tip-tag">INTEL</i><span id="loaderTipText">Explore the battlefield before engaging.</span></span>
           </div>
-          <div class="percent-info">
-            <span class="percent-number" id="loaderPercent">0</span><small class="percent-sign">%</small>
+          <div class="lf-right">
+            <span class="lf-tech" id="loaderTechInfo">WEBGL 2.0</span>
+            <span class="lf-server" id="loaderServerStatus">SERVICES — STANDBY</span>
+            <span class="lf-build">BUILD <span id="loaderBuild">1.0.0</span></span>
           </div>
         </div>
 
-        <!-- Smooth Animated Progress Bar Track -->
-        <div class="loader-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loaderProgressTrack">
-          <div class="progress-fill" id="loaderBarFill" style="width: 0%;">
-            <span class="progress-spark"></span>
+        <!-- Progress meta + hairline track pinned to the bottom edge -->
+        <div class="lf-progress">
+          <div class="lf-progress-meta">
+            <span class="lf-progress-label">DEPLOYMENT</span>
+            <span class="lf-pct"><b id="loaderPercent">0</b><i>%</i></span>
+          </div>
+          <div class="lf-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loaderProgressTrack">
+            <div class="lf-fill" id="loaderBarFill"></div>
           </div>
         </div>
+      </div>
 
-        <!-- Rotating Game Tips with Smooth Fade Transitions -->
-        <div class="loader-tip-box">
-          <span class="tip-badge">FIELD INTEL</span>
-          <p class="tip-content" id="loaderTipText">Explore the battlefield before engaging.</p>
+      <!-- Error state with retry -->
+      <div class="lf-error" id="loaderErrorBox" style="display:none">
+        <div class="lf-error-main">
+          <span class="lf-error-label">INITIALIZATION FAULT</span>
+          <span class="lf-error-text" id="loaderErrorMsg"></span>
         </div>
-
-        <!-- Error State with Dedicated Retry Handler -->
-        <div class="loader-error-box" id="loaderErrorBox" style="display:none">
-          <div class="error-msg-wrap">
-            <span class="error-icon">⚠️</span>
-            <span class="error-text" id="loaderErrorMsg">INITIALIZATION ENCOUNTERED A PROBLEM</span>
-          </div>
-          <button type="button" class="btn-retry" id="btnRetryInit">RETRY INITIALIZATION</button>
-        </div>
-      </footer>
+        <button type="button" class="lf-retry" id="btnRetryInit">RETRY</button>
+      </div>
     </div>
   </div>
 

@@ -53,6 +53,7 @@ export class Player {
     this.alive = true;
     this.lastDamageTime = -99;
     this.spawnProtect = 0;
+    this.deploymentState = 'on-foot';
 
     this.position = new THREE.Vector3(); // feet
     this.velocity = new THREE.Vector3();
@@ -120,6 +121,7 @@ export class Player {
     this.setHeight(MOVE.standHeight);
     this.eyeHeight.x = this.eyeHeight.target = MOVE.eyeStand;
     this.spawnProtect = 1.5;
+    this.deploymentState = 'on-foot';
     this.tacSprintTime = MOVE.tacSprintDuration;
     this._syncBody();
   }
@@ -396,7 +398,7 @@ export class Player {
       if (!this.wasGrounded) {
         const fall = -this.velocity.y;
         this.events.onLand?.(fall, this.airTime);
-        if (fall > 11) this.takeDamage(Math.round((fall - 11) * 9), null, { type: 'fall' });
+        if (fall > 11 && !['deployment', 'airborne', 'landing'].includes(this.deploymentState)) this.takeDamage(Math.round((fall - 11) * 9), null, { type: 'fall' });
       }
       this.velocity.y = Math.max(this.velocity.y, -2);
       this.lastGroundedTime = this.time;
@@ -404,7 +406,7 @@ export class Player {
     } else {
       this.airTime += dt;
     }
-    if (this.position.y < -50) this.takeDamage(1000, null, { type: 'fall' });
+    if (this.position.y < -50 && !['deployment', 'airborne', 'landing'].includes(this.deploymentState)) this.takeDamage(1000, null, { type: 'fall' });
   }
 
   /** Up/across/down step probe. Returns the total displacement or null if it doesn't help. */

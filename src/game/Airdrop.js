@@ -164,6 +164,10 @@ export class Airdrop {
     p.velocity.set(0, -18, 12);
     p.alive = true;
     p.grounded = false;
+    p.wasGrounded = false;
+    p.airTime = 0;
+    p.deploymentState = 'deployment';
+    p._syncBody?.();
 
     if (this.plane) {
       this.plane.position.set(110, 132, -35);
@@ -180,6 +184,7 @@ export class Airdrop {
     if (!this.active || this.parachuteDeployed) return;
     this.parachuteDeployed = true;
     const p = this.game.player;
+    p.deploymentState = 'airborne';
     p.velocity.y = Math.max(-5.5, p.velocity.y);
     if (this.chute) {
       this.chute.visible = true;
@@ -260,6 +265,7 @@ export class Airdrop {
     if (!this.active) return;
     this.active = false;
     this.parachuteDeployed = false;
+    this.game.player.deploymentState = 'on-foot';
     if (this.chute) this.chute.visible = false;
     this.game.hud?.setAirdrop(false);
     this.game.hud?.prompt('TOUCHDOWN IN WARZONE · WEAPONS HOT');

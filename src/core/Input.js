@@ -10,6 +10,8 @@ export const DEFAULT_BINDINGS = {
   crouch: ['KeyC', 'ControlLeft'],
   reload: ['KeyR'],
   interact: ['KeyF'],
+  medkit: ['KeyH'],
+  bandage: ['KeyJ'],
   fireMode: ['KeyB'],
   melee: ['KeyV'],
   grenade: ['KeyG'],

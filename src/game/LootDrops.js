@@ -43,7 +43,13 @@ export class LootDrops {
     const link = this.game.physics.addDynamicBox(root, new THREE.Vector3(0.39, 0.23, 0.29), 18,
       { x: source.velocity?.x * 0.25 || 0, y: 1.6, z: source.velocity?.z * 0.25 || 0 },
       { x: 0.3, y: (Math.random() - 0.5) * 1.2, z: 0.2 });
-    this.crates.push({ root, link, halo, born: this.game.time, phase: Math.random() * Math.PI * 2, opening: 0, source });
+    const roll = Math.random();
+    const contents = {
+      medkit: roll < 0.28 ? 1 : 0,
+      bandage: roll >= 0.28 && roll < 0.68 ? 2 : roll >= 0.68 ? 1 : 0,
+      ammo: Math.round(roll * 20) + 20,
+    };
+    this.crates.push({ root, link, halo, born: this.game.time, phase: Math.random() * Math.PI * 2, opening: 0, source, contents, claimed: false });
   }
 
   update(dt, player, interact) {
@@ -56,7 +62,7 @@ export class LootDrops {
     }
     this._nearest = nearest;
     if (nearest) {
-      this.game.hud.prompt('<span class="interact">[F]</span> OPEN ENEMY SUPPLY CRATE · <b>MEDKIT + AMMO</b>');
+      this.game.hud.prompt('<span class="interact">[F]</span> OPEN ENEMY SUPPLY CRATE · <b>MEDICAL SUPPLIES + AMMO</b>');
       this._prompt = true;
       if (interact) this.collect(nearest, player);
     } else if (this._prompt) {
@@ -66,18 +72,20 @@ export class LootDrops {
   }
 
   collect(crate, player) {
-    const healing = Math.min(60, player.maxHealth - player.health);
-    player.health += healing;
-    player.lastDamageTime = player.time;
+    if (crate.claimed || !this.crates.includes(crate)) return;
+    crate.claimed = true;
+    const { medkit = 0, bandage = 0, ammo: ammoDrop = 0 } = crate.contents;
+    this.game.supplies.medkit += medkit;
+    this.game.supplies.bandage += bandage;
     let ammo = 0;
     for (const weapon of this.game.inventory) {
       const reserveCap = weapon.stats.reserve;
-      const give = Math.min(Math.ceil(reserveCap * 0.2), Math.max(0, reserveCap - weapon.reserve));
+      const give = Math.min(Math.ceil(ammoDrop / this.game.inventory.length), Math.max(0, reserveCap - weapon.reserve));
       weapon.reserve += give;
       ammo += give;
     }
     crate.opening = 1;
-    this.game.hud.prompt(`SUPPLY SECURED · +${Math.round(healing)} HP · +${ammo} AMMO`);
+    this.game.hud.prompt(`SUPPLY SECURED · ${medkit} MEDKIT · ${bandage} BANDAGE · +${ammo} AMMO`);
     this.game.audio?.ui('streak');
     setTimeout(() => this.game.hud?.prompt(''), 1500);
     this.remove(crate);

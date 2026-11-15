@@ -7,8 +7,9 @@ import { spawnSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const Q = path.join(ROOT, 'tools/qa');
 const REQ = path.join(Q, 'requests'), RES = path.join(Q, 'results'), BUILD = path.join(Q, 'build');
 for (const d of [REQ, RES]) fs.mkdirSync(d, { recursive: true });
@@ -42,7 +43,7 @@ if (process.env.QA_BACKEND !== 'swiftshader' && fs.existsSync('/usr/bin/Xvfb')) 
   glArgs = ['--use-gl=angle', '--use-angle=gl'];
 }
 const launchOpts = {
-  executablePath: '/opt/pw-browsers/chromium', headless,
+  ...(process.env.QA_CHROMIUM_PATH ? { executablePath: process.env.QA_CHROMIUM_PATH } : process.platform === 'linux' ? { executablePath: '/opt/pw-browsers/chromium' } : {}), headless,
   args: [...glArgs, '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--disable-domain-blocking-for-3d-apis'],
 };
 let browser = null, launching = null;
@@ -69,10 +70,11 @@ function build() {
   const t = Date.now();
   const stamp = String(t);
   const out = path.join(BUILD, stamp);
-  const r = spawnSync('npx', ['vite', 'build', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, encoding: 'utf8' });
+  const viteCli = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
+  const r = spawnSync(process.execPath, [viteCli, 'build', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { cwd: ROOT, encoding: 'utf8' });
   const olds = fs.existsSync(BUILD) ? fs.readdirSync(BUILD).sort() : [];
   for (const o of olds.slice(0, Math.max(0, olds.length - 4))) fs.rmSync(path.join(BUILD, o), { recursive: true, force: true });
-  return { ok: r.status === 0, ms: Date.now() - t, out: (r.stdout + r.stderr).slice(-4000), stamp };
+  return { ok: r.status === 0, ms: Date.now() - t, out: `${r.stdout ?? ''}${r.stderr ?? ''}`.slice(-4000), stamp };
 }
 
 // Warm page pool: one loaded game per worker, reused across jobs on the same build snapshot.

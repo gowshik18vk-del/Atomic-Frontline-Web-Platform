@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { simplifiedGeometry, triCount } from '../render/Lod.js';
+import { QUALITY_PRESETS } from '../render/Renderer.js';
 import { GroundedSkybox } from 'three/addons/objects/GroundedSkybox.js';
 import { worldBox, worldUV } from './Geo.js';
 import { DEG } from '../core/MathUtil.js';
@@ -1840,7 +1841,7 @@ export class Level {
     sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
     const q = g.settings.quality;
-    const sms = [1024, 2048, 4096, 4096][q] ?? 4096; // keep in sync with Renderer.applySettings (perf)
+    const sms = QUALITY_PRESETS[q]?.shadow ?? 4096; // single source of truth (Renderer.applySettings re-applies it live)
     sun.shadow.mapSize.set(sms, sms);
     const S = 84;
     Object.assign(sun.shadow.camera, { left: -S, right: S, top: S * 0.62, bottom: -S * 0.62, near: 40, far: 340 });

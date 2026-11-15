@@ -7,8 +7,9 @@
 // Prints result.json (screenshot paths, console errors, data) when done. --nowait: enqueue, print id, exit.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const args = process.argv.slice(2);
 const nowait = args.includes('--nowait');
 const [owner = 'anon', spec = '{}'] = args.filter((a) => a !== '--nowait');

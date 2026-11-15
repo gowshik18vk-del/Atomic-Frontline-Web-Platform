@@ -54,6 +54,7 @@ export class Game {
     this.actors = [];
     this.bots = [];
     this.grenades = 2;
+    this.supplies = { medkit: 0, bandage: 0 };
     this.grenadeObjs = [];
     this.uavTime = 0;
     this.paused = true;
@@ -128,6 +129,9 @@ export class Game {
     this.level.setupEnvironment(hdr);
     consolidateStaticShadows(this.level.group); // perf: ~70 static shadow draws -> a handful
     this.shadowCache.light = this.level.sun; this.shadowCache.invalidate();
+    // The Renderer applied settings before the level's sun existed; re-apply now so quality + persisted adaptive
+    // step-downs select the sun shadow-map size from QUALITY_PRESETS instead of the Level's initial default.
+    this.renderer.applySettings();
 
     onProgress?.(0.88, 'PREPARING ENVIRONMENT', 'Calculating Potentially Visible Sets (PVS)...');
     this.pvs = new Pvs(this);
@@ -348,21 +352,19 @@ export class Game {
     this.lobby?.show(false);
     this.lootDrops?.reset();
     this.match.start(modeKey);
+    this.supplies = { medkit: 0, bandage: 0 };
     this.started = true;
     this.hud.show(true);
 
-    if (this.selectedMap === 'airdrop') {
-      this.airdrop?.startDrop();
-    }
   }
 
   spawnPlayer() {
-    if (this.selectedMap === 'airdrop' && !this.airdrop?.active) {
-      this.airdrop?.startDrop();
-      return;
+    const deploying = this.selectedMap === 'airdrop' && !this.airdrop?.active;
+    if (deploying) this.airdrop?.startDrop();
+    else {
+      const sp = this.match.pickSpawn(this.player);
+      this.player.spawn(sp.pos, sp.yaw);
     }
-    const sp = this.match.pickSpawn(this.player);
-    this.player.spawn(sp.pos, sp.yaw);
     for (const w of this.inventory) w.refill();
     this.grenades = 2;
     this.slot = 0;
@@ -497,6 +499,22 @@ export class Game {
       const hit = this.physics.raycast(info.point, info.dir, 3, G.WORLD);
       if (hit) this.effects.decals.blood.add(hit.point, hit.normal);
     }
+  }
+
+  useHealingItem(type) {
+    const p = this.player, amount = type === 'medkit' ? 100 : 35;
+    if (!p.alive || !this.started || !this.supplies?.[type] || p.health >= p.maxHealth) {
+      this.hud?.prompt(p.health >= p.maxHealth ? 'HEALTH ALREADY FULL' : `NO ${type.toUpperCase()} AVAILABLE`);
+      return false;
+    }
+    this.supplies[type]--;
+    const healed = Math.min(amount, p.maxHealth - p.health);
+    p.health += healed;
+    p.lastDamageTime = p.time;
+    this.audio?.ui('medal');
+    this.hud?.prompt(`${type.toUpperCase()} USED · +${Math.round(healed)} HP`);
+    setTimeout(() => this.hud?.prompt(''), 1300);
+    return true;
   }
 
   onPlayerDamaged(amount, attacker, info) {
@@ -761,6 +779,8 @@ export class Game {
         if (s.holdCrouch && inp.justReleased('crouch') && p.crouching && !p.sliding && p.canStand()) p.crouching = false;
         p.update(dt, cmd, w);
         p.regen(dt);
+        if (inp.justPressed('medkit')) this.useHealingItem('medkit');
+        if (inp.justPressed('bandage')) this.useHealingItem('bandage');
         if (p.health < 35) {
           this._hb = (this._hb ?? 0) - dt;
           if (this._hb <= 0) { this.audio.heartbeat(1 - p.health / 50); this._hb = 0.55 + p.health / 70; }

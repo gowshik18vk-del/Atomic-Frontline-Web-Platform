@@ -78,6 +78,7 @@ export class HUD {
         <div class="streak"><span class="lbl">STREAK</span><span class="pips"></span><span class="uavtag">UAV</span></div>
         <div class="row"><div class="hp">200</div><div class="bars"><div class="bar"><i class="ghost"></i><i class="fill"></i><div class="ticks"></div></div><div class="stamina"><i></i></div></div></div>
       </div>
+      <div id="supply-status"><span>FIELD SUPPLIES</span><b>H MEDKIT 0</b><b>J BANDAGE 0</b></div>
       <div id="ammo"><div class="weapon"><span class="name"></span><span class="mode"></span></div><div class="count"><span class="mag">30</span><span class="reserve">120</span></div><div class="bullets"></div><div class="equip"></div></div>
       <div id="death">
         <div class="by">ELIMINATED BY</div>
@@ -125,6 +126,7 @@ export class HUD {
       cross: $('#crosshair', r), hit: $('#hitmarker', r), mag: $('#ammo .mag', r), reserve: $('#ammo .reserve', r),
       wname: $('#ammo .weapon .name', r), mode: $('#ammo .weapon .mode', r), bullets: $('#ammo .bullets', r), equip: $('#ammo .equip', r),
       hp: $('#health .hp', r), hfill: $('#health .fill', r), hghost: $('#health .ghost', r), health: $('#health', r),
+      supplies: $('#supply-status', r),
       stamina: $('#health .stamina i', r), streak: $('#health .streak', r), streakPips: $('#health .streak .pips', r),
       feed: $('#killfeed', r), prompt: $('#prompt', r), banner: $('#banner', r),
       damage: $('#damage', r), blood: $('#bloodVignette', r), flash: $('#flashbang', r), deathfx: $('#deathfx', r), spawnfade: $('#spawnfade', r),
@@ -348,6 +350,8 @@ export class HUD {
     const hpv = Math.max(0, p.health);
     this.ghostHp = hpv >= this.ghostHp ? hpv : Math.max(hpv, this.ghostHp - dt * (g.time - p.lastDamageTime > 0.5 ? 60 : 0));
     this._set(this.el.hp, 'hp', 'text', String(Math.ceil(hpv)));
+    const suppliesLabel = `H MEDKIT ${g.supplies?.medkit ?? 0} · J BANDAGE ${g.supplies?.bandage ?? 0}`;
+    this._set(this.el.supplies, 'supplies', 'text', suppliesLabel);
     this._set(this.el.hfill, 'hf', 'transform', `scaleX(${(hpv / p.maxHealth).toFixed(3)})`);
     this._set(this.el.hghost, 'hg', 'transform', `scaleX(${(this.ghostHp / p.maxHealth).toFixed(3)})`);
     const lowCls = p.health < 65 ? 'crit' : p.health < 100 ? 'low' : '';

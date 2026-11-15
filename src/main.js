@@ -7,12 +7,13 @@ import { Game } from './game/Game.js';
 import { Multiplayer } from './game/Multiplayer.js';
 import { Menu, loadSettings, saveSettings } from './ui/Menu.js';
 import { TouchControls } from './ui/TouchControls.js';
+import pkg from '../package.json';
 
 const settings = loadSettings();
 const canvas = document.getElementById('game');
 const loading = document.getElementById('loading');
 
-// UI references for AAA loading screen
+// Loading screen UI references
 const barFill = document.getElementById('loaderBarFill');
 const progressTrack = document.getElementById('loaderProgressTrack');
 const percentEl = document.getElementById('loaderPercent');
@@ -22,6 +23,74 @@ const tipTextEl = document.getElementById('loaderTipText');
 const errorBoxEl = document.getElementById('loaderErrorBox');
 const errorMsgEl = document.getElementById('loaderErrorMsg');
 const btnRetryEl = document.getElementById('btnRetryInit');
+const categoryEl = document.getElementById('loaderCategory');
+const connEl = document.getElementById('loaderConn');
+const connTextEl = document.getElementById('loaderConnText');
+const versionEl = document.getElementById('loaderVersion');
+const buildEl = document.getElementById('loaderBuild');
+const techEl = document.getElementById('loaderTechInfo');
+const serverEl = document.getElementById('loaderServerStatus');
+const cineImg = document.getElementById('cineImg');
+
+// Build identity from the actual package manifest.
+if (versionEl) versionEl.textContent = `VER ${pkg.version}`;
+if (buildEl) buildEl.textContent = pkg.version;
+
+// Cinematic key art: fade in when decoded; fall back to the dark grade if absent.
+if (cineImg && loading) {
+  if (cineImg.complete && cineImg.naturalWidth > 0) cineImg.classList.add('ready');
+  else cineImg.addEventListener('load', () => cineImg.classList.add('ready'), { once: true });
+  cineImg.addEventListener('error', () => loading.classList.add('no-art'), { once: true });
+}
+
+// Connection status: honest navigator state, kept live during the whole load.
+function updateConnStatus() {
+  const online = navigator.onLine;
+  if (connEl) connEl.classList.toggle('offline', !online);
+  if (connTextEl) connTextEl.textContent = online ? 'ONLINE' : 'OFFLINE';
+  if (serverEl) serverEl.textContent = online ? 'SERVICES · STANDBY' : 'SERVICES · OFFLINE';
+}
+updateConnStatus();
+addEventListener('online', updateConnStatus);
+addEventListener('offline', updateConnStatus);
+
+// Technical status: real GPU/WebGL capability, probed once and released immediately.
+(function probeTechInfo() {
+  try {
+    const probe = document.createElement('canvas');
+    const gl = probe.getContext('webgl2') || probe.getContext('webgl');
+    if (!gl) {
+      if (techEl) techEl.textContent = 'WEBGL UNAVAILABLE';
+      return;
+    }
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    let name = dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    if (typeof name === 'string') {
+      name = name.replace(/ANGLE \((.+?)\).*/, '$1').replace(/(Direct3D.*?)( vs .*)?$/i, '$1');
+      if (name.length > 40) name = name.slice(0, 39) + '…';
+    } else {
+      name = 'GPU';
+    }
+    if (techEl) techEl.textContent = `${gl instanceof WebGL2RenderingContext ? 'WEBGL 2' : 'WEBGL 1'} · ${name}`;
+    gl.getExtension('WEBGL_lose_context')?.loseContext(); // release the probe context
+  } catch (_) {
+    if (techEl) techEl.textContent = 'WEBGL 2';
+  }
+})();
+
+// Category label derived from the real initialization stage reported by Game.init().
+const STAGE_CATEGORY = [
+  [/^INITIALIZING GAME ENGINE/, 'ENGINE'],
+  [/^LOADING GAME ASSETS/, 'ASSETS'],
+  [/^LOADING PLAYER DATA/, 'PROFILE'],
+  [/^PREPARING ENVIRONMENT/, 'WORLD'],
+  [/^INITIALIZING GAME SYSTEMS/, 'SYSTEMS'],
+  [/^FINALIZING/, 'DEPLOYMENT'],
+];
+function setCategory(stage) {
+  if (!categoryEl) return;
+  categoryEl.textContent = STAGE_CATEGORY.find(([re]) => re.test(stage || ''))?.[1] || 'SYSTEM BOOT';
+}
 
 const TIPS = [
   'Explore the battlefield before engaging.',
@@ -68,6 +137,7 @@ window.__game = game;
 
 async function boot() {
   if (errorBoxEl) errorBoxEl.style.display = 'none';
+  if (loading) loading.classList.remove('is-finishing');
 
   try {
     await game.init((p, stage, detail) => {
@@ -77,23 +147,27 @@ async function boot() {
       if (progressTrack) progressTrack.setAttribute('aria-valuenow', String(value));
       if (stageTextEl && stage) stageTextEl.textContent = stage;
       if (stageDetailEl && detail) stageDetailEl.textContent = detail;
+      setCategory(stage);
     });
   } catch (e) {
     console.error('Game initialization failed:', e);
     stopTipRotation();
     if (stageTextEl) stageTextEl.textContent = 'INITIALIZATION ERROR';
     if (stageDetailEl) stageDetailEl.textContent = e.message || 'Check network connection or graphics drivers.';
+    setCategory('FAULT');
     if (errorBoxEl) {
       errorBoxEl.style.display = 'flex';
-      if (errorMsgEl) errorMsgEl.textContent = e.message || 'INITIALIZATION ENCOUNTERED A PROBLEM';
+      if (errorMsgEl) errorMsgEl.textContent = e.message || 'Initialization encountered a problem.';
     }
     if (btnRetryEl) {
       btnRetryEl.onclick = () => {
         errorBoxEl.style.display = 'none';
         if (barFill) barFill.style.width = '0%';
         if (percentEl) percentEl.textContent = '0';
+        if (progressTrack) progressTrack.setAttribute('aria-valuenow', '0');
         if (stageTextEl) stageTextEl.textContent = 'INITIALIZING GAME ENGINE';
         if (stageDetailEl) stageDetailEl.textContent = 'Retrying engine initialization...';
+        setCategory('SYSTEM BOOT');
         startTipRotation();
         boot();
       };
@@ -103,18 +177,22 @@ async function boot() {
 
   // Ensure full 100% completion is shown smoothly
   if (barFill) barFill.style.width = '100%';
-  if (percentEl) percentEl.textContent = '100%';
+  if (percentEl) percentEl.textContent = '100';
+  if (progressTrack) progressTrack.setAttribute('aria-valuenow', '100');
   if (stageTextEl) stageTextEl.textContent = 'FINALIZING';
   if (stageDetailEl) stageDetailEl.textContent = 'Deployment ready. Welcome to Atomic Frontline.';
+  setCategory('DEPLOYMENT');
 
   stopTipRotation();
 
-  // Smooth cinematic transition to the game lobby
-  await new Promise((r) => setTimeout(r, 120));
+  // Smooth cinematic transition into the game
+  await new Promise((r) => setTimeout(r, 140));
   if (loading) {
-    loading.style.transition = 'opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1)';
+    loading.classList.add('is-finishing');
+    await new Promise((r) => setTimeout(r, 200));
+    loading.style.transition = 'opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1)';
     loading.style.opacity = '0';
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 560));
     loading.remove();
   }
 

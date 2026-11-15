@@ -31,6 +31,11 @@ if not exist dist\index.html (
   call npm run build
   if errorlevel 1 pause & exit /b 1
 )
+rem Sync the cinematic loading-screen key art into the built app when present.
+if exist "public\assets\loading-squad.jpg" (
+  if not exist "dist\assets" mkdir "dist\assets" >nul 2>nul
+  copy /y "public\assets\loading-squad.jpg" "dist\assets\loading-squad.jpg" >nul
+)
 start "Atomic Frontline relay" /min cmd /c "node server\multiplayer.js"
 start "Atomic Frontline game" /min cmd /c "node_modules\.bin\vite.cmd preview"
 timeout /t 1 /nobreak >nul

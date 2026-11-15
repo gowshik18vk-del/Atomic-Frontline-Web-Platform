@@ -3,7 +3,7 @@ import { WEAPONS, ATTACHMENTS, SLOTS, PRIMARY_LIST, SECONDARY_LIST, computeStats
 import { DIFFICULTY } from '../game/bots/Bot.js';
 import { MEDALS, medalSvg } from './HUD.js';
 import { runBenchmark } from '../render/Benchmark.js';
-import { AVATARS, checkNicknameAvailable, createPlayerProfile, endSession, firebaseConfigured, firebaseCredentialError, loadPlayerProfile, prepareAuth, saveLoginTime, savePlayerProgress, savePlayerSettings, startProviderSignIn, watchAuth } from '../auth/firebase.js';
+import { auth, AVATARS, checkNicknameAvailable, createPlayerProfile, createPlayerProfileSafe, endSession, firebaseConfigured, firebaseCredentialError, loadPlayerProfile, prepareAuth, saveLoginTime, savePlayerProgress, savePlayerSettings, startProviderSignIn, watchAuth } from '../auth/firebase.js';
 import { applyWeaponSkin, EVENT_SKINS, Progression, SPIN_COST } from '../game/Progression.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -82,10 +82,11 @@ export class Menu {
     this.game.matchRuby = 0;
     this.operatorProfile = null;
     this.authBusy = false;
-    this.authState = firebaseConfigured ? 'checking' : 'unconfigured';
-    this.authMessage = firebaseConfigured ? 'RESTORING YOUR PLAYER SESSION…' : 'FIREBASE SETUP REQUIRED TO ENABLE PLAYER ACCOUNTS';
+    this.authState = firebaseConfigured ? 'initializing' : 'unauthenticated';
+    this.authMessage = firebaseConfigured ? 'CHECKING OPERATOR SESSION…' : 'FIREBASE SETUP REQUIRED TO ENABLE PLAYER ACCOUNTS';
     this.authUser = null;
     this.authToken = '';
+    this._loadingUid = null;
     this.selectedAvatar = AVATARS[0].id;
     this.eventNotice = '';
     this._authUnsubscribe = null;
@@ -125,54 +126,147 @@ export class Menu {
   }
 
   async _initializeAuth() {
-    if (!firebaseConfigured) return;
+    if (!firebaseConfigured) {
+      this.authState = 'unauthenticated';
+      this.renderPage();
+      return;
+    }
+    this.authState = 'initializing';
+    this.authMessage = 'CHECKING SAVED SESSION…';
+    this.renderPage();
     try {
-      await prepareAuth();
-      this._authUnsubscribe = watchAuth((user) => this._handleAuthState(user));
+      const redirectRes = await prepareAuth();
+      if (redirectRes?.user) {
+        await this.handleAuthenticatedUser(redirectRes.user);
+      }
+      this._authUnsubscribe = watchAuth((user) => this.handleAuthenticatedUser(user));
     } catch (error) {
-      this.authState = 'error';
+      console.warn('Auth initialization check handled:', error);
+      this.authState = 'unauthenticated';
       this.authMessage = firebaseCredentialError(error);
       this.renderPage();
     }
   }
 
-  async _handleAuthState(user) {
+  async handleAuthenticatedUser(user) {
     if (!user) {
-      this.authUser = null; this.authToken = '';
+      this.authUser = null;
+      this.authToken = '';
       if (localStorage.getItem('atomicfrontline.guestMode') === 'true') {
         const savedName = localStorage.getItem('atomicfrontline.callsign') || 'GUEST_OPERATOR';
         this.activateGuest(savedName);
         return;
       }
-      this.operatorProfile = null; this.authState = 'signed-out';
+      this.operatorProfile = null;
+      this.authState = 'unauthenticated';
+      this.authMessage = '';
       this.game.multiplayer?.setIdentity('', null);
       this.game.lobby?.setOperatorName(this.game.multiplayer?.playerName || 'OPERATOR');
-      this.page = 'login'; this.renderPage();
+      this.page = 'login';
+      this.renderPage();
       return;
     }
+
     localStorage.removeItem('atomicfrontline.guestMode');
-    if (this.authUser?.uid === user.uid && this.authState === 'profile-ready') {
-      const token = await user.getIdToken();
-      if (token !== this.authToken) {
-        this.authToken = token;
-        this.game.multiplayer?.setIdentity(token, this.operatorProfile, 'firebase');
+
+    if (this.authUser?.uid === user.uid && this.authState === 'authenticated' && this.operatorProfile) {
+      try {
+        const token = await user.getIdToken();
+        if (token !== this.authToken) {
+          this.authToken = token;
+          this.game.multiplayer?.setIdentity(token, this.operatorProfile, 'firebase');
+        }
+      } catch (e) {
+        console.warn('Silent token refresh:', e);
       }
       return;
     }
-    if (this.authUser?.uid === user.uid && this.authState === 'loading-profile') return;
-    this.authUser = user; this.authState = 'loading-profile'; this.authMessage = 'LOADING PLAYER PROFILE…';
-    this.page = 'login'; this.renderPage();
+
+    if (this._loadingUid === user.uid) return;
+    this._loadingUid = user.uid;
+
+    this.authUser = user;
+    this.authState = 'loading-profile';
+    this.authMessage = 'AUTHENTICATED // RESTORING OPERATOR PROFILE…';
+    this.page = 'login';
+    this.renderPage();
+
     try {
-      this.authToken = await user.getIdToken();
-      const profile = await loadPlayerProfile(user.uid);
+      this.authToken = await user.getIdToken().catch(() => '');
+
+      // 1. Fetch from Firestore (3s safety timeout)
+      let profile = await loadPlayerProfile(user.uid);
+
+      // 2. Fallback to local device cache for this UID
       if (!profile) {
-        this.authState = 'new-player'; this.page = 'create-profile'; this.authMessage = 'FIRST DEPLOYMENT · CREATE YOUR OPERATOR';
-        this.renderPage();
-        return;
+        try {
+          const cached = localStorage.getItem('atomicfrontline.profile.' + user.uid);
+          if (cached) profile = JSON.parse(cached);
+        } catch {}
       }
+
+      // 3. If new player or Firestore empty, synthesize full profile from Google account
+      if (!profile) {
+        const rawName = user.displayName || user.email?.split('@')[0] || 'OPERATOR';
+        const cleanName = rawName.replace(/[^A-Za-z0-9_]/g, '_').replace(/_+/g, '_').slice(0, 16);
+        const finalNickname = cleanName.length >= 3 ? cleanName : ('SOLDIER_' + user.uid.slice(0, 4).toUpperCase());
+
+        profile = {
+          uid: user.uid,
+          id: user.uid,
+          playerId: user.uid,
+          nickname: finalNickname,
+          name: user.displayName || finalNickname,
+          email: user.email || '',
+          photoURL: user.photoURL || '',
+          avatar: 'recon',
+          level: 1,
+          experience: 0,
+          totalMatches: 0,
+          wins: 0,
+          kills: 0,
+          deaths: 0,
+          createdAt: new Date().toISOString(),
+          settings: { ...this.s },
+        };
+
+        // Try background Firestore save (non-blocking)
+        createPlayerProfileSafe(user, profile).catch((e) => {
+          console.warn('Background profile save skipped:', e?.message || e);
+        });
+      }
+
+      // 4. Cache profile locally
+      try {
+        localStorage.setItem('atomicfrontline.profile.' + user.uid, JSON.stringify(profile));
+        localStorage.setItem('atomicfrontline.callsign', profile.nickname || profile.name);
+      } catch {}
+
+      // 5. Activate profile and navigate immediately to game lobby
       await this._activateProfile(profile, user);
     } catch (error) {
-      this.authState = 'error'; this.authMessage = firebaseCredentialError(error); this.page = 'login'; this.renderPage();
+      console.error('Critical profile activation fallback:', error);
+      const fallbackName = (user.displayName || 'OPERATOR').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) || 'OPERATOR';
+      const fallbackProfile = {
+        uid: user.uid,
+        id: user.uid,
+        playerId: user.uid,
+        nickname: fallbackName,
+        name: user.displayName || fallbackName,
+        email: user.email || '',
+        photoURL: user.photoURL || '',
+        avatar: 'recon',
+        level: 1,
+        experience: 0,
+        totalMatches: 0,
+        wins: 0,
+        kills: 0,
+        deaths: 0,
+        settings: { ...this.s },
+      };
+      await this._activateProfile(fallbackProfile, user);
+    } finally {
+      this._loadingUid = null;
     }
   }
 
@@ -207,30 +301,39 @@ export class Menu {
     };
 
     this.operatorProfile = guestProfile;
-    this.authState = 'profile-ready';
+    this.authState = 'authenticated';
     this.authMessage = '';
     this.game.lobby?.setProfile(guestProfile);
     this.game.multiplayer?.setIdentity('guest-token', guestProfile, 'guest');
     this.page = 'home';
     this.renderPage();
+    if (!this.paused) {
+      this.game.lobby?.show(true);
+    }
     this.game.audio?.ui?.('streak');
   }
 
   async _activateProfile(profile, user = this.authUser) {
-    if (!user || !profile?.nickname) throw new Error('Your player profile is incomplete. Contact support before creating another profile.');
+    const rawNick = profile?.nickname || profile?.name || user?.displayName || 'OPERATOR';
+    const nickname = String(rawNick).replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) || 'OPERATOR';
     const normalized = {
       ...profile,
-      id: user.uid,
-      name: profile.nickname,
-      email: profile.email || user.email || '',
-      picture: profile.photoURL || user.photoURL || '',
+      id: user?.uid || profile?.id || 'uid_' + Date.now(),
+      playerId: user?.uid || profile?.playerId || 'uid_' + Date.now(),
+      name: nickname,
+      nickname: nickname,
+      email: profile?.email || user?.email || '',
+      picture: profile?.photoURL || user?.photoURL || '',
+      isGuest: false,
     };
     this.authUser = user;
-    this.authToken = await user.getIdToken();
+    if (user?.getIdToken) {
+      this.authToken = await user.getIdToken().catch(() => '');
+    }
     this.operatorProfile = normalized;
-    const loginReward = this.progression.setAccount(user.uid);
+    const loginReward = this.progression.setAccount(normalized.id);
     if (loginReward) this.showLoginReward(loginReward);
-    this.authState = 'profile-ready';
+    this.authState = 'authenticated';
     this.authMessage = '';
     if (profile.level) this.s.career.xp = Number(profile.experience || this.s.career.xp || 0);
     if (profile.totalMatches !== undefined) this.s.career.matches = Number(profile.totalMatches) || 0;
@@ -257,9 +360,14 @@ export class Menu {
     }
     this.game.lobby?.setProfile(normalized);
     this.game.multiplayer?.setIdentity(this.authToken, normalized, 'firebase');
-    saveLoginTime(user.uid).catch((error) => console.warn('Could not update player login time:', error));
+    if (user?.uid) {
+      saveLoginTime(user.uid).catch((error) => console.warn('Could not update player login time:', error));
+    }
     this.page = 'home';
     this.renderPage();
+    if (!this.paused) {
+      this.game.lobby?.show(true);
+    }
   }
 
   persistSettingsToCloud() {
@@ -374,9 +482,11 @@ export class Menu {
   // ---------------------------------------------------------------- pages
   loginHtml() {
     const ready = firebaseConfigured;
-    const status = this.authState === 'checking' ? 'CHECKING SAVED ACCOUNT…' : this.authState === 'loading-profile' ? 'RESTORING PLAYER PROFILE…' : this.authMessage;
+    const isAuthenticating = this.authState === 'authenticating';
+    const isLoadingProfile = this.authState === 'loading-profile';
+    const isInitializing = this.authState === 'initializing';
     const savedName = localStorage.getItem('atomicfrontline.callsign') || 'OPERATOR_' + Math.floor(100 + Math.random() * 900);
-    const isError = this.authState === 'error' || (status && (status.includes('not enabled') || status.includes('failed') || status.includes('error')));
+    const isError = this.authState === 'error';
 
     return `<section class="auth-stage" aria-label="Atomic Frontline account sign in">
       <header class="auth-stage-head">
@@ -386,47 +496,57 @@ export class Menu {
       <div class="auth-stage-title"><span>DEPLOYMENT ZONE // 01</span><h1>ENTER THE<br><b>BATTLE</b></h1><p>YOUR SQUAD IS WAITING.</p></div>
       <div class="auth-entry-card">
         <div class="auth-entry-heading"><span>OPERATOR AUTHENTICATION</span><i></i></div>
-        <p>Sign in with Google to sync your career stats across devices, or deploy instantly as Guest.</p>
-        <button type="button" class="auth-provider google" data-provider="google" ${ready ? '' : 'disabled'}><span class="auth-provider-icon google-icon">G</span><b>CONTINUE WITH GOOGLE</b><span class="auth-provider-arrow">›</span></button>
-        <button type="button" class="auth-provider facebook" data-provider="facebook" ${ready ? '' : 'disabled'}><span class="auth-provider-icon facebook-icon">f</span><b>CONTINUE WITH FACEBOOK</b><span class="auth-provider-arrow">›</span></button>
 
-        <div class="auth-divider"><span>OR PLAY AS GUEST</span></div>
-
-        <div class="guest-entry-row">
-          <div class="guest-input-wrap">
-            <span class="guest-input-lbl">SOLDIER CALLSIGN</span>
-            <input type="text" id="guestCallsignInput" class="guest-callsign-input" placeholder="Callsign" maxlength="16" value="${esc(savedName)}" autocomplete="off" spellcheck="false">
-          </div>
-          <button type="button" class="btn-guest-deploy" data-act-guest="play">
-            <span class="guest-bolt">⚡</span>
-            <b>DEPLOY NOW</b>
-            <span>›</span>
-          </button>
-        </div>
-
-        ${status ? `
-          <div class="auth-status-panel ${isError ? 'auth-panel-error' : ''}">
-            <div class="auth-panel-head">
-              <span>${isError ? '⚠️ AUTHENTICATION NOTICE' : 'ℹ️ SYSTEM STATUS'}</span>
+        ${(isAuthenticating || isLoadingProfile || isInitializing) ? `
+          <div class="auth-loading-state">
+            <div class="auth-loading-spinner"></div>
+            <div class="auth-loading-text">
+              <strong>${isInitializing ? 'INITIALIZING COMBAT NETWORK' : isAuthenticating ? 'CONNECTING TO AUTHENTICATION PROVIDER' : 'AUTHENTICATED // RESTORING OPERATOR PROFILE'}</strong>
+              <p>${esc(this.authMessage || 'Securing battlefield credentials...')}</p>
             </div>
-            <div class="auth-panel-msg" data-auth-message>${esc(status)}</div>
-            ${isError ? `
-              <div class="auth-panel-bypass">
-                <button type="button" class="btn-error-guest-instant" data-act-guest="play">⚡ SKIP &amp; PLAY AS GUEST OPERATOR NOW</button>
-              </div>
-              <div class="auth-firebase-guide">
-                <b>HOW TO ENABLE GOOGLE LOGIN IN FIREBASE:</b>
-                <ol>
-                  <li>Open <code>console.firebase.google.com/project/atomic-frontline/authentication</code></li>
-                  <li>Click <b>Get Started</b> (if not started yet)</li>
-                  <li>Click <b>Sign-in method</b> &rarr; <b>Google</b> &rarr; toggle <b>Enable</b> &rarr; choose project support email &rarr; <b>Save</b></li>
-                </ol>
-              </div>
-            ` : ''}
+            ${isAuthenticating ? `<button type="button" class="btn-auth-cancel" data-act-cancel="auth">CANCEL</button>` : ''}
+          </div>
+        ` : `
+          <p>Sign in with Google to sync your career stats across devices, or deploy instantly as Guest.</p>
+          <button type="button" class="auth-provider google" data-provider="google" ${ready ? '' : 'disabled'}><span class="auth-provider-icon google-icon">G</span><b>CONTINUE WITH GOOGLE</b><span class="auth-provider-arrow">›</span></button>
+          <button type="button" class="auth-provider facebook" data-provider="facebook" ${ready ? '' : 'disabled'}><span class="auth-provider-icon facebook-icon">f</span><b>CONTINUE WITH FACEBOOK</b><span class="auth-provider-arrow">›</span></button>
+
+          <div class="auth-divider"><span>OR PLAY AS GUEST</span></div>
+
+          <div class="guest-entry-row">
+            <div class="guest-input-wrap">
+              <span class="guest-input-lbl">SOLDIER CALLSIGN</span>
+              <input type="text" id="guestCallsignInput" class="guest-callsign-input" placeholder="Callsign" maxlength="16" value="${esc(savedName)}" autocomplete="off" spellcheck="false">
+            </div>
+            <button type="button" class="btn-guest-deploy" data-act-guest="play">
+              <span class="guest-bolt">⚡</span>
+              <b>DEPLOY NOW</b>
+              <span>›</span>
+            </button>
+          </div>
+        `}
+
+        ${(isError && this.authMessage) ? `
+          <div class="auth-status-panel auth-panel-error">
+            <div class="auth-panel-head">
+              <span>⚠️ AUTHENTICATION NOTICE</span>
+            </div>
+            <div class="auth-panel-msg" data-auth-message>${esc(this.authMessage)}</div>
+            <div class="auth-panel-bypass">
+              <button type="button" class="btn-error-guest-instant" data-act-guest="play">⚡ SKIP &amp; PLAY AS GUEST OPERATOR NOW</button>
+            </div>
+            <div class="auth-firebase-guide">
+              <b>FIREBASE CONSOLE CONFIGURATION CHECKLIST:</b>
+              <ol>
+                <li><b>Google Auth:</b> Firebase Console &gt; Authentication &gt; Sign-in method &gt; Enable Google</li>
+                <li><b>Facebook Auth:</b> Firebase Console &gt; Authentication &gt; Sign-in method &gt; Facebook &gt; Add Meta App ID &amp; Secret</li>
+                <li><b>Cloud Firestore:</b> Firebase Console &gt; Firestore Database &gt; Create Database (for cloud stats)</li>
+              </ol>
+            </div>
           </div>
         ` : ''}
 
-        ${ready ? '' : '<div class="auth-config-hint">ACCOUNT SIGN-IN IS NOT CONFIGURED YET. Add the Firebase web settings to <code>.env</code> and enable Google and Facebook providers in Firebase Authentication.</div>'}
+        ${ready ? '' : '<div class="auth-config-hint">ACCOUNT SIGN-IN IS NOT CONFIGURED YET. Add the Firebase web settings to <code>.env</code>.</div>'}
         <div class="auth-terms">SIGN-IN SECURED BY FIREBASE AUTHENTICATION · SUPPORTS CLOUD &amp; LOCAL GUEST PROFILES</div>
       </div>
       <footer class="auth-stage-foot"><span>ATOMIC FRONTLINE</span><span>SECURE PLAYER IDENTITY · FIREBASE AUTH</span></footer>
@@ -819,17 +939,33 @@ export class Menu {
     });
 
     m.querySelectorAll('[data-provider]').forEach((button) => button.addEventListener('click', async () => {
-      const message = m.querySelector('[data-auth-message]');
+      const provider = button.dataset.provider;
+      if (this.authBusy) return;
       this.authBusy = true;
-      button.disabled = true;
-      if (message) message.textContent = `CONNECTING TO ${button.dataset.provider.toUpperCase()}…`;
-      try { await startProviderSignIn(button.dataset.provider); }
-      catch (error) {
+      this.authState = 'authenticating';
+      this.authMessage = `CONNECTING TO ${provider.toUpperCase()}… PLEASE SELECT YOUR ACCOUNT IN THE POPUP`;
+      this.renderPage();
+
+      try {
+        const result = await startProviderSignIn(provider);
+        const user = result?.user || auth?.currentUser;
+        if (user) {
+          await this.handleAuthenticatedUser(user);
+        }
+      } catch (error) {
+        console.warn('Sign-in error:', error);
         this.authState = 'error';
         this.authMessage = firebaseCredentialError(error);
         this.renderPage();
+      } finally {
+        this.authBusy = false;
       }
-      finally { this.authBusy = false; if (button.isConnected) button.disabled = !firebaseConfigured; }
+    }));
+    m.querySelectorAll('[data-act-cancel="auth"]').forEach((button) => button.addEventListener('click', () => {
+      this.authBusy = false;
+      this.authState = 'unauthenticated';
+      this.authMessage = '';
+      this.renderPage();
     }));
     m.querySelectorAll('[data-act-guest="play"]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -854,7 +990,7 @@ export class Menu {
       try { await endSession(); }
       catch (error) { this.authMessage = firebaseCredentialError(error); }
       finally {
-        this.authState = 'signed-out';
+        this.authState = 'unauthenticated';
         this.page = 'login';
         this.renderPage();
       }

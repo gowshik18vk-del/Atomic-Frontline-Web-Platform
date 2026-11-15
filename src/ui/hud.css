@@ -2379,6 +2379,13 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 .auth-panel-bypass { margin-top: 12px; }
 .btn-error-guest-instant { width: 100%; padding: 10px 14px; border: 1px solid var(--gold); background: var(--gold); color: #0d1215; font: 800 12px var(--font); letter-spacing: .12em; cursor: pointer; border-radius: 2px; transition: transform .15s, box-shadow .15s; }
 .btn-error-guest-instant:hover { transform: translateY(-1px); box-shadow: 0 0 16px rgba(255,200,61,.5); }
+.auth-loading-state { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 28px 18px; text-align: center; }
+.auth-loading-spinner { width: 42px; height: 42px; border: 3px solid rgba(255,200,61,.2); border-top-color: var(--gold); border-radius: 50%; animation: authSpin 0.75s linear infinite; }
+@keyframes authSpin { to { transform: rotate(360deg); } }
+.auth-loading-text strong { display: block; color: var(--gold); font: 700 13px var(--font2); letter-spacing: .12em; margin-bottom: 5px; }
+.auth-loading-text p { margin: 0; color: rgba(238,242,245,.75); font-size: 11px; letter-spacing: .06em; line-height: 1.4; }
+.btn-auth-cancel { margin-top: 6px; padding: 6px 16px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); color: rgba(238,242,245,.8); font: 700 10px var(--font); letter-spacing: .12em; cursor: pointer; border-radius: 2px; transition: background .15s; }
+.btn-auth-cancel:hover { background: rgba(255,255,255,.14); color: #fff; }
 .auth-firebase-guide { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.1); color: rgba(238,242,245,.75); font-size: 10px; line-height: 1.5; }
 .auth-firebase-guide b { color: var(--gold); font-size: 9px; letter-spacing: .1em; display: block; margin-bottom: 5px; }
 .auth-firebase-guide ol { margin: 0; padding-left: 18px; }

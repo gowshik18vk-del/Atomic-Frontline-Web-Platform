@@ -46,8 +46,13 @@ export const AVATARS = [
 
 export async function prepareAuth() {
   if (!auth) return null;
-  await setPersistence(auth, browserLocalPersistence);
-  return getRedirectResult(auth);
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+    return await getRedirectResult(auth);
+  } catch (err) {
+    console.warn('prepareAuth getRedirectResult handled:', err?.message || err);
+    return null;
+  }
 }
 
 export function watchAuth(callback) {
@@ -59,15 +64,23 @@ export async function startProviderSignIn(providerName) {
   if (!auth) throw new Error('Firebase sign-in is not configured for this game.');
   await setPersistence(auth, browserLocalPersistence);
   const provider = providerName === 'facebook' ? new FacebookAuthProvider() : new GoogleAuthProvider();
-  if (providerName === 'facebook') provider.addScope('email');
-  else provider.setCustomParameters({ prompt: 'select_account' });
+  if (providerName === 'facebook') {
+    provider.addScope('email');
+    provider.addScope('public_profile');
+  } else {
+    provider.setCustomParameters({ prompt: 'select_account' });
+  }
   const mobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.matchMedia('(pointer: coarse)').matches;
   try {
-    if (mobile) return await signInWithRedirect(auth, provider);
+    if (mobile) {
+      await signInWithRedirect(auth, provider);
+      return null;
+    }
     return await signInWithPopup(auth, provider);
   } catch (error) {
     if (error.code === 'auth/popup-blocked' || error.code === 'auth/operation-not-supported-in-this-environment') {
-      return signInWithRedirect(auth, provider);
+      await signInWithRedirect(auth, provider);
+      return null;
     }
     throw error;
   }
@@ -80,83 +93,147 @@ export async function endSession() {
 export function firebaseCredentialError(error) {
   const code = error?.code || '';
   const messages = {
-    'auth/configuration-not-found': 'Google Sign-In is not enabled in Firebase Console. Go to Firebase Console > Authentication > Sign-in method and enable Google (or click "Deploy as Guest" below to play immediately).',
-    'auth/operation-not-allowed': 'This sign-in provider is disabled in Firebase Console. Enable Google under Authentication > Sign-in method.',
-    'auth/unauthorized-domain': 'This domain/port is not in Firebase authorized domains. Add localhost to Firebase Console > Authentication > Settings > Authorized domains.',
-    'auth/account-exists-with-different-credential': 'This email already uses another sign-in method. Sign in with that provider first.',
-    'auth/popup-closed-by-user': 'Sign-in popup was closed before finishing.',
+    'auth/configuration-not-found': 'Authentication is not yet fully configured in Firebase Console. Enable Google/Facebook under Authentication > Sign-in method, or deploy as Guest.',
+    'auth/operation-not-allowed': 'This sign-in provider is disabled in Firebase Console. For Google: enable Google under Authentication > Sign-in method. For Facebook: add your Meta App ID & App Secret in Firebase Console > Authentication > Sign-in method > Facebook.',
+    'auth/unauthorized-domain': 'This domain/port is not in Firebase authorized domains. Add localhost (or your hosted domain) in Firebase Console > Authentication > Settings > Authorized domains.',
+    'auth/account-exists-with-different-credential': 'An account already exists with the same email using a different sign-in method. Sign in with the original provider first.',
+    'auth/popup-closed-by-user': 'Sign-in popup was closed before completing.',
     'auth/cancelled-popup-request': 'Another sign-in popup is already in progress.',
-    'auth/network-request-failed': 'Network error. Check your connection and try again.',
-    'auth/invalid-api-key': 'Check VITE_FIREBASE_API_KEY in your local environment.',
+    'auth/network-request-failed': 'Network error occurred. Check your internet connection and try again.',
+    'auth/invalid-api-key': 'Invalid Firebase API Key. Check VITE_FIREBASE_API_KEY in your local environment.',
   };
-  return messages[code] || error?.message || 'Sign-in failed. Please try again.';
+  return messages[code] || error?.message || 'Authentication failed. Please try again.';
 }
 
 export async function loadPlayerProfile(uid) {
-  if (!db || !uid) throw new Error('Player profile storage is not configured.');
-  const ref = doc(db, 'players', uid);
-  const snapshot = await getDoc(ref);
-  return snapshot.exists() ? snapshot.data() : null;
+  if (!db || !uid) return null;
+  try {
+    const fetchPromise = getDoc(doc(db, 'players', uid));
+    const timeoutPromise = new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('FIRESTORE_TIMEOUT')), 3000)
+    );
+    const snapshot = await Promise.race([fetchPromise, timeoutPromise]);
+    return snapshot.exists() ? snapshot.data() : null;
+  } catch (err) {
+    console.warn('loadPlayerProfile warning (Firestore offline, disabled or timed out):', err?.message || err);
+    return null;
+  }
+}
+
+export async function createPlayerProfileSafe(user, profile) {
+  if (!db || !user?.uid) return profile;
+  try {
+    const playerRef = doc(db, 'players', user.uid);
+    const data = {
+      uid: user.uid,
+      nickname: profile.nickname || 'OPERATOR',
+      name: profile.name || profile.nickname || 'OPERATOR',
+      email: user.email || profile.email || '',
+      photoURL: user.photoURL || profile.photoURL || '',
+      avatar: profile.avatar || 'recon',
+      playerId: user.uid,
+      createdAt: serverTimestamp(),
+      lastLoginAt: serverTimestamp(),
+      level: Number(profile.level) || 1,
+      experience: Number(profile.experience) || 0,
+      totalMatches: Number(profile.totalMatches) || 0,
+      wins: Number(profile.wins) || 0,
+      kills: Number(profile.kills) || 0,
+      deaths: Number(profile.deaths) || 0,
+      settings: profile.settings || {},
+    };
+    const { setDoc } = await import('firebase/firestore');
+    await setDoc(playerRef, data, { merge: true });
+    return { ...profile, ...data };
+  } catch (err) {
+    console.warn('createPlayerProfileSafe non-blocking warning:', err?.message || err);
+    return profile;
+  }
 }
 
 export async function createPlayerProfile(user, nickname, avatar, settings) {
-  if (!db || !user?.uid) throw new Error('Player profile storage is not configured.');
-  const normalized = String(nickname || '').trim().toLowerCase();
-  if (!/^[A-Za-z0-9_]{3,16}$/.test(normalized)) throw new Error('Use 3–16 letters, numbers, or underscores for your nickname.');
+  const normalized = String(nickname || '').trim().replace(/[^A-Za-z0-9_]/g, '').slice(0, 16);
+  if (normalized.length < 3) throw new Error('Use 3–16 letters, numbers, or underscores for your nickname.');
   if (!AVATARS.some((item) => item.id === avatar)) throw new Error('Choose an available operator avatar.');
 
-  const playerRef = doc(db, 'players', user.uid);
-  const nickRef = doc(db, 'nicknames', normalized.toLowerCase());
-  const profile = await runTransaction(db, async (transaction) => {
-    const [playerSnapshot, nickSnapshot] = await Promise.all([transaction.get(playerRef), transaction.get(nickRef)]);
-    if (playerSnapshot.exists()) return playerSnapshot.data();
-    if (nickSnapshot.exists()) throw new Error('That nickname is taken. Choose another one.');
-    const now = serverTimestamp();
-    const data = {
-      uid: user.uid,
-      nickname: normalized,
-      nicknameLower: normalized.toLowerCase(),
-      avatar,
-      playerId: user.uid,
-      createdAt: now,
-      lastLoginAt: now,
-      level: 1,
-      experience: 0,
-      totalMatches: 0,
-      wins: 0,
-      kills: 0,
-      deaths: 0,
-      settings: serializePlayerSettings(settings),
-    };
-    if (user.email) data.email = user.email;
-    if (user.photoURL) data.photoURL = user.photoURL;
-    transaction.set(nickRef, { uid: user.uid, nickname: normalized, nicknameLower: normalized });
-    transaction.set(playerRef, data);
-    return data;
-  });
-  return profile;
+  const now = new Date().toISOString();
+  const fallbackProfile = {
+    uid: user?.uid || 'user_' + Date.now(),
+    nickname: normalized,
+    nicknameLower: normalized.toLowerCase(),
+    name: normalized,
+    avatar,
+    playerId: user?.uid || 'user_' + Date.now(),
+    createdAt: now,
+    lastLoginAt: now,
+    level: 1,
+    experience: 0,
+    totalMatches: 0,
+    wins: 0,
+    kills: 0,
+    deaths: 0,
+    settings: serializePlayerSettings(settings),
+  };
+  if (user?.email) fallbackProfile.email = user.email;
+  if (user?.photoURL) fallbackProfile.photoURL = user.photoURL;
+
+  if (!db || !user?.uid) return fallbackProfile;
+
+  try {
+    const playerRef = doc(db, 'players', user.uid);
+    const nickRef = doc(db, 'nicknames', normalized.toLowerCase());
+    const saved = await runTransaction(db, async (transaction) => {
+      const [playerSnapshot, nickSnapshot] = await Promise.all([
+        transaction.get(playerRef).catch(() => ({ exists: () => false })),
+        transaction.get(nickRef).catch(() => ({ exists: () => false }))
+      ]);
+      if (playerSnapshot.exists()) return playerSnapshot.data();
+      if (nickSnapshot.exists()) throw new Error('That nickname is taken. Choose another one.');
+      const data = {
+        ...fallbackProfile,
+        createdAt: serverTimestamp(),
+        lastLoginAt: serverTimestamp(),
+      };
+      transaction.set(nickRef, { uid: user.uid, nickname: normalized, nicknameLower: normalized.toLowerCase() });
+      transaction.set(playerRef, data);
+      return data;
+    });
+    return saved;
+  } catch (err) {
+    console.warn('createPlayerProfile transaction skipped, saving safe profile:', err?.message || err);
+    return fallbackProfile;
+  }
 }
 
 export async function checkNicknameAvailable(nickname) {
-  if (!db) throw new Error('Firebase is not configured.');
+  if (!db) return true;
   const normalized = String(nickname || '').trim().toLowerCase();
   if (!/^[a-z0-9_]{3,16}$/.test(normalized)) return false;
-  const snapshot = await getDoc(doc(db, 'nicknames', normalized));
-  return !snapshot.exists();
+  try {
+    const snapshot = await getDoc(doc(db, 'nicknames', normalized));
+    return !snapshot.exists();
+  } catch {
+    return true;
+  }
 }
 
 export async function saveLoginTime(uid) {
   if (!db || !uid) return;
-  const ref = doc(db, 'players', uid);
-  await runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(ref);
-    if (snapshot.exists()) transaction.update(ref, { lastLoginAt: serverTimestamp() });
-  });
+  try {
+    const ref = doc(db, 'players', uid);
+    await updateDoc(ref, { lastLoginAt: serverTimestamp() });
+  } catch (err) {
+    console.warn('saveLoginTime warning:', err?.message || err);
+  }
 }
 
 export async function savePlayerSettings(uid, settings) {
   if (!db || !uid) return;
-  await updateDoc(doc(db, 'players', uid), { settings: serializePlayerSettings(settings) });
+  try {
+    await updateDoc(doc(db, 'players', uid), { settings: serializePlayerSettings(settings) });
+  } catch (err) {
+    console.warn('savePlayerSettings warning:', err?.message || err);
+  }
 }
 
 function serializePlayerSettings(settings) {

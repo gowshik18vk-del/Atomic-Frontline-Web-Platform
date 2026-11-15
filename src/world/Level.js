@@ -358,8 +358,13 @@ export class Level {
         this.box(opt.tread ?? mat, c.x, top - 0.03, c.z, width - 0.06, 0.06, sr + 0.04, { rot: dirAngle, uv: 1, map: false, collide: false, nav: false });
         const bh = Math.min(top - yBase, sh + 0.05);
         const g = this.box(mat, c.x, top - bh / 2, c.z, width, bh, sr, { rot: dirAngle, map: i === steps - 1 });
-        // That block is collision/nav only: remove it from the render batch.
-        this.batches.get(this.mats.get(mat))[this.activeMap].pop();
+        // That block is collision/nav only: remove it from the render batch safely.
+        const mObj = typeof mat === 'string' ? this.mats.get(mat) : mat;
+        const batchMap = this.batches.get(mObj);
+        const activeList = batchMap ? batchMap[this.activeMap] : null;
+        if (Array.isArray(activeList) && activeList.length > 0) {
+          activeList.pop();
+        }
         void g;
       }
     }

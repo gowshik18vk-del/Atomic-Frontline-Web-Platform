@@ -22,11 +22,13 @@ import {
 
 const env = import.meta.env;
 const firebaseConfig = {
-  apiKey: env.VITE_FIREBASE_API_KEY,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: env.VITE_FIREBASE_PROJECT_ID,
-  appId: env.VITE_FIREBASE_APP_ID,
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || undefined,
+  apiKey: env.VITE_FIREBASE_API_KEY || "AIzaSyAqbFQ3Msq_r0JETX6QZ_orArhiJblxDfk",
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || "atomic-frontline.firebaseapp.com",
+  projectId: env.VITE_FIREBASE_PROJECT_ID || "atomic-frontline",
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || "atomic-frontline.firebasestorage.app",
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || "327613077849",
+  appId: env.VITE_FIREBASE_APP_ID || "1:327613077849:web:11fc03a79ab7db65755448",
+  measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || "G-YVRMVM588P",
 };
 
 const configuredValue = (value) => typeof value === 'string' && value.length > 0 && !/^your[-_]/i.test(value);

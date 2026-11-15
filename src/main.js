@@ -161,10 +161,18 @@ async function boot() {
 
   let last = performance.now();
   const FRAME_BUDGET = 1000 / 60;
+  // Cap at 60 Hz without quantising to every Nth rAF. Comparing `now - last` against the exact budget dropped
+  // frames on 60 Hz panels (16.6 ms timestamps) and on irregular compositor cadences; this deadline tolerates
+  // 0.5 ms of vsync jitter, accepts every frame up to 60 Hz, and spends leftover time on high-refresh displays.
+  let nextFrame = last;
   const frameErrors = new Set();
   const frame = (now) => {
     requestAnimationFrame(frame);
-    if (document.hidden || (now - last < FRAME_BUDGET && !window.__qaFixedDt)) return;
+    if (document.hidden) return;
+    if (!window.__qaFixedDt) {
+      if (now + 0.5 < nextFrame) return;
+      nextFrame = Math.max(nextFrame + FRAME_BUDGET, now - 0.5);
+    }
     const raw = Math.max(0, (now - last) / 1000);
     const dt = window.__qaFixedDt ?? Math.min(0.1, raw);
     last = now;

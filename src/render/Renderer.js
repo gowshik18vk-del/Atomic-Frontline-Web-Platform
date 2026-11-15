@@ -208,7 +208,8 @@ export class Renderer {
   constructor(canvas, settings) {
     this.settings = settings;
     this.renderer = new THREE.WebGLRenderer({
-      canvas, antialias: false, stencil: false, depth: true, powerPreference: 'low-power',
+      // High-performance: a game frame should not be scheduled on the integrated GPU of a dual-GPU laptop.
+      canvas, antialias: false, stencil: false, depth: true, powerPreference: 'high-performance',
     });
     const r = this.renderer;
     r.outputColorSpace = THREE.SRGBColorSpace;
@@ -515,8 +516,8 @@ export class Renderer {
     cam.updateMatrixWorld();
     this.sunSource.position.copy(cam.position).addScaledVector(this.sunDir, 900);
     this.sunSource.updateMatrixWorld();
+    const facing = cam.getWorldDirection(this._v).dot(this.sunDir);
     const v = this._v.copy(this.sunSource.position).project(cam);
-    const facing = cam.getWorldDirection(new THREE.Vector3()).dot(this.sunDir);
     const onScreen = v.z < 1 && Math.abs(v.x) < 1.3 && Math.abs(v.y) < 1.3 && facing > 0;
     lu.get('sunUV').value.set(v.x * 0.5 + 0.5, v.y * 0.5 + 0.5);
     lu.get('sunOn').value = onScreen && this.lensOn ? THREE.MathUtils.smoothstep(facing, 0.4, 0.9) : 0;

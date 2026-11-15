@@ -37,6 +37,10 @@ import { CinematicOverview } from './CinematicOverview.js';
 import { HeroOperative } from './HeroOperative.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
+// Grenades are short-lived and visually identical: share the sphere/material so throwing one never creates GPU
+// resources that outlive the mesh (the old per-throw material + geometry were never disposed).
+const GRENADE_GEO = new THREE.SphereGeometry(0.05, 12, 8);
+const GRENADE_MAT = new THREE.MeshStandardMaterial({ color: 0x3a4430, roughness: 0.6, metalness: 0.3 });
 
 export class Game {
   static RESPAWN_MIN = 1.6;
@@ -85,7 +89,9 @@ export class Game {
     this.assets = new Assets(this.renderer.renderer);
     this.assets.onProgress = (ratio, label) => {
       const assetProgress = 0.16 + Math.min(1, Math.max(0, ratio)) * 0.58;
-      const cleanLabel = label ? String(label).split('/').pop().replace(/\.(glb|gltf|jpg|hdr|webp|ogg)$/, '') : 'sector assets';
+      const cleanLabel = (label && typeof label === 'string')
+        ? (label.split('/').filter(Boolean).pop()?.replace(/\.(glb|gltf|jpg|hdr|webp|ogg)$/, '') || 'sector assets')
+        : 'sector assets';
       onProgress?.(assetProgress, 'LOADING GAME ASSETS', `Loading ${cleanLabel}...`);
     };
 
@@ -548,7 +554,7 @@ export class Game {
       const h = new THREE.Vector3(dir.x, 0, dir.z).normalize();
       vel = h.multiplyScalar(Math.cos(ang) * Math.min(v, 22)).add(new THREE.Vector3(0, Math.sin(ang) * Math.min(v, 22), 0));
     }
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), new THREE.MeshStandardMaterial({ color: 0x3a4430, roughness: 0.6, metalness: 0.3 }));
+    const mesh = new THREE.Mesh(GRENADE_GEO, GRENADE_MAT);
     mesh.scale.set(1, 1.3, 1);
     mesh.castShadow = true;
     mesh.position.copy(from);

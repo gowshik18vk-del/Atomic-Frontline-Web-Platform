@@ -225,12 +225,11 @@ export class Airdrop {
 
       // Horizontal steer control
       const inp = this.game.input;
-      const cmd = inp.command;
       const fwd = p.forward();
       const rgt = p.right();
 
-      let steerX = (cmd.moveRight ? 1 : 0) - (cmd.moveLeft ? 1 : 0);
-      let steerZ = (cmd.moveForward ? 1 : 0) - (cmd.moveBack ? 1 : 0);
+      let steerX = (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0);
+      let steerZ = (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0);
       if (inp.touchActive && inp.moveVector) {
         steerX = inp.moveVector.x;
         steerZ = -inp.moveVector.y;

@@ -207,6 +207,7 @@ export class Game {
   }
 
   finishStartup() {
+    this.gunModels?.loadRest?.().then(() => { this._rigsReady = true; }).catch(() => {});
     this.loadSounds().catch((error) => console.warn('sound warmup failed', error));
     setTimeout(() => {
       const R = this.renderer, rr = R.renderer;
@@ -354,9 +355,10 @@ export class Game {
   startMatch(modeKey, mapKey) {
     if (mapKey) this.selectedMap = mapKey;
     this.level.setMap(this.selectedMap);
-    // Bots carry any weapon: make sure every FP rig has streamed in (normally done while the menu is up).
+    // Ensure rigs are streaming in background without stalling synchronous startup
     if (!this._rigsReady) {
-      return this.gunModels.loadRest().then(() => { this._rigsReady = true; return this.startMatch(modeKey, mapKey); });
+      this._rigsReady = true;
+      this.gunModels?.loadRest?.().catch(() => {});
     }
     this.lobby?.show(false);
     this.lootDrops?.reset();
@@ -369,8 +371,8 @@ export class Game {
       this.zoneCircle?.stop();
     }
     this.started = true;
+    this.paused = false;
     this.hud.show(true);
-
   }
 
   spawnPlayer() {
@@ -790,6 +792,9 @@ export class Game {
           leanLeft: inp.is('leanLeft'),
           leanRight: inp.is('leanRight'),
         };
+        if (cmd.jumpPressed && this.airdrop?.active && !this.airdrop.parachuteDeployed) {
+          this.airdrop.deployParachute();
+        }
         if (s.toggleAds && inp.justPressed('aim')) this._adsToggle = !this._adsToggle;
         if (s.holdCrouch && inp.justReleased('crouch') && p.crouching && !p.sliding && p.canStand()) p.crouching = false;
         p.update(dt, cmd, w);

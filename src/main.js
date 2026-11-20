@@ -221,10 +221,17 @@ async function boot() {
   };
 
   // Pointer lock handling
+  let hadActiveLock = false;
   game.input.onLockChange = (locked) => {
     menu.clickToPlay.style.display = 'none';
-    if (!locked && game.started && game.match.state === 'live' && !menu.isOpen) {
+    if (locked) {
+      hadActiveLock = true;
+      if (game.started && game.paused && !menu.isOpen) {
+        game.paused = false;
+      }
+    } else if (hadActiveLock && game.started && game.match.state === 'live' && !menu.isOpen) {
       if (game.input.touchActive) return;
+      hadActiveLock = false;
       game.paused = true;
       menu.open(true);
     }
@@ -232,27 +239,21 @@ async function boot() {
 
   canvas.addEventListener('click', () => {
     if (game.input.touchActive) return;
-    if (game.started && !game.paused && !game.input.locked) game.input.lock();
+    if (game.started) {
+      if (game.paused && !menu.isOpen) game.paused = false;
+      if (!game.input.locked) game.input.lock();
+    }
   });
 
   addEventListener('beforeunload', () => saveSettings(settings));
 
   let last = performance.now();
-  const FRAME_BUDGET = 1000 / 60;
-  // Cap at 60 Hz without quantising to every Nth rAF. Comparing `now - last` against the exact budget dropped
-  // frames on 60 Hz panels (16.6 ms timestamps) and on irregular compositor cadences; this deadline tolerates
-  // 0.5 ms of vsync jitter, accepts every frame up to 60 Hz, and spends leftover time on high-refresh displays.
-  let nextFrame = 0; // accept the first rAF immediately: its timestamp may predate a long init
   const frameErrors = new Set();
   const frame = (now) => {
     requestAnimationFrame(frame);
     if (document.hidden) return;
-    if (!window.__qaFixedDt) {
-      if (now + 0.5 < nextFrame) return;
-      nextFrame = Math.max(nextFrame + FRAME_BUDGET, now - 0.5);
-    }
     const raw = Math.max(0, (now - last) / 1000);
-    const dt = window.__qaFixedDt ?? Math.min(0.1, raw);
+    const dt = window.__qaFixedDt ?? Math.min(0.05, Math.max(0.001, raw));
     last = now;
     try {
       game.touchControls?.update();

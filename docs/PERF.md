@@ -72,7 +72,7 @@ See the *Results* table for per-view numbers.
 | # | change | where | effect |
 |---|---|---|---|
 | 1 | Shadow maps render **once per frame**: `autoUpdate=false` + `needsUpdate=true` before the composer. | `Renderer.render` | -2 to -3 shadow passes per frame (scope, AO transparency) |
-| 2 | Sun shadow-map size per quality (Low 1024 / Medium 2048 / High+ 4096), applied live from the menu. | `Renderer.applySettings`, `Level.setupEnvironment` | Low/Med cheaper; High unchanged |
+| 2 | Sun shadow-map size per quality from the single `QUALITY_PRESETS` table (Low 512 / Medium 1024 / High 2048 / Ultra 4096), applied live from the menu; `Level` seeds the same value and `Game` re-applies settings once the sun exists. | `Renderer.applySettings`, `Level.setupEnvironment`, `Game.init` | High 4096² → 2048² (4× fewer shadow texels); adaptive step-down also honoured |
 | 3 | Bot gun: cached third-person LOD (≤ 3k tris, error 0.6%), SpareMagazine dropped, parts merged per material, normal frustum culling, merged shadow proxy (≤ 600 tris). | `Character.attachWeapon` + `Lod.rigidLodTemplate` | AK: 97k → ~5k tris, 11 → ~4 draws, 1 shadow draw |
 | 4 | Bot body: one merged, simplified skinned shadow proxy (≤ 2k tris) instead of 7–11 shadow draws. Tiny rigid parts (eyes) no longer cast. | `Character` ctor + `Lod.addMergedShadowProxy` | bots shadow: ~10 → 2 draws per bot |
 | 5 | Bot body distance LOD: ~30% mesh beyond `d*tan(fov/2) > 24` (~20 m at hip FOV; zoom-aware). | `Character` + `Lod.DistanceLod` | bots in view: ~30k → ~9k tris each |
@@ -138,9 +138,9 @@ passes) is the other main-thread cost.
 |---|---|---|---|---|
 | pixel ratio cap (internal, with FSR) | 0.75 | 1 | 1.5 | 2 |
 | auto upscaling (first boot) | FSR Performance | FSR Balanced | FSR Quality | (manual only) |
-| sun shadow map | 1024, 1-tap PCF | 2048 | 4096 | 4096 |
+| sun shadow map | 512, 1-tap PCF | 1024 | 2048 | 4096 |
 | N8AO | off | Low, half-res | Medium, half-res | High, full-res |
-| bloom mip levels / god-ray samples | 4 / off | 5 / 32 | 7 / 48 | 7 / 48 |
+| bloom mip levels / god-ray samples | 3 / off | 5 / 32 | 7 / 48 | 7 / 48 |
 | PiP scope RT (refresh) | 256 (every 2nd frame) | 384 (every 2nd frame) | 512 | 768 |
 | viewmodel light probe / viewmodel sun shadow | off / off | 1 face per 4 frames / 512 | 1 face per 2 frames / 1024 | 1 face per 2 frames / 1024 |
 | physical point lights (`LightPool`) | 2 | 4 | 6 | 8 |
@@ -171,7 +171,7 @@ The table is `QUALITY_PRESETS` in `src/render/Renderer.js` (the source of truth)
 |---|---|---|---|
 | Navmesh | Recast navmesh serialised (`exportNavMesh`) and imported at boot when the FNV hash of `level.navGeos` matches; otherwise built as before | `node tools/perf/bake_nav.mjs` → `public/assets/nav/level.{bin,json}`; `Navigation.loadBaked` | 280 ms build → ~90 ms import |
 | PVS | 4 m cells x 3 storeys; 15 eye points per cell ray-test samples on every level zone + prop instance; only thick static boxes occlude; each cell is dilated with its 8 neighbours (conservative) | `node tools/perf/bake_pvs.mjs [--jobs 6 --prio]` (runs in-game through the QA runner, ~20 s per job) → `public/assets/pvs/level.json` (70 KB, 342 targets, 1079 unique rows); runtime `src/render/Pvs.js` | culls hidden zones and prop instances; disables itself on a level-hash mismatch |
-| Static sun shadow | Static casters (consolidated level + props) are drawn into the 4096 map **once**, and the depth is cached in a private RT. Each frame: three clears → a zero-draw "blitter" (first in traversal) `blitFramebuffer`s the cached depth back → dynamic casters draw on top. Re-bakes on resize or quality change. Same single map, so no shader changes | `src/render/ShadowCache.js` | shadow pass 35 calls / ~345k tris → ~33 calls / ~100k tris (only dynamic casters); pixel-identical (`perf_shadowcache.json` A/B) |
+| Static sun shadow | Static casters (consolidated level + props) are drawn into the quality-sized sun map (512–4096) **once**, and the depth is cached in a private RT. Each frame: three clears → a zero-draw "blitter" (first in traversal) `blitFramebuffer`s the cached depth back → dynamic casters draw on top. Re-bakes on resize or quality change. Same single map, so no shader changes | `src/render/ShadowCache.js` | shadow pass 35 calls / ~345k tris → ~33 calls / ~100k tris (only dynamic casters); pixel-identical (`perf_shadowcache.json` A/B) |
 | Runtime LODs | meshopt results are persisted to IndexedDB, keyed by a content hash (positions + index + budget) and reused on later boots | `Lod.lodCacheLoad/lodCacheSave` | ~310–430 ms of simplification skipped from the 2nd boot on (verified: 86 entries stored) |
 | Shaders | `compileAsync` (KHR_parallel_shader_compile) for both scenes during loading | `Game.init` | parallel compile; still all warmed before the menu |
 
@@ -252,3 +252,10 @@ dynamic res 100%, no visual regressions.
 | **GPU timers** per pass (`EXT_disjoint_timer_query_webgl2`, non-blocking, off by default). | `src/render/GpuTimer.js` | used by the benchmark |
 | **Upload ring** (opt-in, off by default): ring-buffers bone / BatchedMesh indirect data textures so Apple / ANGLE-Metal never rewrites a texture the GPU is still reading. | `src/render/UploadRing.js` | A/B step in the benchmark |
 | **Physics step-skip**: `world.step()` is skipped while no dynamic bodies exist (the player is a KCC; all queries read collider poses directly); one step still runs after colliders change. | `src/core/Physics.js` | ~0.3–0.7 ms/frame saved |
+
+## Round 4: frame pacing and shadow tiers
+
+* **Main-loop gate** (`src/main.js`): the exact `now - last >= 1000 / 60` comparison dropped real 60 Hz frames when rAF timestamps arrived 0.1–0.3 ms under budget. Replaced with a deadline accumulator (`nextFrame`, 0.5 ms vsync-jitter tolerance, immediate first frame). Controlled 300-rAF A/B on identical timestamps: old gate **241/300**, new **300/300** (+24.5% accepted). The live loop now runs one game/render step per accepted rAF.
+* **Sun shadow tiers** (`Level.setupEnvironment`, `Game.init`, `Renderer.applySettings`): `Level` hard-coded `[1024, 2048, 4096, 4096]` while `QUALITY_PRESETS` said `[512, 1024, 2048, 4096]`, and `Renderer.applySettings()` ran before the level's sun existed, so persisted adaptive step-downs were ignored. `Level` now reads `QUALITY_PRESETS[q].shadow`; `Game.init` re-applies settings after `setupEnvironment`. Measured live: Low 512², Medium 1024², High 2048², Ultra 4096²; High + adaptive level 4 → 1024² 1-tap PCF; the static-shadow cache matches the map (2048² at High).
+* **Allocation fixes**: WebGL context `powerPreference: 'high-performance'`; no per-frame `Vector3` in `Renderer._updateSun`; grenades share module-level geometry/material (6 throws → 1 geometry, 1 material, 0 new geometries).
+* **Verification**: production build; live TDM at High and Low; warehouse catwalk climb 3.87 m; 300/300 game steps; zero console errors; High catwalk/containers screenshot clean. Full audit and caveats: `docs/GRAPHICS_AUDIT.md`.

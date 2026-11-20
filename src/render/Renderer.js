@@ -257,7 +257,7 @@ export class Renderer {
     this.sunDir = null;
     this.godRays = new GodRaysEffect(this.camera, this.sunSource, {
       resolutionScale: 0.5, kernelSize: KernelSize.SMALL, density: 0.94, decay: 0.93, weight: 0.18, exposure: 0.45,
-      samples: 48, clampMax: 1.0, blur: true,
+      samples: 32, clampMax: 1.0, blur: true,
     });
     this.lens = new LensEffect(this.bloom, lensDirtTexture());
     this.hdrPass = new EffectPass(this.camera, this.godRays, this.bloom, this.lens);
@@ -446,8 +446,8 @@ export class Renderer {
     const dpr = devicePixelRatio || 1;
     const isMobile = this.gpuInfo?.mobile || /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent)
       || (navigator.maxTouchPoints > 0 && Math.min(window.screen?.width || 1200, window.screen?.height || 1200) <= 900);
-    // Output (canvas) ratio: clamp to prevent GPU explosion on Retina and mobile screens
-    const maxAllowedPR = isMobile ? 1.0 : (q === 0 ? 1.0 : (q === 1 ? 1.25 : (q === 2 ? 1.5 : 2.0)));
+    // Output (canvas) ratio: clamp to prevent GPU explosion on Retina and mobile screens while preserving sharpness
+    const maxAllowedPR = isMobile ? 1.0 : (q === 0 ? 1.0 : (q === 1 ? 1.15 : (q === 2 ? 1.25 : 1.5)));
     const outPR = Math.min(dpr, maxAllowedPR) * (s.renderScale ?? 1);
     const r = this.renderer;
     if (r.getPixelRatio() !== outPR) r.setPixelRatio(outPR);

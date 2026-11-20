@@ -384,6 +384,7 @@ export class Menu {
     this.page = page || (paused ? 'home' : (this.operatorProfile ? 'home' : 'login'));
     this.el.classList.add('on');
     this.el.classList.toggle('paused', paused);
+    this.el.classList.toggle('is-home-lobby', this.page === 'home' && !paused);
     this.el.querySelector('[data-act=resume]').style.display = paused ? '' : 'none';
     this.el.querySelector('[data-act=leave]').style.display = paused ? '' : 'none';
     this.el.querySelectorAll('.btn.play').forEach((b) => (b.style.display = paused ? 'none' : ''));
@@ -409,14 +410,13 @@ export class Menu {
 
   action(act) {
     const g = this.game;
-    if (act === 'quickmatch') {
+    if (act === 'quickmatch' || act === 'start') {
       this.close();
-      if (g.multiplayer) {
-        g.multiplayer.quickMatch('tdm');
-      } else {
-        g.startMatch('tdm', g.selectedMap);
-        g.paused = false;
-        if (!g.input.touchActive) g.input.lock();
+      const mode = g.selectedMap === 'airdrop' ? 'ffa' : 'tdm';
+      g.startMatch(mode, g.selectedMap);
+      if (!g.input.touchActive) g.input.lock();
+      if (g.multiplayer?.ws?.readyState === WebSocket.OPEN) {
+        g.multiplayer.quickMatch(mode);
       }
     } else if (act === 'cinematic') {
       this.close();
@@ -427,7 +427,6 @@ export class Menu {
     } else if (act === 'tdm' || act === 'ffa' || act === 'gungame' || act === 'duel') {
       this.close();
       g.startMatch(act, g.selectedMap);
-      g.paused = false;
       if (!g.input.touchActive) g.input.lock();
     } else if (act === 'resume') {
       this.close(); g.paused = false;
@@ -446,6 +445,7 @@ export class Menu {
 
   renderPage() {
     const m = this.main;
+    this.el.classList.toggle('is-home-lobby', this.page === 'home' && !this.paused);
     if (this.page !== 'gunsmith') this._stopGunPreview();
     const pages = {
       settings: this.settingsHtml,
@@ -578,40 +578,216 @@ export class Menu {
   homeHtml() {
     const g = this.game;
     const isFirst = this.s.perspective === 'first';
-    const curMap = g.selectedMap || 'dockyard';
+    const curMap = g.selectedMap || 'airdrop';
     const friends = g.lobby?.friends || [];
     const online = new Set((g.multiplayer?.onlinePlayers || []).map((name) => name.toLowerCase()));
     const career = this.s.career;
     const mapName = curMap === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR';
+    const modeName = curMap === 'airdrop' ? 'BATTLE ROYALE' : 'CLASH SQUAD (TDM)';
     const playerName = g.lobby?.operatorName || 'GUEST OPERATOR';
     const playerAvatar = AVATARS.find((avatar) => avatar.id === this.operatorProfile?.avatar)?.symbol || 'AF';
-    const playerIdShort = this.operatorProfile?.playerId ? `AF-${this.operatorProfile.playerId.slice(0, 8).toUpperCase()}` : 'PLAYER';
-    return `<section class="home-lobby" aria-label="Deployment lobby">
-      <header class="home-topbar">
-        <div class="home-operator"><span class="home-avatar"><b>${playerAvatar}</b></span><span><small>${this.operatorProfile?.isGuest ? 'GUEST OPERATOR' : (this.operatorProfile?.name ? `SIGNED IN · ${esc(playerIdShort)}` : 'GUEST PROFILE')}</small><strong>${esc(this.operatorProfile?.name || playerName)}</strong></span><button type="button" class="home-profile-link" data-act="social">${this.operatorProfile?.name ? 'PROFILE' : 'ACCOUNT'}</button>${!this.operatorProfile?.isGuest && this.operatorProfile?.name ? '<button type="button" class="home-profile-link" data-signout>SIGN OUT</button>' : '<button type="button" class="home-profile-link" data-act="login">SIGN IN</button>'}</div>
-        ${this.operatorProfile?.name ? '' : '<div class="home-signin"><div id="googleSignInButton" class="google-signin-slot"></div><small data-auth-message role="status">CHECKING GOOGLE SIGN-IN…</small><div class="auth-name-slot"></div></div>'}
-        <div class="home-wallet" aria-label="Career summary"><span><small>LEVEL</small><b>${levelInfo(career.xp).lvl}</b></span><span><small>WINS</small><b>${career.wins}</b></span><span><small>ELIMS</small><b>${career.kills}</b></span><button type="button" class="home-ruby" data-act="events" aria-label="Ruby wallet and operation event">◆ ${this.progression.data.ruby.toLocaleString()} <small>RUBY</small></button><button type="button" data-act="social" aria-label="Friends and profile">♙ <i>${friends.length}</i></button></div>
+    const playerIdShort = this.operatorProfile?.playerId ? `AF-${this.operatorProfile.playerId.slice(0, 8).toUpperCase()}` : 'UID: 89421038';
+    const lvl = levelInfo(career.xp).lvl;
+
+    return `<section class="ff-lobby" aria-label="Atomic Frontline Battle Royale Lobby">
+      <!-- FREE FIRE TOP COMMAND BAR -->
+      <header class="ff-topbar">
+        <div class="ff-profile-card" data-act="social" role="button" tabindex="0" title="Operator Profile & Stats">
+          <div class="ff-avatar-frame">
+            <span class="ff-avatar-glyph">${playerAvatar}</span>
+            <span class="ff-heroic-badge">HEROIC</span>
+          </div>
+          <div class="ff-profile-meta">
+            <div class="ff-profile-topline">
+              <strong class="ff-callsign">${esc(this.operatorProfile?.name || playerName)}</strong>
+              <span class="ff-verify-chip">${this.operatorProfile?.isGuest ? 'GUEST' : '★ VERIFIED'}</span>
+            </div>
+            <div class="ff-profile-subline">
+              <span class="ff-lvl-pill">LV.${lvl}</span>
+              <span class="ff-uid-pill">${esc(playerIdShort)}</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="ff-event-ribbon">
+          <span class="ff-ribbon-flame">🔥</span>
+          <span class="ff-ribbon-text">SEASON 01 // BATTLE ROYALE · REDLINE WARZONE</span>
+        </div>
+
+        <div class="ff-currencies">
+          <div class="ff-curr-item ff-diamond" data-act="events" role="button" tabindex="0" title="Ruby Diamonds · Click for Armory Spin">
+            <span class="ff-curr-ico">💎</span>
+            <strong class="ff-curr-num">${this.progression.data.ruby.toLocaleString()}</strong>
+            <span class="ff-curr-add">＋</span>
+          </div>
+          <div class="ff-curr-item ff-gold" title="Combat Gold">
+            <span class="ff-curr-ico">🪙</span>
+            <strong class="ff-curr-num">${(career.score * 10 + 25000).toLocaleString()}</strong>
+          </div>
+          <button type="button" class="ff-settings-btn" data-act="settings" title="Settings" aria-label="Settings">
+            <span>⚙️</span>
+          </button>
+        </div>
       </header>
 
-      <aside class="home-friends" aria-label="Friends">
-        <div class="home-friends-head"><span>FRIENDS</span><button type="button" data-act="social" aria-label="Manage friends">＋</button></div>
-        ${friends.length ? `<div class="home-friends-list">${friends.slice(0, 5).map((friend) => {
-          const isOnline = online.has(String(friend.name).toLowerCase());
-          return `<div class="home-friend"><i class="${isOnline ? 'online' : ''}"></i><span><b>${esc(friend.name)}</b><small>${isOnline ? 'ONLINE' : 'OFFLINE'}</small></span>${isOnline ? `<button type="button" data-invite-lobby="${esc(friend.name)}">INVITE</button>` : ''}</div>`;
-        }).join('')}</div>` : '<p class="home-friends-empty">You haven\'t added any friends yet. Add friends by callsign to squad up.</p>'}
-        <button type="button" class="home-add-friends" data-act="social">FIND FRIENDS</button>
+      <!-- LEFT SIDEBAR: Events, Battle Pass & Lucky Spin -->
+      <aside class="ff-left-deck">
+        <div class="ff-widget ff-widget-pass" data-act="events" role="button" tabindex="0">
+          <div class="ff-widget-badge">TIER ${Math.min(50, lvl + 5)}</div>
+          <div class="ff-widget-content">
+            <span class="ff-widget-icon">🎫</span>
+            <div>
+              <strong>ATOMIC PASS</strong>
+              <small>ELITE SQUAD REWARDS</small>
+            </div>
+          </div>
+          <div class="ff-widget-progress"><i style="width: 72%"></i></div>
+        </div>
+
+        <div class="ff-widget ff-widget-spin" data-act="events" role="button" tabindex="0">
+          <div class="ff-spin-flare">FREE DRAW</div>
+          <div class="ff-widget-content">
+            <span class="ff-widget-icon">🎰</span>
+            <div>
+              <strong>REDLINE SPIN</strong>
+              <small>WIN WEAPON SKINS</small>
+            </div>
+          </div>
+        </div>
+
+        <div class="ff-widget ff-widget-ranked" data-act="social" role="button" tabindex="0">
+          <div class="ff-widget-content">
+            <span class="ff-widget-icon">🏆</span>
+            <div>
+              <strong>RANKED TIERS</strong>
+              <small>${career.wins} WINS · ${career.kills} KILLS</small>
+            </div>
+          </div>
+        </div>
       </aside>
 
-      <footer class="home-deploy-dock">
-        <div class="home-queue-label"><i></i><span>READY TO DEPLOY<small>SELECT YOUR BATTLEFIELD</small></span></div>
-        <div class="home-map-options" role="group" aria-label="Select map">
-          <button type="button" class="home-map-option ${curMap === 'dockyard' ? 'active' : ''}" data-choose-map="dockyard"><small>MAP 01</small><b>DOCKYARD</b></button>
-          <button type="button" class="home-map-option ${curMap === 'airdrop' ? 'active' : ''}" data-choose-map="airdrop"><small>MAP 02</small><b>AIRDROP WARZONE</b></button>
+      <!-- RIGHT SIDEBAR: Squad Formation & Friends -->
+      <aside class="ff-right-deck">
+        <div class="ff-squad-panel">
+          <div class="ff-squad-title">
+            <span>SQUAD FORMATION</span>
+            <small>SOLO / SQUAD (1/4)</small>
+          </div>
+          <div class="ff-squad-slots">
+            <div class="ff-squad-slot ff-slot-filled">
+              <span class="ff-slot-icon">👑</span>
+              <div class="ff-slot-data">
+                <strong>${esc(this.operatorProfile?.name || playerName)}</strong>
+                <small>LEADER · READY</small>
+              </div>
+            </div>
+            <div class="ff-squad-slot ff-slot-open" data-act="social" role="button" tabindex="0">
+              <span class="ff-slot-plus">＋</span>
+              <span>INVITE SQUADMATE</span>
+            </div>
+            <div class="ff-squad-slot ff-slot-open" data-act="social" role="button" tabindex="0">
+              <span class="ff-slot-plus">＋</span>
+              <span>INVITE SQUADMATE</span>
+            </div>
+            <div class="ff-squad-slot ff-slot-open" data-act="social" role="button" tabindex="0">
+              <span class="ff-slot-plus">＋</span>
+              <span>INVITE SQUADMATE</span>
+            </div>
+          </div>
         </div>
-        <div class="home-camera-choice" role="group" aria-label="Camera view"><button type="button" data-choose-persp="first" class="${isFirst ? 'active' : ''}">1P</button><button type="button" data-choose-persp="second" class="${!isFirst ? 'active' : ''}">3P</button></div>
-        <button type="button" class="home-loadout" data-act="gunsmith"><small>LOADOUT</small><b>${esc(WEAPONS[this.s.loadout.primary]?.name || 'RIFLE')}</b><span>CHANGE ›</span></button>
-        <button type="button" class="home-start" data-act="tdm"><span>START</span><small>TEAM DEATHMATCH · ${esc(mapName)}</small><b aria-hidden="true">▶</b></button>
+
+        <div class="ff-friends-mini">
+          <div class="ff-mini-head">
+            <span>ONLINE SQUADMATES</span>
+            <button type="button" class="ff-mini-add" data-act="social">＋</button>
+          </div>
+          <div class="ff-mini-list">
+            ${friends.length ? friends.slice(0, 4).map((friend) => {
+              const isOnline = online.has(String(friend.name).toLowerCase());
+              return `<div class="ff-mini-row">
+                <span class="ff-mini-dot ${isOnline ? 'online' : ''}"></span>
+                <span class="ff-mini-name">${esc(friend.name)}</span>
+                ${isOnline ? `<button type="button" class="ff-mini-invite" data-invite-lobby="${esc(friend.name)}">INVITE</button>` : '<small class="ff-mini-off">OFFLINE</small>'}
+              </div>`;
+            }).join('') : '<p class="ff-mini-empty">No teammates online. Add friends by callsign!</p>'}
+          </div>
+        </div>
+      </aside>
+
+      <!-- BOTTOM BAR: Mode Select, Camera View, Loadout & START Button -->
+      <footer class="ff-bottom-command">
+        <div class="ff-mode-selector">
+          <div class="ff-mode-banner">
+            <span class="ff-mode-icon">${curMap === 'airdrop' ? '🪂' : '🎖️'}</span>
+            <div class="ff-mode-info">
+              <span class="ff-mode-type">${modeName}</span>
+              <strong class="ff-mode-title">${mapName}</strong>
+            </div>
+          </div>
+          <div class="ff-map-buttons">
+            <button type="button" class="ff-map-btn ${curMap === 'airdrop' ? 'active' : ''}" data-choose-map="airdrop">
+              <span>BATTLE ROYALE</span>
+              <small>AIRDROP WARZONE (340m)</small>
+            </button>
+            <button type="button" class="ff-map-btn ${curMap === 'dockyard' ? 'active' : ''}" data-choose-map="dockyard">
+              <span>CLASH SQUAD</span>
+              <small>DOCKYARD HARBOR (TDM)</small>
+            </button>
+          </div>
+        </div>
+
+        <div class="ff-quick-dock">
+          <div class="ff-persp-dock" role="group" aria-label="Perspective View">
+            <button type="button" class="${isFirst ? 'active' : ''}" data-choose-persp="first">1P FPP</button>
+            <button type="button" class="${!isFirst ? 'active' : ''}" data-choose-persp="second">3P TPP</button>
+          </div>
+          <button type="button" class="ff-armory-dock" data-act="gunsmith" title="Equip Weapons in Gunsmith">
+            <span class="ff-armory-ico">🔫</span>
+            <div class="ff-armory-txt">
+              <small>EQUIPPED WEAPON</small>
+              <b>${esc(WEAPONS[this.s.loadout.primary]?.name || 'ASSAULT RIFLE')}</b>
+            </div>
+          </button>
+        </div>
+
+        <!-- GIANT FREE FIRE AMBER-GOLD START BUTTON -->
+        <button type="button" class="ff-start-btn" data-act="start">
+          <div class="ff-start-pulse"></div>
+          <div class="ff-start-body">
+            <strong class="ff-start-txt">START</strong>
+            <span class="ff-start-desc">READY FOR BATTLE</span>
+          </div>
+          <span class="ff-start-icon">▶</span>
+        </button>
       </footer>
+
+      <!-- FREE FIRE BOTTOM DOCK NAVIGATION -->
+      <nav class="ff-bottom-nav">
+        <button type="button" class="ff-nav-item active" data-act="home">
+          <span class="ff-nav-glyph">🏠</span>
+          <span class="ff-nav-txt">LOBBY</span>
+        </button>
+        <button type="button" class="ff-nav-item" data-act="gunsmith">
+          <span class="ff-nav-glyph">⚔️</span>
+          <span class="ff-nav-txt">ARMORY</span>
+        </button>
+        <button type="button" class="ff-nav-item" data-act="multiplayer">
+          <span class="ff-nav-glyph">🌐</span>
+          <span class="ff-nav-txt">MULTIPLAYER</span>
+        </button>
+        <button type="button" class="ff-nav-item" data-act="events">
+          <span class="ff-nav-glyph">💎</span>
+          <span class="ff-nav-txt">VAULT & SPIN</span>
+        </button>
+        <button type="button" class="ff-nav-item" data-act="social">
+          <span class="ff-nav-glyph">👥</span>
+          <span class="ff-nav-txt">FRIENDS</span>
+        </button>
+        <button type="button" class="ff-nav-item" data-act="settings">
+          <span class="ff-nav-glyph">⚙️</span>
+          <span class="ff-nav-txt">SETTINGS</span>
+        </button>
+      </nav>
     </section>`;
   }
 
@@ -938,6 +1114,12 @@ export class Menu {
         const mapKey = btn.dataset.chooseMap;
         g.selectedMap = mapKey;
         m.querySelectorAll('[data-choose-map]').forEach((b) => b.classList.toggle('active', b.dataset.chooseMap === mapKey));
+        const title = m.querySelector('.ff-mode-title');
+        if (title) title.textContent = mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR';
+        const type = m.querySelector('.ff-mode-type');
+        if (type) type.textContent = mapKey === 'airdrop' ? 'BATTLE ROYALE' : 'CLASH SQUAD (TDM)';
+        const icon = m.querySelector('.ff-mode-icon');
+        if (icon) icon.textContent = mapKey === 'airdrop' ? '🪂' : '🎖️';
         const pill = m.querySelector('.active-map-pill');
         if (pill) pill.textContent = `CURRENT: ${mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR'}`;
         g.audio?.ui('click');

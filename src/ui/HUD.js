@@ -431,8 +431,7 @@ export class HUD {
     const hpv = Math.max(0, p.health);
     this.ghostHp = hpv >= this.ghostHp ? hpv : Math.max(hpv, this.ghostHp - dt * (g.time - p.lastDamageTime > 0.5 ? 60 : 0));
     this._set(this.el.hp, 'hp', 'text', String(Math.ceil(hpv)));
-    const suppliesLabel = `H MEDKIT ${g.supplies?.medkit ?? 0} · J BANDAGE ${g.supplies?.bandage ?? 0}`;
-    this._set(this.el.supplies, 'supplies', 'text', suppliesLabel);
+    // Supply counts are drawn by the quick-slot widgets (updateInventory); there is no separate supplies label.
     this._set(this.el.hfill, 'hf', 'transform', `scaleX(${(hpv / p.maxHealth).toFixed(3)})`);
     this._set(this.el.hghost, 'hg', 'transform', `scaleX(${(this.ghostHp / p.maxHealth).toFixed(3)})`);
     const lowCls = p.health < 65 ? 'crit' : p.health < 100 ? 'low' : '';

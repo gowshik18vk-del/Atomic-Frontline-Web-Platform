@@ -235,10 +235,25 @@ export class Multiplayer {
   quickMatch(mode = 'tdm') {
     this.selectedMode = mode;
     this.isQuickMatch = true;
-    this.setPlayerName(this.panel.querySelector('[data-name]').value);
+    this.setPlayerName(this.panel.querySelector('[data-name]')?.value || this.playerName);
     this.status(`Finding public ${mode.toUpperCase()} match...`);
 
+    let didLaunch = false;
+    const fallbackTimer = setTimeout(() => {
+      if (!didLaunch && (!this.ws || this.ws.readyState !== WebSocket.OPEN)) {
+        didLaunch = true;
+        this.status('Matchmaking server busy · Deploying local combat simulation');
+        this.close();
+        this.g.menu?.close();
+        this.g.startMatch(mode, this.g.selectedMap);
+        if (!this.g.input.touchActive) this.g.input.lock();
+        this.g.hud?.banner('COMBAT DEPLOYED', `${mode.toUpperCase()} · LIVE FIRE ACTIVE`, 3.0, 'ally');
+      }
+    }, 2800);
+
     const proceed = () => {
+      clearTimeout(fallbackTimer);
+      didLaunch = true;
       this.ws.send(JSON.stringify({ type: 'quick-match', mode, name: this.playerName, mapKey: this.g.selectedMap }));
     };
 

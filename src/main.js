@@ -92,22 +92,22 @@ function setCategory(stage) {
   categoryEl.textContent = STAGE_CATEGORY.find(([re]) => re.test(stage || ''))?.[1] || 'SYSTEM BOOT';
 }
 
-const TIPS = [
-  'Explore the battlefield before engaging.',
-  'Stay aware of your surroundings at all times.',
-  'Teamwork improves your chances of victory.',
-  'Learn the map and discover high-ground strategic locations.',
-  'Switch between First-Person [1P] and Over-The-Shoulder [2P] anytime with [P] or [X].',
-  'Double-tap Shift to tactical sprint, then press C to slide behind cover.',
-  'Wood, plaster, and thin sheet metal can be penetrated by rifle rounds.',
-  'Four kills without dying calls in a tactical UAV scanner.',
-  'Tactical reloads keep a live round chambered and are faster than dry reloads.',
-  'Bots listen for footsteps and gunfire. Walk with Alt or crouch to remain silent.',
-  'In 2P shooting mode, your character equips the Hero Operative armor and custom rifle.',
-];
+// Easy-to-tune loading screen behavior and rotating tactical tips.
+const LOADER = {
+  tips: [
+    'Stay alert. The front line never sleeps.',
+    'Hold the line. Every second counts.',
+    'Upgrade your defenses before the next wave.',
+    'Fortune favors the prepared.',
+  ],
+  tipIntervalMs: 3000,
+  safetyTimeoutMs: 120000,
+  completionPauseMs: 400,
+  smoothing: 7.5,
+};
 
-let tipIndex = Math.floor(Math.random() * TIPS.length);
-if (tipTextEl) tipTextEl.textContent = TIPS[tipIndex];
+let tipIndex = 0;
+if (tipTextEl) tipTextEl.textContent = LOADER.tips[tipIndex];
 
 let tipTimer = null;
 function startTipRotation() {
@@ -120,7 +120,7 @@ function startTipRotation() {
       tipTextEl.textContent = TIPS[tipIndex];
       tipTextEl.classList.remove('fading');
     }, 350);
-  }, 4200);
+  }, LOADER.tipIntervalMs);
 }
 
 function stopTipRotation() {
@@ -131,6 +131,36 @@ function stopTipRotation() {
 }
 
 startTipRotation();
+
+// Real progress is smoothed toward a monotonic target; the text and fill share one value.
+let progressTarget = 0;
+let displayedProgress = 0;
+let progressFrame = 0;
+function setProgressTarget(value) {
+  progressTarget = Math.max(progressTarget, Math.min(100, Math.max(0, value)));
+}
+function updateLoaderProgress(now) {
+  const dt = Math.min(0.05, Math.max(0, (now - (updateLoaderProgress.lastTime || now)) / 1000));
+  updateLoaderProgress.lastTime = now;
+  displayedProgress += (progressTarget - displayedProgress) * (1 - Math.exp(-LOADER.smoothing * dt));
+  if (progressTarget - displayedProgress < 0.08) displayedProgress = progressTarget;
+  const value = Math.floor(displayedProgress);
+  if (barFill) barFill.style.width = `${displayedProgress}%`;
+  if (percentEl) percentEl.textContent = `${value}%`;
+  if (progressTrack) progressTrack.setAttribute('aria-valuenow', String(value));
+  progressFrame = requestAnimationFrame(updateLoaderProgress);
+}
+progressFrame = requestAnimationFrame(updateLoaderProgress);
+function resetLoaderProgress() {
+  cancelAnimationFrame(progressFrame);
+  progressTarget = 0;
+  displayedProgress = 0;
+  updateLoaderProgress.lastTime = 0;
+  if (barFill) barFill.style.width = '0%';
+  if (percentEl) percentEl.textContent = '0%';
+  if (progressTrack) progressTrack.setAttribute('aria-valuenow', '0');
+  progressFrame = requestAnimationFrame(updateLoaderProgress);
+}
 
 let game = new Game(canvas, settings);
 window.__game = game;
@@ -161,21 +191,24 @@ async function dismissLoader() {
 }
 
 async function boot() {
+  resetLoaderProgress();
   if (errorBoxEl) errorBoxEl.style.display = 'none';
   if (loading) loading.classList.remove('is-finishing');
 
   try {
-    await game.init((p, stage, detail) => {
+    let timeoutId;
+    await Promise.race([
+      game.init((p, stage, detail) => {
       // The last 4% is the device warm-up in boot() (see below): engine init reports 1.0, but the loader is not
       // actually done until the shaders are compiled.
-      const value = Math.max(0, Math.min(96, Math.round(p * 100)));
-      if (barFill) barFill.style.width = `${value}%`;
-      if (percentEl) percentEl.textContent = String(value);
-      if (progressTrack) progressTrack.setAttribute('aria-valuenow', String(value));
+      const value = Math.max(0, Math.min(96, p * 96));
+      setProgressTarget(value);
       if (stageTextEl && stage) stageTextEl.textContent = stage;
       if (stageDetailEl && detail) stageDetailEl.textContent = detail;
       setCategory(stage);
-    });
+      }),
+      new Promise((_, reject) => { timeoutId = setTimeout(() => reject(new Error('Loading timed out. Check your connection or graphics setup, then retry.')), LOADER.safetyTimeoutMs); }),
+    ]).finally(() => clearTimeout(timeoutId));
   } catch (e) {
     console.error('Game initialization failed:', e);
     stopTipRotation();
@@ -189,9 +222,7 @@ async function boot() {
     if (btnRetryEl) {
       btnRetryEl.onclick = () => {
         errorBoxEl.style.display = 'none';
-        if (barFill) barFill.style.width = '0%';
-        if (percentEl) percentEl.textContent = '0';
-        if (progressTrack) progressTrack.setAttribute('aria-valuenow', '0');
+        resetLoaderProgress();
         if (stageTextEl) stageTextEl.textContent = 'INITIALIZING GAME ENGINE';
         if (stageDetailEl) stageDetailEl.textContent = 'Retrying engine initialization...';
         setCategory('SYSTEM BOOT');
@@ -203,9 +234,7 @@ async function boot() {
   }
 
   // Ensure full 100% completion is shown smoothly
-  if (barFill) barFill.style.width = '100%';
-  if (percentEl) percentEl.textContent = '100';
-  if (progressTrack) progressTrack.setAttribute('aria-valuenow', '100');
+  setProgressTarget(96);
   if (stageTextEl) stageTextEl.textContent = 'FINALIZING';
   if (stageDetailEl) stageDetailEl.textContent = 'Deployment ready. Welcome to Atomic Frontline.';
   setCategory('DEPLOYMENT');
@@ -228,19 +257,23 @@ async function boot() {
   // fades. (It must run after menu.open(): the menu positions the camera, and anything outside that frustum is not
   // compiled by these draws.)
   await game.warmShaders((ratio) => {
-    const pct = 96 + Math.round(ratio * 4);
-    if (barFill) barFill.style.width = `${pct}%`;
-    if (percentEl) percentEl.textContent = String(pct);
-    if (progressTrack) progressTrack.setAttribute('aria-valuenow', String(pct));
+    const pct = 96 + ratio * 4;
+    setProgressTarget(pct);
     if (stageTextEl) stageTextEl.textContent = 'FINALIZING';
     if (stageDetailEl) stageDetailEl.textContent = `Compiling shaders for this device… ${Math.round(ratio * 100)}%`;
     setCategory('DEPLOYMENT');
   });
 
-  if (barFill) barFill.style.width = '100%';
-  if (percentEl) percentEl.textContent = '100';
-  if (progressTrack) progressTrack.setAttribute('aria-valuenow', '100');
+  setProgressTarget(100);
   if (stageDetailEl) stageDetailEl.textContent = 'Deployment ready. Welcome to Atomic Frontline.';
+
+  // Hold at full for a brief beat before the existing fade into the menu.
+  await new Promise((resolve) => {
+    const waitForFull = () => displayedProgress >= 100 ? resolve() : requestAnimationFrame(waitForFull);
+    waitForFull();
+  });
+  cancelAnimationFrame(progressFrame);
+  await new Promise((resolve) => setTimeout(resolve, LOADER.completionPauseMs));
 
   game.finishStartup();
 
@@ -311,7 +344,7 @@ async function boot() {
   requestAnimationFrame(frame);
 
   // Dismiss only after a real frame has been drawn underneath the loader, so the reveal is never a black gap.
-  dismissLoader();
+  await dismissLoader();
 }
 
 boot();

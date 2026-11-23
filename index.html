@@ -16,7 +16,7 @@
   <div id="loading" role="status" aria-label="Loading Atomic Frontline">
     <!-- Cinematic background: squad key art with film grade (graceful dark fallback if art is absent) -->
     <div class="cine-bg" aria-hidden="true">
-      <img class="cine-img" id="cineImg" src="./assets/loading-squad.jpg" alt="" draggable="false" />
+      <img class="cine-img" id="cineImg" src="./assets/loading_bg.png" alt="" draggable="false" />
       <div class="cine-grade"></div>
       <div class="cine-vignette"></div>
       <div class="cine-grain"></div>
@@ -25,53 +25,16 @@
     <!-- Interface frame -->
     <div class="loader-frame">
       <!-- TOP LEFT: brand / TOP RIGHT: version + connection -->
-      <header class="lf-top">
-        <div class="lf-brand">
-          <svg class="lf-emblem" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 2.6 L20.8 20.4 H15.2 L12 13.6 L8.8 20.4 H3.2 Z" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" />
-            <circle cx="12" cy="8.6" r="1.45" fill="currentColor" />
-          </svg>
-          <div class="lf-brand-text">
-            <span class="lf-title">ATOMIC <b>FRONTLINE</b></span>
-            <span class="lf-sub">TACTICAL OPERATIONS</span>
-          </div>
+      <section class="loader-content" aria-label="Game loading progress">
+        <div class="loader-tip" id="loaderTipText" aria-live="polite"></div>
+        <div class="loader-bar-head"><span class="loader-label">LOADING<span class="loading-dots" aria-hidden="true"></span></span></div>
+        <div class="loader-track" role="progressbar" aria-label="Loading Atomic Frontline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loaderProgressTrack">
+          <div class="loader-fill" id="loaderBarFill"><span class="loader-stripes" aria-hidden="true"></span></div>
+          <span class="loader-pct" id="loaderPercent">0%</span>
         </div>
-        <div class="lf-status">
-          <span class="lf-conn" id="loaderConn"><i class="lf-dot"></i><span id="loaderConnText">ONLINE</span></span>
-          <span class="lf-sep" aria-hidden="true"></span>
-          <span class="lf-version" id="loaderVersion">VER 1.0.0</span>
-        </div>
-      </header>
-
-      <!-- CENTER: key art stays visually dominant — deliberately empty -->
-
-      <!-- BOTTOM: initialization status -->
-      <div class="lf-bottom">
-        <div class="lf-cols">
-          <div class="lf-left">
-            <span class="lf-category" id="loaderCategory">SYSTEM BOOT</span>
-            <strong class="lf-stage" id="loaderStageText">INITIALIZING GAME ENGINE</strong>
-            <span class="lf-detail" id="loaderStageDetail">Setting up WebGL 2.0 renderer...</span>
-            <span class="lf-tip"><i class="lf-tip-tag">INTEL</i><span id="loaderTipText">Explore the battlefield before engaging.</span></span>
-          </div>
-          <div class="lf-right">
-            <span class="lf-tech" id="loaderTechInfo">WEBGL 2.0</span>
-            <span class="lf-server" id="loaderServerStatus">SERVICES — STANDBY</span>
-            <span class="lf-build">BUILD <span id="loaderBuild">1.0.0</span></span>
-          </div>
-        </div>
-
-        <!-- Progress meta + hairline track pinned to the bottom edge -->
-        <div class="lf-progress">
-          <div class="lf-progress-meta">
-            <span class="lf-progress-label">DEPLOYMENT</span>
-            <span class="lf-pct"><b id="loaderPercent">0</b><i>%</i></span>
-          </div>
-          <div class="lf-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loaderProgressTrack">
-            <div class="lf-fill" id="loaderBarFill"></div>
-          </div>
-        </div>
-      </div>
+        <div class="loader-detail" id="loaderStageDetail">Preparing the battlefield…</div>
+      </section>
+      <span class="lf-version" id="loaderVersion" aria-hidden="true">VER 1.0.0</span>
 
       <!-- Error state with retry -->
       <div class="lf-error" id="loaderErrorBox" style="display:none">

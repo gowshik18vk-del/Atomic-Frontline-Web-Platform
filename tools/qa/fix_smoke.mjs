@@ -87,7 +87,8 @@ const check = (name, cond, detail) => { if (cond) console.log('PASS', name, deta
 
 check('gungame starts live', results.gungame?.state === 'live' && results.gungame?.started === true && !!results.gungame?.weapon, JSON.stringify(results.gungame));
 check('duel stays 1v1 (no wave bots)', results.duel?.before === 1 && results.duel?.after === 1, JSON.stringify(results.duel));
-check('bandage does not damage', results.bandage?.started === true && results.bandage?.damaged === false && results.bandage?.health >= 150, JSON.stringify(results.bandage));
+// Regen pushes health to ~190 during the channel; the bandage must leave it there (> 150), not cap it down to 150.
+check('bandage does not damage', results.bandage?.started === true && results.bandage?.damaged === false && results.bandage?.health > 150, JSON.stringify(results.bandage));
 check('third-person switch completes', results.tps_switch?.slot === 1 && results.tps_switch?.current === results.tps_switch?.inv1 && results.tps_switch?.holstering === false, JSON.stringify(results.tps_switch));
 check('zone first ring targets 110m', results.zone?.active === true && results.zone?.targetRadius === 110 && results.zone?.currentRadius === 160, JSON.stringify(results.zone));
 

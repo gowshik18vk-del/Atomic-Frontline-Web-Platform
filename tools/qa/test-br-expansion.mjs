@@ -66,6 +66,7 @@ const mockGameSpawn = {
   started: true,
   settings: { botCount: 4 },
   match: { state: 'live' },
+  selectedMap: 'airdrop',
   mode: { teams: false },
   bots: [
     { alive: true, spawn: () => {}, model: {} },

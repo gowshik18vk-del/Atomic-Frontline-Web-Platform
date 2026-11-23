@@ -235,9 +235,13 @@ export class Player {
 
     // --- Jump / vault / mantle ---
     const coyote = this.time - this.lastGroundedTime < 0.15;
+    // A slide lives on the ground only. Sliding off a ledge must end the slide once past the ground-flicker
+    // tolerance: otherwise maxSpeed stays 0 (zero air control) for the whole fall, the slideTimer freezes and
+    // resumes on landing, and the slide-jump branch below fires a full boost in mid-air (an unintended double jump).
+    if (this.sliding && !this.grounded && this.time - this.lastGroundedTime > 0.12) this._endSlide();
     if (cmd.jumpPressed) {
       if (this.tryMantle(true)) return;
-      if (this.sliding) {
+      if (this.sliding && (this.grounded || coyote)) {
         this._endSlide();
         this._jump(1.0);
       } else if (this.grounded || coyote) {

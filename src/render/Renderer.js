@@ -212,6 +212,11 @@ export class Renderer {
       canvas, antialias: false, stencil: false, depth: true, powerPreference: 'high-performance',
     });
     const r = this.renderer;
+    // Load-time perf: three's program diagnostics (WebGLProgram.onFirstUse) call gl.getProgramInfoLog /
+    // getProgramParameter(LINK_STATUS) the first time a program is bound, which forces a *synchronous* wait on
+    // ANGLE/D3D11 for every single program. Measured on an AMD iGPU: the first frame blocked the main thread for
+    // 28.4 s. Diagnostic logs are a development concern; keep them only on the dev server or on explicit request.
+    r.debug.checkShaderErrors = import.meta.env.DEV || window.__qaShaderChecks === true;
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NoToneMapping; // tonemapping happens in post
     r.shadowMap.enabled = true;
@@ -350,7 +355,13 @@ export class Renderer {
     // Chrome/ANGLE: "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, …)"; Safari masks it as "Apple GPU" (Mac and iOS).
     const apple = !isMobileDevice && /apple m\d|apple gpu/i.test(name) && !/mac/i.test(navigator.platform || '');
     const mobile = isMobileDevice || (!apple && /mali|adreno|powervr|apple gpu/i.test(name));
-    const integrated = apple || /intel|uhd graphics|iris|radeon\(tm\) graphics|radeon graphics|vega \d+ graphics/i.test(name);
+    // AMD iGPUs report as "AMD Radeon (TM) Graphics" — with a space before "(TM)" on some drivers — while
+    // discrete cards report a model ("Radeon RX 7900 XTX"). Match the iGPU family explicitly and require a
+    // model number for discrete Radeon, so an APU is never handed the High + FSR Quality preset it cannot run.
+    const amdIgpu = /radeon\s*\(tm\)\s*graphics|radeon graphics|vega \d+ graphics/i.test(name);
+    // Intel Arc is a discrete GPU even though its name contains "Intel(R) Arc(TM)".
+    const intelDiscrete = /arc\(tm\)/i.test(name);
+    const integrated = apple || amdIgpu || (/intel|uhd graphics|iris/i.test(name) && !intelDiscrete);
     const tier = software || mobile ? 0 : integrated ? 1 : 2;
     this.gpuInfo = { name, tier, software, mobile, integrated, apple };
     if (window.__qaFixedDt || navigator.webdriver) return;
@@ -372,6 +383,11 @@ export class Renderer {
     // Apple GPUs (ANGLE-Metal) on auto quality: skip the viewmodel probe's GPU→CPU readback and the extra viewmodel
     // shadow pass — both stall a tile-based GPU far more than they cost on desktop (gun falls back to hemi + rim + local lights).
     if (this.gpuInfo?.apple && s.qualityAuto !== false) { f.probe = 0; f.vmShadow = 0; }
+    // Integrated GPUs on auto quality: the N8AO pass is by far the most expensive thing in the frame. Measured on an
+    // AMD Radeon (TM) Graphics iGPU at 960x600: AO on = 23.6 ms/frame (29.6 fps), AO off = 12.7 ms (44.4 fps), and
+    // AO off + probe off = 10.9 ms (59.5 fps). Lowering the AO *quality* or resolution barely helped (23.2 ms /
+    // 24.8 ms) — only removing the pass did — so the iGPU default drops it and keeps the rest of the look.
+    if (this.gpuInfo?.integrated && s.qualityAuto !== false) { f.ao = null; f.probe = 0; f.vmShadow = 0; }
     const lvl = s.qualityAuto !== false && s.adaptiveQuality !== false ? Math.min(ADAPTIVE_STEPS.length, s.adaptiveLevel | 0) : 0;
     for (let i = 0; i < lvl; i++) Object.assign(f, ADAPTIVE_STEPS[i].apply(f, s));
     return Object.assign(f, this.bench);

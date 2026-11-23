@@ -1,5 +1,3 @@
-# Atomic Frontline
-
 A locally runnable, full 3D first-person shooter built with Three.js, Rapier physics, and Recast/Detour bot navigation. The scene includes an industrial depot, warehouse interiors, catwalks, office buildings, container yard, weather, smoke, lighting, animated soldiers, and squad bots that react to sight and sound and use cover.
 
 ## Run on Windows

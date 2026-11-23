@@ -1,4 +1,3 @@
-import { prepareAuth } from '../auth/firebase.js';
 import * as THREE from 'three';
 import { Renderer } from '../render/Renderer.js';
 import { Effects } from '../render/Effects.js';
@@ -120,12 +119,10 @@ export class Game {
 
     // Stage 3: LOADING PLAYER DATA
     onProgress?.(0.76, 'LOADING PLAYER DATA', 'Validating operator profile and combat loadout...');
-    try {
-      if (typeof prepareAuth === 'function') {
-        await prepareAuth().catch(() => {});
-      }
-    } catch (_) {}
-    onProgress?.(0.82, 'LOADING PLAYER DATA', 'Player profile and custom configurations loaded.');
+    // Firebase session restore (setPersistence + getRedirectResult) is a network round trip and is NOT needed to
+    // build the world. Menu._initializeAuth() performs the very same restore once the menu exists, so waiting for
+    // it here only delayed the loader by one request.
+    onProgress?.(0.80, 'LOADING PLAYER DATA', 'Player profile and custom configurations loaded.');
 
     // Stage 4: PREPARING ENVIRONMENT
     onProgress?.(0.84, 'PREPARING ENVIRONMENT', 'Constructing sector architecture and tactical props...');
@@ -200,21 +197,69 @@ export class Game {
     onProgress?.(0.98, 'FINALIZING', 'Pre-compiling shaders and calibrating viewports...');
     this.level.applyInteriorOcclusion();
     this.renderer.primeShadows();
+    this.perf.mark('systems');
     setInterval(lodCacheSave, 10000); // persist newly computed LODs (menu, match start) in the background (perf)
-    this.gunModels.loadRest().then(() => { this._rigsReady = true; });
 
     onProgress?.(1.0, 'FINALIZING', 'Deployment ready. Welcome to Atomic Frontline.');
   }
 
+  /**
+   * Warm the GPU pipeline for the camera that is actually on screen.
+   *
+   * Measured on ANGLE/D3D11 (AMD Radeon iGPU, `tools/qa/load_poll_probe.mjs`): `KHR_parallel_shader_compile`
+   * reports a program as COMPLETE once the GLSL→HLSL translation is done, but the D3D shader object is only built
+   * on first *use* — 95 first uses cost 32 s of `getProgramParameter(ACTIVE_UNIFORMS)` blocking, i.e. the first
+   * drawn frame froze the main thread for 28–34 s *after* the loader had already been removed.
+   * `renderer.compileAsync()` returns early on this driver, so it cannot help.
+   *
+   * Draw the scene through the real composer (world + viewmodel + post) in chunks so the progress bar keeps
+   * moving, and call it only once the menu has positioned the camera (main.js) — otherwise the frustum culls the
+   * very materials that the first real frame needs.
+   */
+  async warmShaders(onProgress, budgetMs = 90000) {
+    const R = this.renderer, rr = R.renderer, sm = rr.shadowMap;
+    const meshes = [];
+    R.scene.traverse((o) => {
+      if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.visible) meshes.push(o);
+    });
+    if (!meshes.length) { this.perf.mark('shaders compiled'); return; }
+    const prevAuto = sm.autoUpdate;
+    const t0 = performance.now();
+    // Shadow maps were primed in init; do not re-render them for every chunk.
+    sm.autoUpdate = false; sm.needsUpdate = false;
+    const chunk = Math.max(8, Math.ceil(meshes.length / 14));
+    try {
+      for (const o of meshes) o.visible = false;
+      for (let i = 0; i < meshes.length; i += chunk) {
+        const end = Math.min(i + chunk, meshes.length);
+        for (let k = i; k < end; k++) meshes[k].visible = true;
+        R.composer.render(0);
+        for (let k = i; k < end; k++) meshes[k].visible = false;
+        onProgress?.(end / meshes.length);
+        await new Promise((r) => requestAnimationFrame(() => r()));
+        if (performance.now() - t0 > budgetMs) {
+          console.warn('shader warmup budget exceeded; remaining programs will compile on first use');
+          break;
+        }
+      }
+      // Final full frame with everything visible: this is the state the player's first frame sees.
+      for (const o of meshes) o.visible = true;
+      R.composer.render(0);
+    } catch (error) {
+      console.warn('shader warmup failed', error);
+    } finally {
+      for (const o of meshes) o.visible = true;
+      sm.autoUpdate = prevAuto;
+      this.perf.mark('shaders compiled');
+    }
+    onProgress?.(1);
+  }
+
   finishStartup() {
+    // 13 MB of first-person weapon rigs and ~74 audio samples are not needed to show the menu; start them only
+    // after the loader is gone so they never compete with the critical path.
     this.gunModels?.loadRest?.().then(() => { this._rigsReady = true; }).catch(() => {});
     this.loadSounds().catch((error) => console.warn('sound warmup failed', error));
-    setTimeout(() => {
-      const R = this.renderer, rr = R.renderer;
-      Promise.all([rr.compileAsync(R.scene, R.camera), rr.compileAsync(R.viewScene, R.viewCamera)])
-        .then(() => this.perf.mark('shaders compiled'))
-        .catch((error) => console.warn('shader warmup failed', error));
-    }, 1200);
   }
 
   async loadSounds() {
@@ -364,7 +409,10 @@ export class Game {
     this.lootDrops?.reset();
     this.inventorySystem?.reset();
     this.match.start(modeKey);
-    this.spawnManager?.startMatch(modeKey);
+    // Wave progression belongs to the Warzone (airdrop) map only. Running it in classic modes corrupted them:
+    // a 1v1 Duel turned into 1v7 after the first kill, and Dockyard TDM counted friendly bots as "hostiles".
+    if (this.selectedMap === 'airdrop') this.spawnManager?.startMatch(modeKey);
+    else this.spawnManager?.reset();
     if (this.selectedMap === 'airdrop') {
       this.zoneCircle?.start(new THREE.Vector2(110, 0));
     } else {
@@ -441,9 +489,12 @@ export class Game {
   equipGunGameWeapon(weaponId) {
     const wdef = WEAPONS[weaponId];
     if (!wdef) return;
-    const newW = new Weapon(this, weaponId, {});
+    // Weapon's signature is (id, loadout, owner) — see buildLoadout. Passing the Game instance as `id` made
+    // computeStats look up WEAPONS[game] (undefined) and throw, aborting Gun Game before the match went live.
+    const newW = new Weapon(weaponId, {}, this.player);
     this._wireWeapon(newW);
     this.inventory[0] = newW;
+    this.slot = 0; // currentWeapon is inventory[0]; keep the slot keys / wheel in sync
     this.currentWeapon = newW;
     this.player.weapon = newW;
     this.viewmodel.setWeapon(newW);
@@ -710,6 +761,8 @@ export class Game {
 
   _meleeHit() {
     const p = this.player, cam = this.renderer.camera;
+    // The hit lands 160 ms after the press; the player may have died, paused or left the match in that window.
+    if (!p.alive || this.paused || !this.started) return;
     const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion);
     for (const b of this.bots) {
       if (!b.alive || (this.mode.teams && b.team === p.team)) continue;
@@ -733,16 +786,24 @@ export class Game {
     if (i === this.slot || !this.inventory[i] || !this.player.alive || this.viewmodel.holstering) return;
     this.currentWeapon.cancelReload();
     if (this.currentWeapon.state === 'reload') this.currentWeapon._setState('idle');
-    // Holster (lower-out) first, then swap; the new weapon's equip plays the draw.
-    this.currentWeapon._setState('equip', 1); // no firing / ADS while lowering
-    this.viewmodel.holster(() => {
+    const swap = () => {
       this.slot = i;
       this.currentWeapon = this.inventory[i];
       this.player.weapon = this.currentWeapon;
       this.playerModel?.attachWeapon?.(this.player);
       this.viewmodel.setWeapon(this.currentWeapon);
       this.currentWeapon.equip();
-    });
+    };
+    // The holster timer only advances inside ViewModel.update, which the loop runs in first person only. In
+    // over-shoulder view (or the cinematic overview) queueing it would never finish: holstering stays true forever
+    // and every later switch is rejected by the guard above. Swap immediately outside first person instead.
+    if (this.perspective === 'first' && !this.cinematicOverview?.active) {
+      // Holster (lower-out) first, then swap; the new weapon's equip plays the draw.
+      this.currentWeapon._setState('equip', 1); // no firing / ADS while lowering
+      this.viewmodel.holster(swap);
+    } else {
+      swap();
+    }
   }
 
   // ------------------------------------------------------------------ main loop
@@ -811,7 +872,7 @@ export class Game {
         // Weapon actions.
         if (inp.justPressed('slot1')) this.switchSlot(0);
         if (inp.justPressed('slot2')) this.switchSlot(1);
-        if (m.wheel) this.switchSlot((this.slot + (m.wheel > 0 ? 1 : 1)) % 2);
+        if (m.wheel) this.switchSlot((this.slot + (m.wheel > 0 ? 1 : -1) + this.inventory.length) % this.inventory.length);
         if (inp.justPressed('perspective')) this.togglePerspective();
         if (inp.justPressed('fireMode')) w.cycleMode();
         if (inp.justPressed('inspect')) w.inspect();
@@ -836,9 +897,11 @@ export class Game {
         }
         if (inp.down.has('Mouse1') && inp.pressed.has('Mouse1') && w.stats.variable) w.toggleZoom();
         const winput = {
-          fire: inp.is('fire'), firePressed: inp.justPressed('fire'), aim: cmd.aim && !p.mantle,
+          // Block fire AND aim while holstering: the old weapon is put in the cancellable 'equip' state, so holding
+          // fire/aim would otherwise flip it back to idle and shoot / ADS from a gun that is being lowered.
+          fire: inp.is('fire'), firePressed: inp.justPressed('fire'), aim: cmd.aim && !p.mantle && !this.viewmodel.holstering,
           sprinting: p.sprinting || !!p.mantle, reloadPressed: inp.justPressed('reload'), mantling: !!p.mantle,
-          canFire: !p.mantle && p.spawnProtect <= 1.3,
+          canFire: !p.mantle && p.spawnProtect <= 1.3 && !this.viewmodel.holstering,
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
         };
         if (winput.firePressed && p.spawnProtect > 0) p.spawnProtect = 0; // firing cancels spawn protection
@@ -858,7 +921,11 @@ export class Game {
           const k = this.deathInfo.killer.head;
           const d = k.sub(this.renderer.camera.position);
           const ty = Math.atan2(-d.x, -d.z), tp = Math.atan2(d.y, Math.hypot(d.x, d.z));
-          p.yaw += (((ty - p.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * 3);
+          // atan2(sin, cos) wraps to the short arc [-PI, PI] for ANY yaw. The old `(d + 3PI) % 2PI - PI` trick
+          // breaks once yaw grows past ~2PI (look/recoil never wrap it): JS % keeps the sign, so the death cam
+          // swung the long way around toward the killer.
+          const dyaw = Math.atan2(Math.sin(ty - p.yaw), Math.cos(ty - p.yaw));
+          p.yaw += dyaw * Math.min(1, dt * 3);
           p.pitch += (tp - p.pitch) * Math.min(1, dt * 3);
         }
         p.eyeHeight.target = 0.35; p.eyeHeight.update(dt);

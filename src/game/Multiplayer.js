@@ -1,6 +1,14 @@
 import * as THREE from 'three';
 
 export class Multiplayer {
+  /** How far behind the newest snapshot remote players are rendered (ms). Three snapshot intervals (30 Hz send) plus
+   *  a little slack: always enough history to have two snapshots to interpolate between, small enough to stay
+   *  responsive. */
+  static INTERP_DELAY = 110;
+  /** A packet older than this is ignored when estimating the clock offset (it means the sender went quiet, not
+   *  that the network is slow). */
+  static MAX_ESTIMATE_DELAY = 1000;
+
   constructor(game) {
     this.g = game;
     this.id = '';
@@ -341,7 +349,13 @@ export class Multiplayer {
       this.status('An operator disconnected.');
     }
     if (m.type === 'online-list') {
-      this.onlinePlayers = (m.players || []).filter((name) => String(name).toLowerCase() !== this.playerName.toLowerCase());
+      // The relay sends either plain callsign strings (older builds) or { name, room } objects (current build).
+      // Normalise to name strings here: every consumer (refreshFriends and the Menu home/friends lists) calls
+      // .toLowerCase() on each entry, so an object would throw "p.toLowerCase is not a function" and break the
+      // see-online / invite flow. Filtering also drops our own callsign and any empty entry.
+      this.onlinePlayers = (m.players || [])
+        .map((p) => (typeof p === 'string' ? p : p?.name))
+        .filter((name) => name && String(name).toLowerCase() !== this.playerName.toLowerCase());
       this.panel.querySelector('[data-online-count]').textContent = this.onlinePlayers.length > 0 ? `${this.onlinePlayers.length} ONLINE` : 'NO PLAYERS ONLINE';
       this.refreshFriends();
     }
@@ -358,17 +372,33 @@ export class Multiplayer {
     if (m.type === 'state') {
       const p = this.remote.get(m.id);
       if (p && m.state) {
+        // Keep a short timestamped history instead of only the newest target: remote players are rendered at
+        // (clock - INTERP_DELAY), so a late or dropped packet does not teleport them. See _sampleRemote().
+        // The server stamps each packet (ts, epoch ms) so every client shares one timeline. If the relay is an
+        // older build without `ts`, fall back to the local receive time — interpolation still smooths the motion,
+        // it just cannot compensate for network delay.
+        p.snapshots.push({ t: Date.now(), ts: m.ts ?? Date.now(), x: m.state.x, y: m.state.y, z: m.state.z, yaw: m.state.yaw });
+        if (p.snapshots.length > 24) p.snapshots.shift();
         p.target.set(m.state.x, m.state.y, m.state.z);
         p.yaw = m.state.yaw;
       }
     }
     if (m.type === 'shot') this.receiveShot(m.id, m.team, m.shot);
     if (m.type === 'player-down' && m.killer === this.id) {
-      const team = this.g.player.team === 0 ? 0 : 1;
-      this.g.mode.score[team]++;
-      this.g.matchStats.kills++;
-      this.g.hud.score('ENEMY PLAYER KILLED', 100);
-      if (this.g.mode.score[team] >= this.g.mode.scoreLimit) this.g.match.end();
+      const g = this.g, mode = g.mode;
+      g.matchStats.kills++;
+      g.player.stats.kills++; // personal kills: scoreboard, end-of-match ranking, and the FFA/gungame win check
+      g.hud.score('ENEMY PLAYER KILLED', 100);
+      // Mirror Match.onKill: team modes score into mode.score[team]; FFA/gungame are won on individual kills.
+      // The old code always bumped mode.score[team] and tested it, which mis-ended FFA matches and never counted
+      // the player's own kills.
+      if (mode.teams) {
+        const team = g.player.team === 0 ? 0 : 1;
+        mode.score[team]++;
+        if (mode.score[team] >= mode.scoreLimit) g.match.end();
+      } else if (g.player.stats.kills >= mode.scoreLimit) {
+        g.match.end();
+      }
     }
     if (m.type === 'voice-ready' && this.mic && this.id < m.id) {
       this.ensureVoice(m.id, true);
@@ -396,7 +426,7 @@ export class Multiplayer {
     const proxy = { position: new THREE.Vector3(), team, alive: true, health: 100, stats: { kills: 0, deaths: 0, assists: 0, score: 0 } };
     this.g.renderer.scene.add(root);
     root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.g.materials.applyIndoor(m); });
-    this.remote.set(id, { root, character, target: new THREE.Vector3(), yaw: 0, name, team, proxy });
+    this.remote.set(id, { root, character, target: new THREE.Vector3(), yaw: 0, name, team, proxy, snapshots: [] });
     this.renderRoster();
   }
 
@@ -543,7 +573,12 @@ export class Multiplayer {
           const a = await pc.createAnswer();
           await pc.setLocalDescription(a);
           this.send({ type: 'signal', to: id, signal: { description: pc.localDescription } });
-        } else this.ensureVoice(id, true);
+        }
+        // An answer completes the negotiation. The old code re-offered here (ensureVoice(id, true)), so the
+        // lower-id peer created a fresh offer on every answer it received — an endless offer/answer loop that
+        // spam-renegotiated the connection. Both peers add their mic tracks before the first offer/answer, so the
+        // initial exchange already negotiates both directions; a peer that enables its mic later is picked up by
+        // the 'voice-ready' handler instead.
       } else if (s.candidate) await pc.addIceCandidate(s.candidate);
     } catch (e) {
       console.warn('Voice negotiation:', e);
@@ -598,16 +633,71 @@ export class Multiplayer {
 
     if (!this.room || this.ws?.readyState !== WebSocket.OPEN) return;
     this.last += dt;
-    if (this.last >= 0.05) {
+    // 30 Hz state updates (was 20 Hz). The payload is four numbers, so the extra rate is cheap and it halves the
+    // worst-case age of a remote position — the dominant term in "my teammate feels laggy".
+    if (this.last >= 1 / 30) {
       this.last = 0;
       const p = this.g.player.position;
       this.send({ type: 'state', state: { x: p.x, y: p.y, z: p.z, yaw: this.g.player.yaw } });
     }
     for (const r of this.remote.values()) {
-      r.root.position.lerp(r.target, Math.min(1, dt * 12));
+      // _sampleRemote() already interpolates between two snapshots, so the position is set directly. The old
+      // `lerp(target, dt * 12)` chase was smoothing on top of an unsmoothed target: it lagged the newest packet by
+      // ~100 ms, was frame-rate dependent, and doubled the smoothing now that interpolation does the job.
+      this._sampleRemote(r, dt);
+      r.root.position.copy(r.target);
       r.root.rotation.y = r.yaw;
       r.proxy.position.copy(r.root.position);
       r.character.mixer.update(dt);
     }
+  }
+
+  /**
+   * Renders a remote player from the snapshot history at (clock - INTERP_DELAY) instead of chasing the newest
+   * packet. This is the standard client-side interpolation trick: rendering slightly in the past gives the client
+   * two snapshots to interpolate between, so packet jitter and a single dropped packet turn into smooth motion
+   * instead of a stutter or a teleport.
+   *
+   * The timeline is the server's clock (each packet carries `ts`). The offset between the local clock and the
+   * server clock is estimated from the smallest one-way delay seen so far, so jitter in when a packet arrives
+   * does not move the rendered position. Without a server timestamp we fall back to the local receive time,
+   * which still smooths motion but cannot compensate for network delay.
+   */
+  _sampleRemote(r, dt) {
+    const s = r.snapshots;
+    if (s.length < 2) return;
+    const newest = s[s.length - 1];
+    // Estimate the offset between the local clock and the server clock from the packet's one-way delay.
+    //
+    // The delay mixes two things: the real network latency and the difference between the server's clock and the
+    // local one. Only the LATENCY part should be subtracted, and the best estimate of it is the SMALLEST delay
+    // seen so far (jitter only ever adds time). A running minimum therefore converges on the true one-way delay
+    // and ignores both jitter and clock skew beyond that minimum.
+    //
+    // Two guards: packets older than MAX_ESTIMATE_DELAY are ignored (the sender went quiet, so the delay is
+    // not a network measurement), and the estimate is clamped to MAX_ESTIMATE_DELAY (a wildly different clock
+    // must not push the render point minutes into the past).
+    if (newest.ts) {
+      const age = Date.now() - newest.ts;
+      if (age >= 0 && age <= Multiplayer.MAX_ESTIMATE_DELAY) {
+        r.clockOffset = r.clockOffset == null ? age : Math.min(r.clockOffset, age);
+      }
+    }
+    const serverNow = Date.now() - (r.clockOffset ?? 0);
+    const renderT = serverNow - Multiplayer.INTERP_DELAY;
+    // Find the pair of snapshots that straddle renderT (newest first, so we take the last pair that starts at or
+    // before renderT). If renderT is older than everything we have, hold the oldest snapshot.
+    let a = s[0], b = s[1];
+    for (let i = s.length - 1; i > 0; i--) {
+      if (s[i - 1].ts <= renderT) { a = s[i - 1]; b = s[i]; break; }
+    }
+    const span = b.ts - a.ts;
+    const k = span > 0 ? Math.min(1, Math.max(0, (renderT - a.ts) / span)) : 1;
+    r.target.set(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, a.z + (b.z - a.z) * k);
+    // Shortest-arc yaw interpolation.
+    let dy = b.yaw - a.yaw;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    r.yaw = a.yaw + dy * k;
   }
 }

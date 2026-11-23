@@ -23,6 +23,9 @@ export class Inventory {
       armor: 1,
     };
     this.cancelChanneling('RESET');
+    // Refresh the quick-slot widgets too: otherwise a rematch shows the previous match's ending counts (e.g. 0/0)
+    // until the first add()/finishUse(), even though the player is holding 1 medkit / 3 bandages again.
+    this.game.hud?.updateInventory?.(this.supplies);
   }
 
   get(type) {
@@ -105,9 +108,11 @@ export class Inventory {
       return;
     }
 
-    // Cancel if aggressively sprinting, sliding, or jumping
+    // Cancel if aggressively sprinting, sliding, or jumping. Input has no `command` object (the movement cmd is
+    // local to Game.update), so the old inp.command?.jumpHeld was always undefined and never cancelled. Use the
+    // real binding query and also check sliding, as the comment intends.
     const inp = this.game.input;
-    if (p.sprinting || (inp && inp.command?.jumpHeld && !p.grounded)) {
+    if (p.sprinting || p.sliding || (inp && inp.is('jump') && !p.grounded)) {
       this.cancelChanneling('HEALING CANCELLED · MOVEMENT TOO FAST');
       return;
     }
@@ -140,8 +145,11 @@ export class Inventory {
       this.game.audio?.click('cloth', null, 0.9);
       this.game.hud?.prompt(`${name} APPLIED · FULL HEALTH RESTORED (+${Math.round(healed)} HP)`);
     } else if (type === 'bandage') {
-      const healAmount = Math.min(35, 150 - p.health);
-      p.health = Math.min(150, p.health + healAmount);
+      // Heal up to 150 but NEVER reduce health. Regen keeps running during the 2 s channel and can push health
+      // above 150; the heal is clamped to >= 0 and added (not capped with min(150, ...), which would drag a
+      // regen-buffed 190 HP back down to 150 and damage the player for using a bandage).
+      const healAmount = Math.max(0, Math.min(35, 150 - p.health));
+      p.health += healAmount;
       p.lastDamageTime = p.time;
       this.game.audio?.ui('medal');
       this.game.audio?.click('cloth', null, 1.0);

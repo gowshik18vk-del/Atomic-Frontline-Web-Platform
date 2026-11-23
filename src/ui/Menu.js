@@ -142,7 +142,7 @@ export class Menu {
       this._authUnsubscribe = watchAuth((user) => this.handleAuthenticatedUser(user));
     } catch (error) {
       console.warn('Auth initialization check handled:', error);
-      this.authState = 'unauthenticated';
+      this.authState = 'error';
       this.authMessage = firebaseCredentialError(error);
       this.renderPage();
     }

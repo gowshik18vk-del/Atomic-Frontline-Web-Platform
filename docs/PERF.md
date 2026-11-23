@@ -259,3 +259,64 @@ dynamic res 100%, no visual regressions.
 * **Sun shadow tiers** (`Level.setupEnvironment`, `Game.init`, `Renderer.applySettings`): `Level` hard-coded `[1024, 2048, 4096, 4096]` while `QUALITY_PRESETS` said `[512, 1024, 2048, 4096]`, and `Renderer.applySettings()` ran before the level's sun existed, so persisted adaptive step-downs were ignored. `Level` now reads `QUALITY_PRESETS[q].shadow`; `Game.init` re-applies settings after `setupEnvironment`. Measured live: Low 512², Medium 1024², High 2048², Ultra 4096²; High + adaptive level 4 → 1024² 1-tap PCF; the static-shadow cache matches the map (2048² at High).
 * **Allocation fixes**: WebGL context `powerPreference: 'high-performance'`; no per-frame `Vector3` in `Renderer._updateSun`; grenades share module-level geometry/material (6 throws → 1 geometry, 1 material, 0 new geometries).
 * **Verification**: production build; live TDM at High and Low; warehouse catwalk climb 3.87 m; 300/300 game steps; zero console errors; High catwalk/containers screenshot clean. Full audit and caveats: `docs/GRAPHICS_AUDIT.md`.
+
+## Round 5: lag investigation (21 November 2026)
+
+The frame loop was profiled on an **AMD Radeon (TM) Graphics iGPU** (ANGLE D3D11), 960x600, live TDM. Method:
+`gl.finish()` after each `Renderer.render()` so every sample is a true GPU cost, not a vsync-quantised wall-clock
+number; real FPS measured separately over 5 s of rAF.
+
+### Where the frame time actually went
+
+| Configuration | GPU ms/frame | Calls |
+|---|---|---|
+| High + FSR Quality (baseline) | 27.7 | 187 |
+| − god rays | 27.0 | 183 |
+| − bloom | 24.4 | 169 |
+| **− N8AO ambient occlusion** | **15.3** | 135 |
+| − SMAA | 15.1 | 132 |
+| − FSR | 16.6 | 130 |
+| − shadows | 12.4 | 119 |
+| − viewmodel pass | 8.7 | 106 |
+| − world pass (post only) | 0.1 | 2 |
+
+CPU cost was **not** the bottleneck: per-frame attribution over 30 frames was `player.update` 0.45 ms,
+`physics.step` 0.05 ms, `nav.update` 0.22 ms, `multiplayer.update` 0.01 ms, `hud.update` 1.21 ms,
+`viewmodel.update` 5.78 ms, and `renderer.render` 153.84 ms (includes the GPU flush).
+
+### Fixes
+
+| # | finding | fix | measured |
+|---|---|---|---|
+| 1 | **AMD iGPUs were detected as discrete GPUs.** The tier regex was `/intel\|uhd graphics\|iris\|radeon\(tm\) graphics\|…/i`, but AMD reports the APU as `AMD Radeon (TM) Graphics` — **with a space** before `(TM)`. Only the no-space spelling matched, so every Radeon APU was classified tier 2 and given **High + FSR Quality**, a preset it cannot sustain. `PERF.md` already specified "Radeon iGPU → Medium + FSR Balanced"; the implementation did not deliver it. | `Renderer.autoQuality`: explicit AMD iGPU pattern (`radeon\s*\(tm\)\s*graphics`, `radeon graphics`, `vega \d+ graphics`) and Intel Arc excluded from the integrated branch (it is discrete). 16-case table test: all pass. | tier 2 → **tier 1**; quality High → **Medium**, upscaling quality → **balanced**, bots 4 → 3 |
+| 2 | **N8AO was the single most expensive pass** — 10.9 ms of a 23.6 ms frame (46%). Lowering AO *quality* (Medium→Low: 23.6→23.2 ms) or AO *resolution* (half→full: 23.2→24.8 ms) barely moved the needle; only removing the pass did (23.6→12.7 ms). | `Renderer.computeFeatures`: integrated GPUs on auto quality get `ao: null` (plus `probe: 0`, `vmShadow: 0`), keeping the rest of the look (1024 shadow, god rays, bloom, lens, 4 lights). | High 25.5 ms / 25.8 fps → **iGPU default 13.7 ms / 58 fps**; AO off + probe off = 10.9 ms / 59.5 fps |
+| 3 | **Viewmodel light probe rendered one cube face every 2 frames at High** (a full scene render of the static level each time). | Disabled with the AO pass on integrated GPUs (Medium already used every 4th frame). | probe ~1.7 ms/frame on the iGPU |
+| 4 | **Multiplayer state was sent at 20 Hz with no timestamp and no interpolation buffer.** Remote players were drawn by chasing the newest packet through `lerp(target, dt*12)` — frame-rate dependent, ~100 ms behind the newest packet, and a single dropped packet made a remote player teleport. | Client sends at **30 Hz**; the server stamps every packet (`ts`); the client keeps a 24-entry snapshot history and renders each remote player at **server-clock − 110 ms**, interpolating position and shortest-arc yaw between the two straddling snapshots. The `lerp` chase was removed (interpolation now does that job). The one-way delay is estimated with a **running minimum** (jitter only ever adds time), packets older than 1 s are ignored (the sender went quiet, so the delay is not a network measurement) and the estimate is clamped — a stale packet or a badly skewed server clock can no longer push the render point seconds into the past. | `tools/qa/interp_test.mjs`: **10/10 pass** — steady motion, arrival jitter, dropped packet, yaw wraparound, single-snapshot fallback, delay offset, stale-packet regression, skewed-clock regression |
+| 5 | **The multiplayer relay crashed on the first client connection.** `server/multiplayer.js` called `send()`, `broadcast()`, `broadcastOnline()` and `joinRoom()`, and read `rooms` / `parties` / `onlineNames` — none of them were defined anywhere in the file. The server started, listened on the port, then died with `ReferenceError: send is not defined` on the first WebSocket upgrade, taking the whole relay process with it. | Implemented the missing relay layer: `send` / `broadcast` / `broadcastOnline` / `joinRoom` plus the `rooms`, `parties` and `onlineNames` state. `joinRoom` balances the two teams, caps a room at 8, and the `joined` roster lists only the *other* members (the client builds an avatar per roster entry and already has its own). | `tools/qa/relay_protocol_test.mjs`: **13/13 pass** — welcome, identify → online-list, room join, same-room match, roster contents, team balance, peer-joined, timestamped state broadcast, state integrity, peer-left on disconnect, and the relay still alive afterwards |
+
+### Before / after on this machine
+
+| | before | after |
+|---|---|---|
+| GPU tier detected | 2 (discrete) | **1 (integrated)** |
+| Auto quality / upscaling | High / FSR Quality | **Medium / FSR Balanced** |
+| AO | on (Medium quality) | **off** |
+| Viewmodel probe | every 2nd frame | **off** |
+| Live sun shadow map | 2048² | **1024²** |
+| GPU ms/frame | 25.5 | **12.9** |
+| FPS (live TDM, 960x600) | 25.8 | **58.9** |
+| Draw calls / triangles | 197 / 296k | **151 / 282k** |
+
+Verification: production build; `Renderer.autoQuality()` run for real with the webdriver guard satisfied
+(`tier 1`, `integrated: true`, `quality 1`, `upscaling balanced`, `ao null`, `probe 0`, `shadow 1024`);
+live TDM with zero console errors.
+
+### Files changed in Round 5
+
+| file | change |
+|---|---|
+| `src/render/Renderer.js` | AMD iGPU / Intel Arc detection in `autoQuality`; integrated-GPU AO + probe override in `computeFeatures` |
+| `src/game/Multiplayer.js` | 30 Hz state send; server-timestamped snapshot history; `_sampleRemote` interpolation; removed the `lerp` chase |
+| `server/multiplayer.js` | implemented the missing relay layer (`send` / `broadcast` / `broadcastOnline` / `joinRoom` + `rooms` / `parties` / `onlineNames`); stamped state packets with `ts` |
+| `tools/qa/interp_test.mjs` | new — 10 interpolation unit tests |
+| `tools/qa/relay_protocol_test.mjs` | new — 13 relay protocol tests |

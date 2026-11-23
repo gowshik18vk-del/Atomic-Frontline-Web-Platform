@@ -58,6 +58,7 @@ export class Match {
     this._multi = 0;
     this.revengeTarget = null;
     this.lastKillTimes.clear();
+    this.combat.length = 0;
     for (const a of g.actors) a._streak = 0;
     g.matchStats = g.constructor.freshStats();
     g.uavTime = 0;
@@ -69,6 +70,9 @@ export class Match {
     if (this.state !== 'live') return;
     const g = this.game, mode = g.mode;
     mode.timeLeft -= dt;
+    // Prune recent kill sites here too: pickSpawn also prunes, but it is never called during a Warzone match after
+    // the initial spawn, so without this the combat list grows unbounded for the whole match.
+    this.combat = this.combat.filter((c) => g.time - c.t < 10);
     // Bot respawns (continuous in deathmatch; wave-based in Warzone).
     if (g.selectedMap !== 'airdrop') {
       for (const b of g.bots) {

@@ -13,6 +13,12 @@ const profilesPath = resolve(process.env.ATOMIC_PROFILE_STORE || 'data/operator-
 const googleClient = new OAuth2Client(GOOGLE_CLIENT_ID);
 let profiles = {};
 let profileWrite = Promise.resolve();
+/** Match rooms: roomKey -> Map(memberId -> { ws, name, team, state }). */
+const rooms = new Map();
+/** Squad parties: partyId -> { id, room, host, mode, mapKey, invited:Set, started }. */
+const parties = new Map();
+/** Online operators by lower-cased callsign -> ws. */
+const onlineNames = new Map();
 try { profiles = JSON.parse(await readFile(profilesPath, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') console.error('Unable to read operator profiles:', error.message); }
 
 function reply(res, status, data) {
@@ -106,6 +112,65 @@ export async function handleApi(req, res) {
     return reply(res, error.status || (error instanceof SyntaxError ? 400 : 401), { error: error.status === 503 ? error.message : error.status === 400 ? error.message : 'Google sign-in could not be verified. Please try again.' });
   }
 }
+/** Sends a JSON message to one socket, if it is still open. */
+function send(ws, message) {
+  if (!ws || ws.readyState !== 1) return;
+  try { ws.send(JSON.stringify(message)); } catch { /* socket closed mid-send */ }
+}
+
+/** Broadcasts to every member of a room. `except` is skipped (the sender already has the state). */
+function broadcast(roomKey, message, except = null) {
+  const room = rooms.get(roomKey);
+  if (!room) return;
+  for (const member of room.values()) {
+    if (member.ws === except) continue;
+    send(member.ws, message);
+  }
+}
+
+/** Sends the roster of online operators to everyone. */
+function broadcastOnline() {
+  const players = [];
+  for (const [key, ws] of onlineNames.entries()) {
+    if (ws.readyState !== 1) continue;
+    players.push({ name: ws.playerName || key, room: ws.room || null });
+  }
+  const payload = { type: 'online-list', players };
+  for (const ws of onlineNames.values()) send(ws, payload);
+}
+
+/**
+ * Puts a socket into a match room and tells everyone about it. The room keeps a map of member id -> member
+ * (ws, name, team, state), so the relay can broadcast state/shot/down messages without the clients polling.
+ */
+function joinRoom(ws, roomKey, name, mode = 'tdm', mapKey = 'dockyard') {
+  let room = rooms.get(roomKey);
+  if (!room) {
+    room = new Map();
+    room.mode = mode;
+    room.mapKey = mapKey === 'airdrop' ? 'airdrop' : 'dockyard';
+    room.hostId = null;
+    rooms.set(roomKey, room);
+  }
+  if (room.size >= 8) { send(ws, { type: 'error', message: 'That match is full.' }); return; }
+  // Balance the teams so a match does not start 6 vs 1.
+  let team = 0;
+  let count0 = 0, count1 = 0;
+  for (const m of room.values()) { if (m.team === 0) count0++; else count1++; }
+  team = count0 <= count1 ? 0 : 1;
+  const member = { ws, name: name || ws.playerName || 'OPERATOR', team, state: null };
+  room.set(ws.id, member);
+  ws.room = roomKey;
+  if (!room.hostId) room.hostId = ws.id;
+  // The roster lists the OTHER members: the client builds an avatar for every entry, and it already has its own.
+  const roster = [...room.entries()].filter(([id]) => id !== ws.id).map(([id, m]) => ({ id, name: m.name, team: m.team }));
+  send(ws, {
+    type: 'joined', room: roomKey, hostId: room.hostId, count: room.size, team,
+    mode: room.mode, mapKey: room.mapKey, roster,
+  });
+  broadcast(roomKey, { type: 'peer-joined', id: ws.id, name: member.name, team, count: room.size, hostId: room.hostId }, ws);
+}
+
 export function attachMultiplayer(server) {
   const wss = new WebSocketServer({ server, path: '/multiplayer', maxPayload: 16_384 });
   wss.on('connection', ws => {
@@ -190,7 +255,7 @@ export function attachMultiplayer(server) {
         return;
       }
       const room = rooms.get(ws.room), me = room?.get(ws.id); if (!me) return;
-      if (m.type === 'state') { me.state = m.state; broadcast(ws.room, { type: 'state', id: ws.id, state: m.state }, ws); }
+      if (m.type === 'state') { me.state = m.state; broadcast(ws.room, { type: 'state', id: ws.id, state: m.state, ts: Date.now() }, ws); }
       if (m.type === 'voice-ready') broadcast(ws.room, { type: 'voice-ready', id: ws.id }, ws);
       if (m.type === 'voice-active') broadcast(ws.room, { type: 'voice-active', id: ws.id, active: !!m.active }, ws);
       if (m.type === 'choose-mode' && ws.id === room.hostId && ['duel', 'tdm', 'ffa', 'gungame'].includes(m.mode)) {

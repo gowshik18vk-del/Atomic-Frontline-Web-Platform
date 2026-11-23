@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { damp, DEG, clamp } from '../core/MathUtil.js';
+import { MOVE } from './Player.js';
 
 /**
  * Airdrop & Skydiving System for Map 2 ("AIRDROP WARZONE").
@@ -154,6 +155,7 @@ export class Airdrop {
   }
 
   startDrop() {
+    clearTimeout(this._landTimer);
     this.active = true;
     this.parachuteDeployed = false;
     this.altitude = 125;
@@ -167,6 +169,17 @@ export class Airdrop {
     p.grounded = false;
     p.wasGrounded = false;
     p.airTime = 0;
+    // startDrop bypasses Player.spawn, so clear any movement state left from the previous life. Dying mid-mantle
+    // would otherwise keep the mantle active: the first alive frame lerps the player back to the old ledge and
+    // cancels the deployment. A stale slide/crouch similarly corrupts freefall height and steering.
+    p.mantle = null;
+    p.crouching = false;
+    p.sliding = false;
+    p.slideCooldown = 0;
+    p.jumpChain = 0;
+    p.pitch = 0;
+    p.setHeight(MOVE.standHeight);
+    p.eyeHeight.x = p.eyeHeight.target = MOVE.eyeStand;
     p.deploymentState = 'deployment';
     p.deploymentImmunity = 8.0;
     p._syncBody?.();
@@ -199,8 +212,14 @@ export class Airdrop {
 
   update(dt) {
     if (!this.active) return;
-    this.time += dt;
+    // Freeze the drop while paused / out of a match: otherwise steering damps glide momentum to zero (input is
+    // cleared on pointer unlock) and touchdown can fire mid-pause, restoring health and advancing the lifecycle.
+    if (!this.game.started || this.game.paused) return;
     const p = this.game.player;
+    // A dead player cannot continue the descent; cancel so the next respawn redeploys cleanly instead of
+    // grounding instantly and "touching down" a player who never dropped.
+    if (!p.alive) { this.cancel(); return; }
+    this.time += dt;
     this.altitude = Math.max(0, p.position.y);
 
     // Update Plane in Sky
@@ -277,9 +296,21 @@ export class Airdrop {
     this.game.audio?.footstep(null, 'concrete', 1.0);
     this.game.audio?.click('cloth', null, 0.8);
     this.game.fpcam?.addTrauma(0.12);
-    setTimeout(() => {
+    // Tracked so a fast death + redeploy (startDrop) can cancel it; otherwise it flips the new drop's state to
+    // 'on-foot' mid-freefall and wipes the parachute prompt.
+    this._landTimer = setTimeout(() => {
       p.deploymentState = 'on-foot';
       this.game.hud?.prompt('');
     }, 1800);
+  }
+
+  /** Abort an in-progress drop (e.g. the player died mid-descent). Leaves no landing timer behind. */
+  cancel() {
+    clearTimeout(this._landTimer);
+    this.active = false;
+    this.parachuteDeployed = false;
+    if (this.chute) this.chute.visible = false;
+    if (this.plane) this.plane.visible = false;
+    this.game.hud?.setAirdrop(false);
   }
 }

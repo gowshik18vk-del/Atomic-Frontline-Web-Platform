@@ -1,8 +1,14 @@
-# Graphics and performance audit — 2026-11-15, final verification 2026-11-20
+# Graphics and performance audit — 2026-11-15, final verification 2026-11-20, lag round 2026-11-21
 
 Scope: rendering, materials/textures, physics stability, animation smoothness and frame pacing of the existing
 Atomic Frontline build. No engine migration, map redesign, gameplay rebalance or UI replacement. Every number below
 was measured on this machine; nothing is estimated.
+
+> **Follow-up (21 Nov 2026):** a separate lag investigation found and fixed three additional defects — an AMD iGPU
+> detection bug that handed integrated GPUs the High preset, an N8AO ambient-occlusion pass that consumed 46% of the
+> frame, and a multiplayer relay that crashed on the first client connection. On this machine the live TDM frame rate
+> went from **25.8 fps to 58.9 fps**, and multiplayer now works end to end. Full measurements and the relay /
+> interpolation test suites are in `docs/PERF.md` (Round 5).
 
 ## Environment and method
 
@@ -135,6 +141,17 @@ the review above, not as a game UI change.
 * `docs/graphics-audit.html` — designed HTML edition of this report, built to the frontend-design skill.
 * `docs/fonts/barlow-condensed-600.woff2` — source display face, embedded in the report page.
 * `docs/screenshots/audit-high.jpg`, `docs/screenshots/audit-hud.jpg` — post-fix High captures.
+
+### Lag round (21 Nov 2026) — see `docs/PERF.md` Round 5
+
+* `src/render/Renderer.js` — AMD iGPU / Intel Arc detection in `autoQuality`; integrated-GPU AO + probe override
+  in `computeFeatures`.
+* `src/game/Multiplayer.js` — 30 Hz state send; server-timestamped snapshot history; `_sampleRemote` interpolation;
+  removed the frame-rate-dependent `lerp` chase.
+* `server/multiplayer.js` — implemented the missing relay layer (`send` / `broadcast` / `broadcastOnline` /
+  `joinRoom` plus `rooms` / `parties` / `onlineNames`); stamped state packets with `ts`.
+* `tools/qa/interp_test.mjs` — new, 10 interpolation unit tests.
+* `tools/qa/relay_protocol_test.mjs` — new, 13 relay protocol tests.
 
 ## Reproduce
 

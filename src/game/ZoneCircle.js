@@ -68,12 +68,15 @@ export class ZoneCircle {
     this.center.copy(mapCenter);
     this.nextCenter.copy(mapCenter);
     this.currentRadius = 160;
-    this.targetRadius = 160;
+    // Phase 1 must collapse to phases[0] (110 m, 5 dps). Leaving targetRadius at 160 made the first shrink a
+    // 160->160 no-op, then setupNextPhase (phase already incremented to 2) jumped straight to phases[1] (65 m),
+    // skipping the entire first ring. These values align phase 1 with the table used for phases 2-4.
+    this.targetRadius = 110;
     this.phase = 1;
     this.phaseDuration = 45;
     this.phaseTimer = this.phaseDuration;
     this.isShrinking = false;
-    this.dps = 4;
+    this.dps = 5;
     this.barrierGroup.visible = true;
     this.updateMesh();
 

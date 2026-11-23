@@ -28,14 +28,37 @@ export class Navigation {
   async loadBaked(url = './assets/nav/level') {
     const t0 = performance.now();
     try {
-      const meta = await (await fetch(url + '.json')).json();
-      if (meta.hash !== this.inputHash()) { console.info('navmesh bake is stale (level changed); building at boot. Run node tools/perf/bake_nav.mjs'); return false; }
-      const bin = new Uint8Array(await (await fetch(url + '.bin')).arrayBuffer());
-      const { navMesh } = importNavMesh(bin);
-      this._init(navMesh);
-      this.buildTime = performance.now() - t0;
-      this.baked = true;
-      return true;
+      const currentHash = this.inputHash();
+      // 1. Check local session cache first for fast repeat loads
+      try {
+        const cachedRaw = sessionStorage.getItem('af_navmesh_' + currentHash);
+        if (cachedRaw) {
+          const bin = Uint8Array.from(atob(cachedRaw), (c) => c.charCodeAt(0));
+          const { navMesh } = importNavMesh(bin);
+          if (navMesh) {
+            this._init(navMesh);
+            this.buildTime = performance.now() - t0;
+            this.baked = true;
+            return true;
+          }
+        }
+      } catch (_) {}
+
+      // 2. Fetch pre-baked navmesh binary
+      const res = await fetch(url + '.bin');
+      if (res.ok) {
+        const bin = new Uint8Array(await res.arrayBuffer());
+        if (bin && bin.length > 0) {
+          const { navMesh } = importNavMesh(bin);
+          if (navMesh) {
+            this._init(navMesh);
+            this.buildTime = performance.now() - t0;
+            this.baked = true;
+            return true;
+          }
+        }
+      }
+      return false;
     } catch (e) { return false; }
   }
 
@@ -76,6 +99,12 @@ export class Navigation {
     this._init(navMesh);
     this.buildTime = performance.now() - t0;
     console.info(`navmesh built in ${this.buildTime.toFixed(0)}ms`);
+    try {
+      const bin = exportNavMesh(navMesh);
+      let s = '';
+      for (let i = 0; i < bin.length; i += 0x8000) s += String.fromCharCode.apply(null, bin.subarray(i, i + 0x8000));
+      sessionStorage.setItem('af_navmesh_' + this.inputHash(), btoa(s));
+    } catch (_) {}
   }
 
   addAgent(pos) {

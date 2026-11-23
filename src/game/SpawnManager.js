@@ -44,6 +44,9 @@ export class SpawnManager {
   update(dt) {
     const g = this.game;
     if (!g.started || g.match.state !== 'live') return;
+    // Waves are a Warzone (airdrop) mechanic. Classic modes use Match.update's continuous respawn; running waves
+    // there spawned extra enemy bots (a 1v1 Duel became 1v7) and counted friendly TDM bots as hostiles.
+    if (g.selectedMap !== 'airdrop') return;
 
     // Track active living enemies
     const aliveBots = g.bots.filter((b) => b.alive);
@@ -69,7 +72,9 @@ export class SpawnManager {
     const g = this.game;
 
     g.audio?.ui('streak');
-    g.progression?.awardKill(true); // Wave completion ruby bonus
+    // Offline only: online rewards are not granted client-side (see Match.onKill / Progression). Without this guard
+    // every wave clear in an online room minted ruby into the local account.
+    if (!g.multiplayer?.room) g.progression?.awardKill(true); // Wave completion ruby bonus
     g.hud?.banner(`WAVE ${this.wave} CLEARED!`, `REINFORCEMENTS DETECTED INCOMING · PREPARE SQUAD (${Math.round(this.cooldownTimer)}s)`, 3.5, 'ally');
     g.hud?.prompt(`WAVE ${this.wave} SURVIVED · BONUS SUPPLIES AWARDED`);
     

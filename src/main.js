@@ -135,13 +135,40 @@ startTipRotation();
 let game = new Game(canvas, settings);
 window.__game = game;
 
+/**
+ * Single short cross-fade for the loader. The previous path waited 140 + 200 + 560 ms *after* init had already
+ * reported 100%, with the opaque loader still covering a canvas that had not drawn a frame yet.
+ */
+async function dismissLoader() {
+  if (!loading) return;
+  loading.classList.add('is-finishing');
+  loading.style.transition = 'opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1)';
+  // rAF is the honest "a frame is on screen" signal, but it never fires in a hidden tab, so always fall back.
+  const nextFrame = (fallbackMs) => new Promise((resolve) => {
+    let done = false;
+    const go = () => { if (!done) { done = true; resolve(); } };
+    requestAnimationFrame(() => requestAnimationFrame(go));
+    setTimeout(go, fallbackMs);
+  });
+  await nextFrame(400);
+  loading.style.opacity = '0';
+  await Promise.race([
+    new Promise((r) => loading.addEventListener('transitionend', r, { once: true })),
+    new Promise((r) => setTimeout(r, 500)),
+  ]);
+  loading.remove();
+  window.__perf?.mark('loader dismissed');
+}
+
 async function boot() {
   if (errorBoxEl) errorBoxEl.style.display = 'none';
   if (loading) loading.classList.remove('is-finishing');
 
   try {
     await game.init((p, stage, detail) => {
-      const value = Math.max(0, Math.min(100, Math.round(p * 100)));
+      // The last 4% is the device warm-up in boot() (see below): engine init reports 1.0, but the loader is not
+      // actually done until the shaders are compiled.
+      const value = Math.max(0, Math.min(96, Math.round(p * 100)));
       if (barFill) barFill.style.width = `${value}%`;
       if (percentEl) percentEl.textContent = String(value);
       if (progressTrack) progressTrack.setAttribute('aria-valuenow', String(value));
@@ -185,22 +212,36 @@ async function boot() {
 
   stopTipRotation();
 
-  // Smooth cinematic transition into the game
-  await new Promise((r) => setTimeout(r, 140));
-  if (loading) {
-    loading.classList.add('is-finishing');
-    await new Promise((r) => setTimeout(r, 200));
-    loading.style.transition = 'opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1)';
-    loading.style.opacity = '0';
-    await new Promise((r) => setTimeout(r, 560));
-    loading.remove();
-  }
-
+  // Everything the first interactive frame needs is built now, BEFORE the loader is dismissed: previously the
+  // loader was removed first and Multiplayer/TouchControls/Menu (plus their DOM) were created afterwards, so the
+  // screen stayed blank until all of that had run.
   game.multiplayer = new Multiplayer(game);
   game.touchControls = new TouchControls(game);
   const menu = new Menu(game);
   game.menu = menu;
   menu.open(false);
+  game.perf?.mark('menu ready');
+
+  // Device warm-up. The first drawn frame compiles every shader the menu camera can see; on this ANGLE/D3D11
+  // iGPU that was 95 programs ≈ 28–34 s, and it used to happen *after* the loader was gone, so the screen simply
+  // froze. Paying it here keeps the bar and the stage text moving and lets the menu appear the instant the loader
+  // fades. (It must run after menu.open(): the menu positions the camera, and anything outside that frustum is not
+  // compiled by these draws.)
+  await game.warmShaders((ratio) => {
+    const pct = 96 + Math.round(ratio * 4);
+    if (barFill) barFill.style.width = `${pct}%`;
+    if (percentEl) percentEl.textContent = String(pct);
+    if (progressTrack) progressTrack.setAttribute('aria-valuenow', String(pct));
+    if (stageTextEl) stageTextEl.textContent = 'FINALIZING';
+    if (stageDetailEl) stageDetailEl.textContent = `Compiling shaders for this device… ${Math.round(ratio * 100)}%`;
+    setCategory('DEPLOYMENT');
+  });
+
+  if (barFill) barFill.style.width = '100%';
+  if (percentEl) percentEl.textContent = '100';
+  if (progressTrack) progressTrack.setAttribute('aria-valuenow', '100');
+  if (stageDetailEl) stageDetailEl.textContent = 'Deployment ready. Welcome to Atomic Frontline.';
+
   game.finishStartup();
 
   game.onMatchEnd = (result) => {
@@ -268,6 +309,9 @@ async function boot() {
     }
   };
   requestAnimationFrame(frame);
+
+  // Dismiss only after a real frame has been drawn underneath the loader, so the reveal is never a black gap.
+  dismissLoader();
 }
 
 boot();

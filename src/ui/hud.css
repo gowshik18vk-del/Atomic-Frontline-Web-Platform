@@ -514,7 +514,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   opacity: 0;
   transform-origin: 50% 42%;
   will-change: transform;
-  transition: opacity 1.2s ease;
+  transition: opacity 0.35s ease;
   animation: cineDrift 64s ease-in-out infinite alternate;
 }
 #loading .cine-img.ready { opacity: 1; }

@@ -46,11 +46,14 @@ export class Input {
     this.touchActive = false;
     this.onLockChange = null;
 
+    // Capture before menu/UI handlers so focused controls cannot swallow gameplay keys.
     addEventListener('keydown', (e) => {
-      if (e.code === 'Tab' || (e.code === 'Space' && this.locked)) e.preventDefault();
+      // Only hijack Tab/Space during gameplay (pointer locked). In menus Tab must keep normal focus navigation;
+      // the old code blocked Tab globally, breaking keyboard access to the UI.
+      if (this.locked && (e.code === 'Tab' || e.code === 'Space')) e.preventDefault();
       if (!this.enabled || e.repeat) return;
       this._press(e.code);
-    });
+    }, { capture: true });
     addEventListener('keyup', (e) => this._release(e.code));
     element.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;

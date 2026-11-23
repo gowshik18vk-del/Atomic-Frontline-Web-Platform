@@ -793,7 +793,9 @@ export class HUD {
   updateLootDrawer(contents = {}) {
     if (!this.el.ldItemsList) return;
     const items = [];
-    if (contents.weaponName) items.push({ key: 'weapon', label: contents.weaponName, icon: '🔫', count: 1 });
+    // Weapon pickup is not implemented (lootSingle has no 'weapon' branch), so show the crate's weapon as
+    // information only. A TAKE button here was a silent no-op that deleted contents.weapon but left a dead row.
+    if (contents.weaponName) items.push({ key: 'weapon', label: contents.weaponName, icon: '🔫', count: 1, takeable: false });
     if (contents.medkit > 0) items.push({ key: 'medkit', label: 'Field Medkit', icon: '🩹+', count: contents.medkit });
     if (contents.bandage > 0) items.push({ key: 'bandage', label: 'Tactical Bandage', icon: '🩹', count: contents.bandage });
     if (contents.armor > 0) items.push({ key: 'armor', label: 'Armor Plate', icon: '🛡️', count: contents.armor });
@@ -812,7 +814,7 @@ export class HUD {
           <strong>${esc(it.label)}</strong>
           <small>QUANTITY: ${it.count}</small>
         </div>
-        <button type="button" class="btn-loot-take" data-take="${it.key}">TAKE</button>
+        ${it.takeable === false ? '' : `<button type="button" class="btn-loot-take" data-take="${it.key}">TAKE</button>`}
       </div>
     `).join('');
 

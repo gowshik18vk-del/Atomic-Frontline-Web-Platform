@@ -104,7 +104,9 @@ export class LootDrops {
     let nearest = null, nearestDist = 2.6;
     for (const crate of this.crates) {
       const dist = crate.root.position.distanceTo(player.position);
-      if (dist < nearestDist) {
+      // Skip emptied crates: they linger 15 s after looting, and selecting one as "nearest" blocked the prompt /
+      // interact for a full crate just behind it.
+      if (!crate.empty && dist < nearestDist) {
         nearest = crate;
         nearestDist = dist;
       }
@@ -187,8 +189,12 @@ export class LootDrops {
       this.game.audio?.ui('medal');
       this.game.hud?.prompt(`COLLECTED ${count} ${itemKey.toUpperCase()}`);
     } else if (itemKey === 'ammo') {
+      // Cap each weapon at its reserve limit, exactly like lootAll. The old unconditional add let repeated crates
+      // push reserve far past the weapon's designed cap (and over-granted on odd counts).
+      const len = this.game.inventory?.length || 1;
       for (const w of this.game.inventory || []) {
-        w.reserve += Math.ceil(count / this.game.inventory.length);
+        const cap = w.stats?.reserve || 120;
+        w.reserve += Math.min(Math.ceil(count / len), Math.max(0, cap - w.reserve));
       }
       this.game.audio?.ui('medal');
       this.game.hud?.prompt(`COLLECTED +${count} AMMO`);
@@ -209,18 +215,24 @@ export class LootDrops {
     }
   }
 
-  remove(crate) {
+  _destroy(crate) {
     if (crate.link) this.game.physics.removeDynamic(crate.link);
-    if (crate.root) this.game.renderer.scene.remove(crate.root);
+    if (crate.root) {
+      this.game.renderer.scene.remove(crate.root);
+      // Every crate builds its own geometries; scene.remove does not free GPU buffers. Dispose them so long BR
+      // sessions don't leak ~8 geometries per kill. Materials are shared across crates and must NOT be disposed.
+      crate.root.traverse((o) => { o.geometry?.dispose?.(); });
+    }
+  }
+
+  remove(crate) {
+    this._destroy(crate);
     const idx = this.crates.indexOf(crate);
     if (idx !== -1) this.crates.splice(idx, 1);
   }
 
   reset() {
-    for (const crate of this.crates) {
-      if (crate.link) this.game.physics.removeDynamic(crate.link);
-      if (crate.root) this.game.renderer.scene.remove(crate.root);
-    }
+    for (const crate of this.crates) this._destroy(crate);
     this.crates.length = 0;
     this.activeCrate = null;
     this._prompt = false;

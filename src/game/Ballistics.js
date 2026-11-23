@@ -78,6 +78,9 @@ export class Ballistics {
       b.dmgMul *= Math.max(0.2, 1 - 0.25 * spend);
       this.game.onBulletImpact(exit, dir.clone(), surface, dir, b, true);
       const used = worldHit.distance + thick + 0.01;
+      // worldHit.distance was added above; the wall thickness also counts toward travelled, otherwise damage
+      // falloff after a penetration is computed over a shorter distance than the bullet actually flew.
+      b.travelled += thick + 0.01;
       remaining -= used;
       origin = exit.clone().addScaledVector(dir, 0.01);
     }

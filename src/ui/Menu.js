@@ -5,13 +5,14 @@ import { MEDALS, medalSvg } from './HUD.js';
 import { runBenchmark } from '../render/Benchmark.js';
 import { auth, AVATARS, checkNicknameAvailable, createPlayerProfile, createPlayerProfileSafe, endSession, firebaseConfigured, firebaseCredentialError, loadPlayerProfile, prepareAuth, saveLoginTime, savePlayerProgress, savePlayerSettings, startProviderSignIn, watchAuth } from '../auth/firebase.js';
 import { applyWeaponSkin, EVENT_SKINS, Progression, SPIN_COST } from '../game/Progression.js';
+import { EconomyService, FriendsService, MatchmakingService, PresenceService, RoomService, SquadService } from '../services/firebaseServices.js';
+import { LOBBY_CONFIG } from '../config/lobby.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 export const DEFAULT_SETTINGS = {
   sensitivity: 1.6, adsSensMult: 1.0, invertY: false, fov: 100, viewmodelFov: 52, quality: 2, renderScale: 1,
-  perspective: 'first',
   volume: 0.8, fpsCounter: true, dynamicRes: true, crosshairColor: '#ffffff', holdCrouch: false, toggleAds: false, reduceMotion: false,
   botDifficulty: 'regular', botCount: 4, botCountAuto: true, godMode: false,
   qualityAuto: true, // perf: first boot picks Medium on weak GPUs (Renderer.autoQuality); false once the player picks
@@ -33,6 +34,8 @@ export function loadSettings() {
         loadout: { ...DEFAULT_SETTINGS.loadout, ...(s.loadout || {}) },
         career: { ...DEFAULT_SETTINGS.career, ...(s.career || {}) },
       };
+      // Ignore the camera mode saved by older versions; combat is always first-person.
+      delete merged.perspective;
       if (s.botCountAuto === undefined) merged.botCountAuto = true;
       if (!WEAPONS[merged.loadout.primary]) merged.loadout.primary = 'm4';
       if (!WEAPONS[merged.loadout.secondary]) merged.loadout.secondary = 'p226';
@@ -67,7 +70,7 @@ const NAV = [
   { act: 'events', label: 'Operations', sub: 'Ruby Series · rewards & armory' },
   { act: 'multiplayer', label: 'Multiplayer & Comms', sub: 'Public matchmaking · squads' },
   { act: 'gunsmith', label: 'Gunsmith', sub: 'Loadout & attachments' },
-  { act: 'settings', label: 'Settings', sub: 'Perspective · video · audio · bots' },
+  { act: 'settings', label: 'Settings', sub: 'Video · audio · bots' },
   { act: 'controls', label: 'Controls', sub: 'Keys & field notes' },
   { act: 'credits', label: 'Credits', sub: 'Assets & licences' },
 ];
@@ -90,6 +93,16 @@ export class Menu {
     this.selectedAvatar = AVATARS[0].id;
     this.eventNotice = '';
     this._authUnsubscribe = null;
+    this.cloudFriends = [];
+    this.presenceByUid = {};
+    this._friendPresenceUnsubs = new Map();
+    this.friendRequests = [];
+    this.squadInvites = [];
+    this.squadState = null;
+    this._socialUnsubscribe = null;
+    this._presenceUnsubscribe = null;
+    this._squadUnsubscribe = null;
+    this.socialNotice = '';
     this.el = h(`<div class="menu" id="menu">
       <div class="bgfx"></div>
       <div class="side">
@@ -150,6 +163,7 @@ export class Menu {
 
   async handleAuthenticatedUser(user) {
     if (!user) {
+      this._startCloudSocial(null);
       this.authUser = null;
       this.authToken = '';
       if (localStorage.getItem('atomicfrontline.guestMode') === 'true') {
@@ -271,6 +285,7 @@ export class Menu {
   }
 
   activateGuest(callsign = null) {
+    this._startCloudSocial(null);
     const inputCallsign = this.main?.querySelector('#guestCallsignInput')?.value?.trim();
     const savedName = localStorage.getItem('atomicfrontline.callsign') || 'GUEST_OPERATOR';
     let chosen = (callsign || inputCallsign || savedName || 'OPERATOR').replace(/[^a-zA-Z0-9_]/g, '').slice(0, 16);
@@ -314,12 +329,17 @@ export class Menu {
   }
 
   async _activateProfile(profile, user = this.authUser) {
+    let cloudProfile = null;
+    if (user?.uid) {
+      try { cloudProfile = await FriendsService.ensureProfile({ displayName: user.displayName || profile?.nickname || profile?.name, avatar: profile?.avatar }); }
+      catch (error) { console.warn('Social profile setup is unavailable until Firebase Functions are deployed:', error?.message || error); }
+    }
     const rawNick = profile?.nickname || profile?.name || user?.displayName || 'OPERATOR';
     const nickname = String(rawNick).replace(/[^A-Za-z0-9_]/g, '').slice(0, 16) || 'OPERATOR';
     const normalized = {
       ...profile,
       id: user?.uid || profile?.id || 'uid_' + Date.now(),
-      playerId: user?.uid || profile?.playerId || 'uid_' + Date.now(),
+      playerId: cloudProfile?.playerId || profile?.playerId || user?.uid || 'uid_' + Date.now(),
       name: nickname,
       nickname: nickname,
       email: profile?.email || user?.email || '',
@@ -331,7 +351,15 @@ export class Menu {
       this.authToken = await user.getIdToken().catch(() => '');
     }
     this.operatorProfile = normalized;
+    this.pendingSquadCode = new URLSearchParams(location.search).get('squad')?.trim().toUpperCase() || '';
     const loginReward = this.progression.setAccount(normalized.id);
+    if (cloudProfile) {
+      this.progression.data.ruby = Number(cloudProfile.ruby) || 0;
+      this.progression.data.ownedSkins = Array.isArray(cloudProfile.ownedSkins) ? cloudProfile.ownedSkins : [];
+      this.progression.data.pity = Number(cloudProfile.pity) || 0;
+      this.progression.data.lastFreeSpin = cloudProfile.lastFreeDraw || '';
+      this.progression._save();
+    }
     if (loginReward) this.showLoginReward(loginReward);
     this.authState = 'authenticated';
     this.authMessage = '';
@@ -342,7 +370,6 @@ export class Menu {
     if (profile.deaths !== undefined) this.s.career.deaths = Number(profile.deaths) || 0;
     if (profile.settings) {
       const stored = profile.settings;
-      if (['first', 'second'].includes(stored.perspective)) this.s.perspective = stored.perspective;
       for (const [key, min, max] of [['quality', 0, 3], ['volume', 0, 1], ['fov', 60, 120], ['viewmodelFov', 35, 80], ['sensitivity', 0.1, 5], ['adsSensMult', 0.1, 3], ['renderScale', 0.5, 1], ['sharpness', 0, 1], ['adaptiveLevel', 0, 4], ['botCount', 1, 12]]) {
         if (Number.isFinite(stored[key]) && stored[key] >= min && stored[key] <= max) this.s[key] = stored[key];
       }
@@ -353,21 +380,77 @@ export class Menu {
       if (['recruit', 'regular', 'hardened', 'veteran'].includes(stored.botDifficulty)) this.s.botDifficulty = stored.botDifficulty;
       if (/^#[0-9a-f]{6}$/i.test(stored.crosshairColor || '')) this.s.crosshairColor = stored.crosshairColor;
       if (stored.loadout && WEAPONS[stored.loadout.primary] && WEAPONS[stored.loadout.secondary]) this.s.loadout = { ...this.s.loadout, ...stored.loadout };
-      this.game.setPerspective?.(this.s.perspective);
       this.game.audio?.setVolume(this.s.volume);
       this.game.applyLoadoutChange?.();
       saveSettings(this.s);
     }
     this.game.lobby?.setProfile(normalized);
     this.game.multiplayer?.setIdentity(this.authToken, normalized, 'firebase');
+    this._startCloudSocial(user);
     if (user?.uid) {
       saveLoginTime(user.uid).catch((error) => console.warn('Could not update player login time:', error));
     }
-    this.page = 'home';
+    this.page = this.pendingSquadCode ? 'social' : 'home';
     this.renderPage();
     if (!this.paused) {
       this.game.lobby?.show(true);
     }
+  }
+
+  async _startCloudSocial(user) {
+    this._socialUnsubscribe?.(); this._presenceUnsubscribe?.(); this._squadUnsubscribe?.();
+    for (const stop of this._friendPresenceUnsubs.values()) stop(); this._friendPresenceUnsubs.clear(); this.presenceByUid = {};
+    this._socialUnsubscribe = this._presenceUnsubscribe = this._squadUnsubscribe = null;
+    if (!user?.uid) { this.cloudFriends = []; this.friendRequests = []; this.squadInvites = []; this.squadState = null; return; }
+    try { const mine = await SquadService.mine(); if (mine.squadId) this._watchSquad(mine.squadId); }
+    catch (error) { console.info('Squad restore unavailable:', error?.message || error); }
+    try {
+      this._socialUnsubscribe = await FriendsService.listen(
+        (rows) => {
+          this.cloudFriends = rows;
+          const ids = new Set(rows.map((f) => f.uid));
+          for (const [id, stop] of this._friendPresenceUnsubs) if (!ids.has(id)) { stop(); this._friendPresenceUnsubs.delete(id); delete this.presenceByUid[id]; }
+          for (const f of rows) if (!this._friendPresenceUnsubs.has(f.uid)) {
+            try { const stop = PresenceService.listenStatus(f.uid, (status) => { this.presenceByUid[f.uid] = status || { state: 'offline' }; if (this.page === 'social') this.renderPage(); }, (e) => console.info('Friend presence unavailable:', e?.message || e)); this._friendPresenceUnsubs.set(f.uid, stop); }
+            catch (e) { console.info('Friend presence setup:', e?.message || e); }
+          }
+          if (this.page === 'social') this.renderPage();
+        },
+        (rows) => { this.friendRequests = rows; if (this.page === 'social') this.renderPage(); },
+        (rows) => { this.squadInvites = rows; this._showSquadInvite(rows[0]); },
+        (error) => console.warn('Social listener:', error?.message || error),
+      );
+    } catch (error) { console.warn('Social listeners unavailable:', error?.message || error); }
+    try {
+      this._presenceUnsubscribe = await PresenceService.start(null, () => {}, (error) => console.warn('Presence:', error?.message || error));
+    } catch (error) { console.info('Realtime presence requires Firebase Realtime Database setup:', error?.message || error); }
+  }
+
+  _showSquadInvite(invite) {
+    if (!invite || invite.status !== 'pending' || invite.expiresAt <= Date.now() || this._shownInvite === invite.id) return;
+    this._shownInvite = invite.id;
+    const toast = document.createElement('div'); toast.className = 'progression-toast visible';
+    toast.innerHTML = `<span>OPERATOR INVITED YOU TO A SQUAD</span><button type="button" data-invite-response="accept" data-invite-id="${esc(invite.id)}">ACCEPT</button><button type="button" data-invite-response="decline" data-invite-id="${esc(invite.id)}">DECLINE</button>`;
+    document.body.append(toast); setTimeout(() => toast.remove(), 60_000);
+    toast.addEventListener('click', async (event) => {
+      const button = event.target.closest('[data-invite-response]'); if (!button) return;
+      button.disabled = true;
+      try { const result = await SquadService.respond(button.dataset.inviteId, button.dataset.inviteResponse === 'accept'); this.socialNotice = result.status === 'accepted' ? 'SQUAD INVITE ACCEPTED' : 'SQUAD INVITE DECLINED'; if (result.squadId) this._watchSquad(result.squadId); }
+      catch (error) { this.socialNotice = error.message || 'COULD NOT RESPOND TO INVITE'; }
+      toast.remove(); if (this.page === 'social') this.renderPage();
+    });
+  }
+
+  _watchSquad(id) {
+    this._squadUnsubscribe?.(); this._squadUnsubscribe = null;
+    this._activeSquadId = id;
+    try { this._squadUnsubscribe = PresenceService.listenSquad(id, (squad) => {
+      this.squadState = squad;
+      const mate = Object.entries(squad?.members || {}).find(([uid]) => uid !== this.authUser?.uid)?.[1];
+      this.game.lobby?.setSquadmate(mate?.displayName || 'OPEN SQUAD SLOT');
+      if (this.page === 'social' || this.page === 'home') this.renderPage();
+    }); }
+    catch (error) { this.socialNotice = error.message || 'SQUAD CONNECTION UNAVAILABLE'; }
   }
 
   persistSettingsToCloud() {
@@ -411,13 +494,8 @@ export class Menu {
   action(act) {
     const g = this.game;
     if (act === 'quickmatch' || act === 'start') {
-      this.close();
       const mode = g.selectedMap === 'airdrop' ? 'ffa' : 'tdm';
-      g.startMatch(mode, g.selectedMap);
-      if (!g.input.touchActive) g.input.lock();
-      if (g.multiplayer?.ws?.readyState === WebSocket.OPEN) {
-        g.multiplayer.quickMatch(mode);
-      }
+      this._findMatch(mode, g.selectedMap);
     } else if (act === 'cinematic') {
       this.close();
       g.startCinematicOverview();
@@ -441,6 +519,21 @@ export class Menu {
       this.page = this.page === act && act !== 'home' ? 'home' : act;
       this.renderPage();
     }
+  }
+
+  _findMatch(mode, map) {
+    this._matchCancel?.();
+    let elapsed = 0;
+    const overlay = document.createElement('div'); overlay.className = 'matchmaking-overlay'; overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true');
+    overlay.innerHTML = `<div class="card"><small>SECURE MATCHMAKING</small><h2>SEARCHING FOR OPERATORS</h2><p data-search-time>00:00 · ${esc(map.toUpperCase())}</p><p>Phase 1 fills open places with bots after a short search. Live online match sync is not available yet.</p><button type="button" data-search-cancel>CANCEL SEARCH</button></div>`;
+    document.body.append(overlay);
+    const timer = setInterval(() => { elapsed += 1; const time=overlay.querySelector('[data-search-time]'); if(time) time.textContent=`00:${String(elapsed).padStart(2,'0')} · ${map.toUpperCase()}`; },1000);
+    const stop = MatchmakingService.find({ mode, map, onFound: () => {
+      clearInterval(timer); overlay.remove(); this._matchCancel = null; this.close();
+      this.game.startMatch(mode, map); if (!this.game.input.touchActive) this.game.input.lock();
+    } });
+    const cancel = () => { stop(); clearInterval(timer); overlay.remove(); this._matchCancel = null; };
+    overlay.querySelector('[data-search-cancel]').addEventListener('click', cancel); this._matchCancel = cancel;
   }
 
   renderPage() {
@@ -577,20 +670,24 @@ export class Menu {
 
   homeHtml() {
     const g = this.game;
-    const isFirst = this.s.perspective === 'first';
     const curMap = g.selectedMap || 'airdrop';
-    const friends = g.lobby?.friends || [];
-    const online = new Set((g.multiplayer?.onlinePlayers || []).map((name) => name.toLowerCase()));
+    const friends = this.cloudFriends || [];
+    const online = new Set(friends.filter((friend) => this.presenceByUid?.[friend.uid]?.state === 'online').map((friend) => friend.uid));
     const career = this.s.career;
-    const mapName = curMap === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR';
-    const modeName = curMap === 'airdrop' ? 'BATTLE ROYALE' : 'CLASH SQUAD (TDM)';
+    const mapConfig = LOBBY_CONFIG.maps.find((map) => map.id === curMap) || LOBBY_CONFIG.maps[0];
+    const mapName = mapConfig.name;
+    const modeName = mapConfig.type;
+    const squadReady = !this.squadState || (this.squadState.hostUid === this.authUser?.uid && Object.values(this.squadState.members || {}).every((member) => member.ready));
+    const canChooseMap = !this.squadState || this.squadState.hostUid === this.authUser?.uid;
+    const squadEntries = this.squadState ? Object.entries(this.squadState.members || {}) : [[this.authUser?.uid || 'guest', { displayName: this.operatorProfile?.name || g.lobby?.operatorName || 'OPERATOR', ready: true }]];
+    const squadCapacity = this.squadState?.maxSize || 4;
     const playerName = g.lobby?.operatorName || 'GUEST OPERATOR';
     const playerAvatar = AVATARS.find((avatar) => avatar.id === this.operatorProfile?.avatar)?.symbol || 'AF';
     const playerIdShort = this.operatorProfile?.playerId ? `AF-${this.operatorProfile.playerId.slice(0, 8).toUpperCase()}` : 'UID: 89421038';
     const lvl = levelInfo(career.xp).lvl;
 
     return `<section class="ff-lobby" aria-label="Atomic Frontline Battle Royale Lobby">
-      <!-- FREE FIRE TOP COMMAND BAR -->
+      <!-- TOP COMMAND BAR -->
       <header class="ff-topbar">
         <div class="ff-profile-card" data-act="social" role="button" tabindex="0" title="Operator Profile & Stats">
           <div class="ff-avatar-frame">
@@ -638,7 +735,7 @@ export class Menu {
             <span class="ff-widget-icon">🎫</span>
             <div>
               <strong>ATOMIC PASS</strong>
-              <small>ELITE SQUAD REWARDS</small>
+              <small>OPERATOR FIELD REWARDS</small>
             </div>
           </div>
           <div class="ff-widget-progress"><i style="width: 72%"></i></div>
@@ -671,50 +768,37 @@ export class Menu {
         <div class="ff-squad-panel">
           <div class="ff-squad-title">
             <span>SQUAD FORMATION</span>
-            <small>SOLO / SQUAD (1/4)</small>
+            <small>${this.squadState?.mode || 'SOLO'} · ${squadEntries.length}/${squadCapacity}</small>
           </div>
           <div class="ff-squad-slots">
-            <div class="ff-squad-slot ff-slot-filled">
-              <span class="ff-slot-icon">👑</span>
-              <div class="ff-slot-data">
-                <strong>${esc(this.operatorProfile?.name || playerName)}</strong>
-                <small>LEADER · READY</small>
-              </div>
-            </div>
-            <div class="ff-squad-slot ff-slot-open" data-act="social" role="button" tabindex="0">
-              <span class="ff-slot-plus">＋</span>
-              <span>INVITE SQUADMATE</span>
-            </div>
-            <div class="ff-squad-slot ff-slot-open" data-act="social" role="button" tabindex="0">
-              <span class="ff-slot-plus">＋</span>
-              <span>INVITE SQUADMATE</span>
-            </div>
-            <div class="ff-squad-slot ff-slot-open" data-act="social" role="button" tabindex="0">
-              <span class="ff-slot-plus">＋</span>
-              <span>INVITE SQUADMATE</span>
-            </div>
+            ${Array.from({ length: squadCapacity }, (_, index) => {
+              const [uid, member] = squadEntries[index] || [];
+              if (!member) return `<div class="ff-squad-slot ff-slot-open" data-act="social" role="button" tabindex="0"><span class="ff-slot-plus">＋</span><span>INVITE SQUADMATE</span></div>`;
+              const host = uid === (this.squadState?.hostUid || this.authUser?.uid);
+              return `<div class="ff-squad-slot ff-slot-filled"><span class="ff-slot-icon">${host ? '👑' : '◈'}</span><div class="ff-slot-data"><strong>${esc(member.displayName || (uid === this.authUser?.uid ? playerName : 'OPERATOR'))}</strong><small>${host ? 'HOST' : 'SQUADMATE'} · ${member.ready ? 'READY' : 'NOT READY'}</small></div></div>`;
+            }).join('')}
           </div>
         </div>
 
         <div class="ff-friends-mini">
           <div class="ff-mini-head">
-            <span>ONLINE SQUADMATES</span>
+            <span>FRIENDS · ${friends.filter((friend) => online.has(friend.uid)).length} ONLINE</span>
             <button type="button" class="ff-mini-add" data-act="social">＋</button>
           </div>
           <div class="ff-mini-list">
             ${friends.length ? friends.slice(0, 4).map((friend) => {
-              const isOnline = online.has(String(friend.name).toLowerCase());
+              const isOnline = online.has(friend.uid);
               return `<div class="ff-mini-row">
                 <span class="ff-mini-dot ${isOnline ? 'online' : ''}"></span>
-                <span class="ff-mini-name">${esc(friend.name)}</span>
-                ${isOnline ? `<button type="button" class="ff-mini-invite" data-invite-lobby="${esc(friend.name)}">INVITE</button>` : '<small class="ff-mini-off">OFFLINE</small>'}
+                <span class="ff-mini-name">${esc(friend.displayName || 'OPERATOR')}</span>
+                ${isOnline ? `<button type="button" class="ff-mini-invite" data-cloud-invite="${esc(friend.uid)}">INVITE</button>` : '<small class="ff-mini-off">OFFLINE</small>'}
               </div>`;
-            }).join('') : '<p class="ff-mini-empty">No teammates online. Add friends by callsign!</p>'}
+            }).join('') : '<p class="ff-mini-empty">No friends yet. Add players by Player ID.</p>'}
           </div>
         </div>
       </aside>
 
-      <!-- BOTTOM BAR: Mode Select, Camera View, Loadout & START Button -->
+      <!-- BOTTOM BAR: Mode Select, Loadout & START Button -->
       <footer class="ff-bottom-command">
         <div class="ff-mode-selector">
           <div class="ff-mode-banner">
@@ -725,22 +809,18 @@ export class Menu {
             </div>
           </div>
           <div class="ff-map-buttons">
-            <button type="button" class="ff-map-btn ${curMap === 'airdrop' ? 'active' : ''}" data-choose-map="airdrop">
+            <button type="button" class="ff-map-btn ${curMap === 'airdrop' ? 'active' : ''}" data-choose-map="airdrop" ${canChooseMap ? '' : 'disabled'}>
               <span>BATTLE ROYALE</span>
               <small>AIRDROP WARZONE (340m)</small>
             </button>
-            <button type="button" class="ff-map-btn ${curMap === 'dockyard' ? 'active' : ''}" data-choose-map="dockyard">
-              <span>CLASH SQUAD</span>
+            <button type="button" class="ff-map-btn ${curMap === 'dockyard' ? 'active' : ''}" data-choose-map="dockyard" ${canChooseMap ? '' : 'disabled'}>
+              <span>STRIKE SQUAD</span>
               <small>DOCKYARD HARBOR (TDM)</small>
             </button>
           </div>
         </div>
 
         <div class="ff-quick-dock">
-          <div class="ff-persp-dock" role="group" aria-label="Perspective View">
-            <button type="button" class="${isFirst ? 'active' : ''}" data-choose-persp="first">1P FPP</button>
-            <button type="button" class="${!isFirst ? 'active' : ''}" data-choose-persp="second">3P TPP</button>
-          </div>
           <button type="button" class="ff-armory-dock" data-act="gunsmith" title="Equip Weapons in Gunsmith">
             <span class="ff-armory-ico">🔫</span>
             <div class="ff-armory-txt">
@@ -750,8 +830,8 @@ export class Menu {
           </button>
         </div>
 
-        <!-- GIANT FREE FIRE AMBER-GOLD START BUTTON -->
-        <button type="button" class="ff-start-btn" data-act="start">
+        <!-- PRIMARY MATCHMAKING BUTTON -->
+        <button type="button" class="ff-start-btn" data-act="start" ${squadReady ? '' : 'disabled'}>
           <div class="ff-start-pulse"></div>
           <div class="ff-start-body">
             <strong class="ff-start-txt">START</strong>
@@ -761,7 +841,7 @@ export class Menu {
         </button>
       </footer>
 
-      <!-- FREE FIRE BOTTOM DOCK NAVIGATION -->
+      <!-- BOTTOM DOCK NAVIGATION -->
       <nav class="ff-bottom-nav">
         <button type="button" class="ff-nav-item active" data-act="home">
           <span class="ff-nav-glyph">🏠</span>
@@ -794,7 +874,7 @@ export class Menu {
   socialHtml() {
     const lb = this.game.lobby;
     const opName = lb?.operatorName || 'OPERATOR';
-    const friends = lb?.friends || [];
+    const friends = this.cloudFriends;
     const insignia = AVATARS.find((avatar) => avatar.id === this.operatorProfile?.avatar)?.symbol || '◈';
     return `<div class="card op-profile-card">
       <h3>OPERATOR PROFILE</h3>
@@ -809,37 +889,45 @@ export class Menu {
     <div class="card search-players-card">
       <h3>SEARCH PLAYERS &amp; ADD FRIENDS</h3>
       <div class="search-player-bar">
-        <input type="text" id="inputSearchPlayer" class="input-search-player" placeholder="Enter soldier callsign or ID...">
-        <button type="button" id="btnSearchPlayer" class="btn-search-player">SEARCH</button>
+        <input type="text" id="inputSearchPlayer" class="input-search-player" placeholder="Enter Player ID · AF-XXXXXXXX" maxlength="11">
+        <button type="button" id="btnSearchPlayer" class="btn-search-player">SEND REQUEST</button>
       </div>
-      <div id="searchResults" class="search-results-list" style="display:none"></div>
+      <p class="auth-copy">Friend requests are delivered to the account that owns this Player ID.</p>
+      ${this.socialNotice ? `<p class="auth-copy" role="status">${esc(this.socialNotice)}</p>` : ''}
+      ${this.friendRequests.length ? `<div class="friends-grid">${this.friendRequests.map((r) => `<div class="friend-row"><div class="friend-info"><b>FRIEND REQUEST</b><span class="friend-status">${esc(r.fromUid)}</span></div><div class="friend-actions"><button type="button" data-friend-response="accept" data-request-id="${esc(r.id)}">ACCEPT</button><button type="button" data-friend-response="decline" data-request-id="${esc(r.id)}">DECLINE</button></div></div>`).join('')}</div>` : ''}
     </div>
 
     <div class="card friends-list-card">
       <div class="friends-head">
         <h3>SQUAD FRIENDS LIST</h3>
-        <small>${friends.length} CONNECTED OPERATORS</small>
+        <small>${friends.length} FRIENDS · LIVE STATUS</small>
       </div>
       <div class="friends-grid">
         ${friends.length > 0 ? friends.map((f) => `
           <div class="friend-row">
             <div class="friend-info">
-              <span class="friend-name"><b>${esc(f.name)}</b> <small>${f.rank || 'SERGEANT'}</small></span>
-              <span class="friend-status">${this.game.multiplayer?.onlinePlayers.some((n) => n.toLowerCase() === f.name.toLowerCase()) ? 'ONLINE · READY TO PLAY' : 'OFFLINE'}</span>
+              <span class="friend-name"><b>${esc(f.displayName || 'OPERATOR')}</b> <small>${esc(f.playerId || '')}</small></span>
+              <span class="friend-status">${this.presenceByUid?.[f.uid]?.state === 'online' ? 'ONLINE · READY TO PLAY' : 'OFFLINE'}</span>
             </div>
             <div class="friend-actions">
-              <button type="button" class="btn-fr-invite" data-invite-lobby="${esc(f.name)}">INVITE TO SQUAD</button>
-              <button type="button" class="btn-fr-duel" data-duel-friend="${esc(f.name)}">1V1 DUEL ⚔️</button>
+              <button type="button" class="btn-fr-invite" data-cloud-invite="${esc(f.uid)}" ${this.presenceByUid?.[f.uid]?.state !== 'online' ? 'disabled' : ''}>INVITE TO SQUAD</button>
             </div>
           </div>
         `).join('') : `
           <div class="empty-state-notice">
             <span class="empty-state-icon">👥</span>
             <strong>YOU HAVEN'T ADDED ANY FRIENDS YET</strong>
-            <p>No friends in your list. Search for soldiers by callsign above to build your squad.</p>
+            <p>No friends yet. Add an operator using their Player ID.</p>
           </div>
         `}
       </div>
+    </div>
+    <div class="card friends-list-card"><h3>SQUAD CONTROL</h3>
+      ${this.pendingSquadCode ? `<p>Squad link detected: ${esc(this.pendingSquadCode)}</p><button type="button" data-join-shared>JOIN LINKED SQUAD</button>` : ''}
+      ${this.squadState ? `<p>MODE: ${esc(this.squadState.mode)} · MAP: ${esc(this.squadState.map)} · HOST: ${esc(this.squadState.hostUid === this.authUser?.uid ? 'YOU' : 'SQUAD LEADER')}</p>${this.squadState.hostUid === this.authUser?.uid ? `<div class="search-player-bar"><select id="squadMode"><option value="br-solo">Battle Royale · Solo</option><option value="br-duo">Battle Royale · Duo</option><option value="br-squad">Battle Royale · Squad</option><option value="strike-squad">Strike Squad · 4v4</option></select><select id="squadMap"><option value="airdrop">Airdrop Warzone</option><option value="dockyard">Dockyard Harbor</option></select><button type="button" data-squad-mode>UPDATE MODE</button></div>` : ''}<div class="friends-grid">${Object.entries(this.squadState.members || {}).map(([uid, member]) => `<div class="friend-row"><b>${uid === this.authUser?.uid ? 'YOU' : esc(member.displayName || 'SQUADMATE')}</b><span>${member.ready ? 'READY' : 'NOT READY'} ${uid === this.squadState.hostUid ? ' · HOST' : ''}</span>${this.squadState.hostUid === this.authUser?.uid && uid !== this.authUser?.uid ? `<button data-kick-member="${esc(uid)}">REMOVE</button>` : ''}</div>`).join('')}</div><button type="button" data-squad-share>SHARE SQUAD LINK</button><button type="button" data-squad-ready="${this.squadState.members?.[this.authUser?.uid]?.ready ? 'false' : 'true'}">${this.squadState.members?.[this.authUser?.uid]?.ready ? 'NOT READY' : 'READY UP'}</button><button type="button" data-squad-leave>LEAVE SQUAD</button>` : `<p>No active squad.</p><button type="button" data-squad-create>CREATE SQUAD</button><div class="search-player-bar"><input id="squadCode" placeholder="SQUAD CODE"><button type="button" data-squad-join>JOIN</button></div>`}
+      ${this.socialNotice ? `<p role="status">${esc(this.socialNotice)}</p>` : ''}
+    </div>
+    <div class="card friends-list-card"><h3>PRIVATE MATCH</h3><p>One Room Pass per UTC day. Private room setup and password checks use Firebase Functions; live room roster/combat sync is not available yet.</p><label>Mode <select id="roomMode"><option value="br-squad">Battle Royale</option><option value="strike-squad">Strike Squad</option></select></label><label>Map <select id="roomMap"><option value="airdrop">Airdrop Warzone</option><option value="dockyard">Dockyard Harbor</option></select></label><label>Team size <select id="roomTeamSize"><option>1</option><option>2</option><option selected>4</option></select></label><label>Max players <input id="roomMaxPlayers" type="number" min="2" max="32" value="16"></label><label>Spectator slots <input id="roomSpectators" type="number" min="0" max="8" value="2"></label><label>Movement speed <input id="roomSpeed" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>HP <input id="roomHp" type="number" min="100" max="300" step="25" value="200"></label><label>Jump height <input id="roomJump" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>Password (optional) <input id="roomPassword" maxlength="32"></label><button type="button" data-room-create>CREATE PRIVATE MATCH</button><button type="button" data-buy-room-pass>BUY ROOM PASS · 5,000 GOLD</button>${this.createdRoomCode ? `<p>ROOM CODE: <b>${esc(this.createdRoomCode)}</b> <button type="button" data-share-room>SHARE CODE</button></p>` : ''}<div class="search-player-bar"><input id="roomCode" placeholder="ROOM CODE"><input id="roomJoinPassword" placeholder="PASSWORD"><button type="button" data-room-join>JOIN</button></div>
     </div>`;
   }
 
@@ -868,7 +956,7 @@ export class Menu {
         }).join('')}</div><div class="login-reward-status">${today ? 'TODAY’S REQUISITION HAS BEEN ISSUED.' : 'SIGN IN TO START OR CONTINUE YOUR STREAK.'}</div></section>
         <section class="card operation-spin"><div class="operation-title"><div><small>ARMORY DRAW · EARNED CURRENCY ONLY</small><h2>SUPPLY SPIN</h2></div><span>◆ ${SPIN_COST} / DRAW</span></div><div class="spin-display"><div class="spin-emblem">AF</div><div><b>REDLINE ARMORY</b><small>Two field-tested weapon finishes · tactical sidegrades</small></div></div><div class="spin-odds"><span>50% <b>+50 Ruby</b></span><span>30% <b>+125 Ruby</b></span><span>15% <b>+250 Ruby</b></span><span>2% <b>AK-47 skin</b></span><span>2% <b>AWM skin</b></span><span>1% <b>+1,000 Ruby</b></span></div><div class="spin-guarantee">A weapon skin is guaranteed within 10 draws. Duplicate skins convert to 500 Ruby.</div>${this.eventNotice ? `<div class="spin-result" role="status">${esc(this.eventNotice)}</div>` : ''}<div class="spin-actions"><button type="button" class="operation-button secondary" data-event-spin="free" ${!freeSpin ? 'disabled' : ''}>${freeSpin ? 'DAILY FREE DRAW' : 'FREE DRAW USED'}</button><button type="button" class="operation-button" data-event-spin="ruby" ${d.ruby < SPIN_COST ? 'disabled' : ''}>DRAW · ${SPIN_COST} RUBY</button></div></section>
       </div>
-      <section class="card operation-armory"><div class="operation-title"><div><small>OWNED ITEMS · GUNSMITH</small><h2>FIELD SKINS</h2></div><span>${d.ownedSkins.length} / ${Object.keys(EVENT_SKINS).length} UNLOCKED</span></div><div class="operation-skins">${skins}</div><p class="operation-fairplay">Skin bonuses apply in offline matches only. Online Ruby payouts stay disabled until match results can be verified. Ruby and item progress are saved locally for this signed-in account on this device.</p></section>
+      <section class="card operation-armory"><div class="operation-title"><div><small>OWNED ITEMS · GUNSMITH</small><h2>FIELD SKINS</h2></div><span>${d.ownedSkins.length} / ${Object.keys(EVENT_SKINS).length} UNLOCKED</span></div><div class="operation-skins">${skins}</div><p class="operation-fairplay">Skin bonuses apply in offline matches only. Online Ruby payouts stay disabled until match results can be verified. Signed-in Ruby draws use Cloud Functions; guest progress remains local to this device.</p></section>
     </section>`;
   }
 
@@ -976,10 +1064,7 @@ export class Menu {
     const range = (key, label, min, max, step, fmt = (v) => v) => `<label>${label}</label><div class="rng"><input type="range" data-set="${key}" min="${min}" max="${max}" step="${step}" value="${s[key]}" style="--p:${((s[key] - min) / (max - min)) * 100}%"></div><span class="val" data-val="${key}">${fmt(s[key])}</span>`;
     const check = (key, label) => `<label>${label}</label><label class="tog"><input type="checkbox" data-set="${key}" ${s[key] ? 'checked' : ''}><i></i></label><span></span>`;
     const sel = (key, label, opts) => `<label>${label}</label><div class="seg">${opts.map(([v, t]) => `<button class="${String(s[key]) === String(v) ? 'on' : ''}" data-seg="${key}" data-v="${v}">${t}</button>`).join('')}</div><span></span>`;
-    return `<div class="card"><h3>Combat Perspective</h3><div class="opts">
-      ${sel('perspective', 'Camera view', [['first', '1P · First Person'], ['second', '2P · Over-The-Shoulder']])}
-    </div></div>
-    <div class="card"><h3>Mouse</h3><div class="opts">
+    return `<div class="card"><h3>Mouse</h3><div class="opts">
       ${range('sensitivity', 'Sensitivity', 0.2, 6, 0.05)}${range('adsSensMult', 'ADS sens multiplier', 0.3, 2, 0.05)}
       ${check('invertY', 'Invert Y')}${check('toggleAds', 'Toggle ADS')}${check('holdCrouch', 'Hold to crouch')}
     </div></div>
@@ -1060,13 +1145,23 @@ export class Menu {
   bindPage() {
     const m = this.main, s = this.s, g = this.game;
     if (this.page === 'gunsmith') this._mountGunPreview(this.gsWeapon || s.loadout.primary);
-    m.querySelectorAll('[data-event-spin]').forEach((button) => button.addEventListener('click', () => {
+    m.querySelectorAll('[data-event-spin]').forEach((button) => button.addEventListener('click', async () => {
       const useFree = button.dataset.eventSpin === 'free';
       button.disabled = true;
       button.classList.add('drawing');
       button.textContent = 'SECURING DRAW…';
-      setTimeout(() => {
-        const result = this.progression.spin(useFree);
+      setTimeout(async () => {
+        let result;
+        if (this.authUser?.uid) {
+          try {
+            result = await EconomyService.draw(useFree);
+            this.progression.data.ruby = Number(result.ruby) || 0;
+            this.progression.data.ownedSkins = result.ownedSkins || [];
+            this.progression.data.pity = Number(result.pity) || 0;
+            this.progression.data.lastFreeSpin = result.lastFreeDraw || '';
+            this.progression._save();
+          } catch (error) { result = { error: error.message || 'CLOUD DRAW FAILED' }; }
+        } else result = this.progression.spin(useFree); // Guest wallet is a local, non-transferable demo.
         if (result.error) this.eventNotice = result.error;
         else {
           const prize = result.prize;
@@ -1088,40 +1183,26 @@ export class Menu {
     m.querySelectorAll('[data-gs-weapon]').forEach((el) => el.addEventListener('pointerenter', () => this._showGunPreview(el.dataset.gsWeapon)));
     const refreshRes = () => { const el = m.querySelector('[data-resinfo]'); if (el) el.textContent = this.resInfo(); };
 
-    // --- Perspective Mode Quick Choice ---
-    m.querySelectorAll('[data-choose-persp]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const p = btn.dataset.choosePersp;
-        s.perspective = p;
-        g.setPerspective?.(p);
-        m.querySelectorAll('[data-choose-persp]').forEach((b) => {
-          const on = b.dataset.choosePersp === p;
-          b.classList.toggle('active', on);
-          const ind = b.querySelector('.sel-indicator');
-          if (ind) ind.textContent = on ? 'SELECTED' : 'SELECT';
-        });
-        const pill = m.querySelector('.active-persp-pill');
-        if (pill) pill.textContent = p === 'first' ? '● ACTIVE: 1P FIRST PERSON' : '● ACTIVE: 2P OVER-SHOULDER';
-        g.audio?.ui('click');
-        saveSettings(s);
-        this.persistSettingsToCloud();
-      });
-    });
-
     // --- Map Selection Choice ---
     m.querySelectorAll('[data-choose-map]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const mapKey = btn.dataset.chooseMap;
+        if (this.squadState && this.squadState.hostUid !== this.authUser?.uid) return;
         g.selectedMap = mapKey;
         m.querySelectorAll('[data-choose-map]').forEach((b) => b.classList.toggle('active', b.dataset.chooseMap === mapKey));
         const title = m.querySelector('.ff-mode-title');
         if (title) title.textContent = mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR';
         const type = m.querySelector('.ff-mode-type');
-        if (type) type.textContent = mapKey === 'airdrop' ? 'BATTLE ROYALE' : 'CLASH SQUAD (TDM)';
+        if (type) type.textContent = LOBBY_CONFIG.maps.find((map) => map.id === mapKey)?.type || 'BATTLE ROYALE';
         const icon = m.querySelector('.ff-mode-icon');
         if (icon) icon.textContent = mapKey === 'airdrop' ? '🪂' : '🎖️';
         const pill = m.querySelector('.active-map-pill');
         if (pill) pill.textContent = `CURRENT: ${mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR'}`;
+        if (this.squadState && this.squadState.hostUid === this.authUser?.uid) {
+          const mode = mapKey === 'airdrop' ? (this.squadState.mode.startsWith('br-') ? this.squadState.mode : 'br-squad') : 'strike-squad';
+          try { await SquadService.setMode(mode, mapKey); }
+          catch (error) { this.socialNotice = error.message || 'COULD NOT UPDATE SQUAD MAP'; this.renderPage(); }
+        }
         g.audio?.ui('click');
       });
     });
@@ -1277,6 +1358,90 @@ export class Menu {
       });
     }
 
+    if (btnSearch && inputSearch && !searchRes) btnSearch.addEventListener('click', async () => {
+      btnSearch.disabled = true;
+      try { const result = await FriendsService.sendRequest(inputSearch.value); this.socialNotice = `FRIEND REQUEST SENT · ${result.requestId}`; inputSearch.value = ''; }
+      catch (error) { this.socialNotice = error.message || 'COULD NOT SEND REQUEST'; }
+      finally { btnSearch.disabled = false; this.renderPage(); }
+    });
+    m.querySelectorAll('[data-friend-response]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { const accepted = button.dataset.friendResponse === 'accept'; await FriendsService.respondRequest(button.dataset.requestId, accepted); this.socialNotice = accepted ? 'FRIEND REQUEST ACCEPTED' : 'FRIEND REQUEST DECLINED'; }
+      catch (error) { this.socialNotice = error.message || 'COULD NOT UPDATE REQUEST'; }
+      this.renderPage();
+    }));
+    m.querySelectorAll('[data-cloud-invite]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try { await SquadService.invite(button.dataset.cloudInvite); this.socialNotice = 'SQUAD INVITE SENT · EXPIRES IN 60 SECONDS'; }
+      catch (error) { this.socialNotice = error.message || 'COULD NOT INVITE OPERATOR'; }
+      this.renderPage();
+    }));
+    m.querySelector('[data-squad-create]')?.addEventListener('click', async () => {
+      try { const result = await SquadService.create('br-squad', this.game.selectedMap || 'airdrop'); this._watchSquad(result.squadId); this.socialNotice = `SQUAD CREATED · CODE ${result.squadId}`; }
+      catch (error) { this.socialNotice = error.message || 'COULD NOT CREATE SQUAD'; }
+      this.renderPage();
+    });
+    m.querySelector('[data-join-shared]')?.addEventListener('click', async () => {
+      try { const result = await SquadService.joinByCode(this.pendingSquadCode); this._watchSquad(result.squadId); this.pendingSquadCode = ''; history.replaceState({}, '', `${location.pathname}${location.hash}`); this.socialNotice = 'JOINED LINKED SQUAD'; }
+      catch (error) { this.socialNotice = error.message || 'COULD NOT JOIN LINKED SQUAD'; }
+      this.renderPage();
+    });
+    m.querySelector('[data-squad-join]')?.addEventListener('click', async () => {
+      try { const result = await SquadService.joinByCode(m.querySelector('#squadCode')?.value); this._watchSquad(result.squadId); this.socialNotice = 'JOINED SQUAD'; }
+      catch (error) { this.socialNotice = error.message || 'COULD NOT JOIN SQUAD'; }
+      this.renderPage();
+    });
+    m.querySelector('[data-squad-leave]')?.addEventListener('click', async () => {
+      try { await SquadService.leave(); this._squadUnsubscribe?.(); this.squadState = null; this._activeSquadId = ''; this.socialNotice = 'LEFT SQUAD'; }
+      catch (error) { this.socialNotice = error.message || 'COULD NOT LEAVE SQUAD'; }
+      this.renderPage();
+    });
+    m.querySelector('[data-squad-ready]')?.addEventListener('click', async (event) => {
+      try { await SquadService.setReady(event.currentTarget.dataset.squadReady === 'true'); }
+      catch (error) { this.socialNotice = error.message || 'COULD NOT UPDATE READY STATE'; this.renderPage(); }
+    });
+    m.querySelector('[data-squad-mode]')?.addEventListener('click', async () => {
+      const mode = m.querySelector('#squadMode').value;
+      const map = mode === 'strike-squad' ? 'dockyard' : m.querySelector('#squadMap').value;
+      try { await SquadService.setMode(mode, map); this.socialNotice = 'SQUAD MODE UPDATED'; }
+      catch (error) { this.socialNotice = error.message || 'COULD NOT CHANGE SQUAD MODE'; }
+      this.renderPage();
+    });
+    m.querySelector('[data-squad-share]')?.addEventListener('click', async () => {
+      const url = new URL(location.href); url.searchParams.set('squad', this._activeSquadId || '');
+      try { if (navigator.share) await navigator.share({ title: 'Atomic Frontline Squad', url: url.href }); else { await navigator.clipboard.writeText(url.href); this.socialNotice = 'SQUAD LINK COPIED'; } }
+      catch (error) { if (error?.name !== 'AbortError') this.socialNotice = 'COULD NOT SHARE SQUAD LINK'; }
+      this.renderPage();
+    });
+    m.querySelectorAll('[data-kick-member]').forEach((button) => button.addEventListener('click', async () => {
+      try { await SquadService.kick(button.dataset.kickMember); this.socialNotice = 'SQUAD MEMBER REMOVED'; }
+      catch (error) { this.socialNotice = error.message || 'COULD NOT REMOVE MEMBER'; }
+      this.renderPage();
+    }));
+    m.querySelector('[data-room-create]')?.addEventListener('click', async () => {
+      try {
+        const mode = m.querySelector('#roomMode').value, map = m.querySelector('#roomMap').value;
+        const result = await RoomService.create({ mode, map, password: m.querySelector('#roomPassword').value, teamSize: Number(m.querySelector('#roomTeamSize').value), maxPlayers: Number(m.querySelector('#roomMaxPlayers').value), spectatorSlots: Number(m.querySelector('#roomSpectators').value), movementSpeed: Number(m.querySelector('#roomSpeed').value), hp: Number(m.querySelector('#roomHp').value), jumpHeight: Number(m.querySelector('#roomJump').value) });
+        this.createdRoomCode = result.code; this.socialNotice = `PRIVATE ROOM CREATED · CODE ${result.code}`;
+      } catch (error) { this.socialNotice = error.message || 'COULD NOT CREATE PRIVATE ROOM'; }
+      this.renderPage();
+    });
+    m.querySelector('[data-buy-room-pass]')?.addEventListener('click', async () => {
+      try { await EconomyService.purchase('room_pass'); this.socialNotice = 'ROOM PASS ADDED TO INVENTORY'; }
+      catch (error) { this.socialNotice = error.message || 'COULD NOT PURCHASE ROOM PASS'; }
+      this.renderPage();
+    });
+    m.querySelector('[data-share-room]')?.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(this.createdRoomCode); this.socialNotice = 'ROOM CODE COPIED'; }
+      catch { this.socialNotice = `SHARE ROOM CODE ${this.createdRoomCode}`; }
+      this.renderPage();
+    });
+    m.querySelector('[data-room-join]')?.addEventListener('click', async () => {
+      try { const result = await RoomService.join(m.querySelector('#roomCode').value, m.querySelector('#roomJoinPassword').value); this.socialNotice = `JOINED ROOM ${result.code} · LOBBY READY`; }
+      catch (error) { this.socialNotice = error.message || 'COULD NOT JOIN PRIVATE ROOM'; }
+      this.renderPage();
+    });
+
     m.addEventListener('click', (e) => {
       const addFr = e.target.closest('[data-add-friend]');
       if (addFr) {
@@ -1333,9 +1498,6 @@ export class Menu {
     m.querySelectorAll('[data-seg]').forEach((el) => el.addEventListener('click', () => {
       const key = el.dataset.seg;
       s[key] = key === 'quality' ? parseInt(el.dataset.v, 10) : el.dataset.v;
-      if (key === 'perspective') {
-        g.setPerspective?.(s.perspective);
-      }
       if (key === 'quality') {
         // A manual pick ends automatic quality (GPU tier + adaptive step-downs). Upscaling follows the preset until
         // the player picks an upscaling mode themselves.

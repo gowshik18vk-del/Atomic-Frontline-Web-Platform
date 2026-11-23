@@ -3,7 +3,7 @@ import { clamp, damp } from '../core/MathUtil.js';
 import { HeroOperative } from './HeroOperative.js';
 
 /**
- * 3D Squad Lobby & Social Comms System (PUBG / Free Fire style).
+ * 3D Squad Lobby & Social Comms System.
  * Features:
  * - Two operators standing side-by-side on an illuminated tactical podium in the lobby.
  * - Live microphone voice comms with real-time WebAudio RMS analysis and audio visualizers.

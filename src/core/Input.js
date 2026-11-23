@@ -1,10 +1,10 @@
 // Keyboard / mouse input with pointer lock, rebindable actions and per-frame edge detection.
 
 export const DEFAULT_BINDINGS = {
-  forward: ['KeyW'],
-  back: ['KeyS'],
-  left: ['KeyA'],
-  right: ['KeyD'],
+  forward: ['KeyW', 'ArrowUp'],
+  back: ['KeyS', 'ArrowDown'],
+  left: ['KeyA', 'ArrowLeft'],
+  right: ['KeyD', 'ArrowRight'],
   jump: ['Space'],
   sprint: ['ShiftLeft'],
   crouch: ['KeyC', 'ControlLeft'],
@@ -25,7 +25,6 @@ export const DEFAULT_BINDINGS = {
   inspect: ['KeyI'],
   scoreboard: ['Tab'],
   gunsmith: ['KeyT'],
-  perspective: ['KeyP', 'KeyX'],
   laser: ['KeyL'],
   fire: ['Mouse0'],
   aim: ['Mouse2'],

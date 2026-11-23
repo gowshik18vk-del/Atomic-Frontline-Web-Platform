@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { Spring, Spring3, damp, DEG, noise1, clamp } from '../core/MathUtil.js';
 import { MOVE } from './Player.js';
 import { sampleCurve, CAM_CURVES } from './CamCurves.js';
-import { G } from '../core/Physics.js';
 
 /**
  * Additive camera layers on top of the player's true view angles:
@@ -14,8 +13,6 @@ export class FPCamera {
     this.camera = camera;
     this.viewCamera = viewCamera;
     this.settings = settings;
-    this.perspective = settings.perspective || 'first';
-    this.physics = null;
     this.kick = new Spring3(300, 0.55); // x=pitch, y=yaw, z=roll (radians)
     this.dip = new Spring(120, 0.6);
     this.trauma = 0;
@@ -142,47 +139,7 @@ export class FPCamera {
     eye.addScaledVector(right, cv[0]).addScaledVector(fwd, -cv[2]);
     eye.y += cv[1];
 
-    if (this.perspective === 'second' || this.perspective === 'third') {
-      const isAds = (weapon?.adsT ?? 0) > 0.2;
-      const targetSide = isAds ? 0.38 : 0.62;
-      const targetDist = isAds ? 2.15 : 2.85;
-
-      const cosP = Math.cos(player.pitch);
-      const lookDir = (this._lookDir || (this._lookDir = new THREE.Vector3())).set(
-        -Math.sin(player.yaw) * cosP,
-        Math.sin(player.pitch),
-        -Math.cos(player.yaw) * cosP
-      );
-
-      const shoulderOrigin = (this._shoulder || (this._shoulder = new THREE.Vector3()))
-        .copy(player.position)
-        .addScaledVector(right, targetSide);
-      shoulderOrigin.y += Math.min(player.eyeHeight.x, MOVE.eyeStand) - 0.14;
-
-      const desired = (this._tpsPos || (this._tpsPos = new THREE.Vector3()))
-        .copy(shoulderOrigin)
-        .addScaledVector(lookDir, -targetDist);
-
-      // Obstacle occlusion check against world geometry only (excludes player collider)
-      if (this.physics?.raycast) {
-        const rayDir = (this._rayDir || (this._rayDir = new THREE.Vector3())).subVectors(desired, shoulderOrigin);
-        const rayLen = rayDir.length();
-        if (rayLen > 0.3) {
-          rayDir.normalize();
-          const rayStart = (this._rayStart || (this._rayStart = new THREE.Vector3()))
-            .copy(shoulderOrigin)
-            .addScaledVector(rayDir, 0.35);
-          const checkDist = rayLen - 0.35;
-          const hit = this.physics.raycast(rayStart, rayDir, checkDist, G.WORLD, this.physics.playerCollider);
-          if (hit && hit.distance < checkDist) {
-            desired.copy(rayStart).addScaledVector(rayDir, Math.max(0.05, hit.distance - 0.15));
-          }
-        }
-      }
-      this.camera.position.copy(desired);
-    } else {
-      this.camera.position.copy(eye);
-    }
+    this.camera.position.copy(eye);
 
     this.euler.set(
       player.pitch + kick.x + shP + cv[3],
@@ -210,15 +167,5 @@ export class FPCamera {
       this.viewCamera.fov = vmFov;
       this.viewCamera.updateProjectionMatrix();
     }
-  }
-
-  setPerspective(p) {
-    this.perspective = p;
-    this.settings.perspective = p;
-  }
-
-  togglePerspective() {
-    this.setPerspective(this.perspective === 'first' ? 'second' : 'first');
-    return this.perspective;
   }
 }

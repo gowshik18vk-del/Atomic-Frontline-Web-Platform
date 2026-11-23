@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 /**
  * Hero Operative 3D Model & Gear System.
- * Transforms the player character into a stylish, high-tech tactical hero (inspired by Free Fire / Cyberpunk / SpecOps).
+ * Transforms the player character into an original high-tech tactical operative.
  * Features:
  * - Frosted silver/white multi-spike anime hair with specular highlights.
  * - Tactical cyber combat mask with glowing cyan LED intake grill and comms earpiece.

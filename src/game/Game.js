@@ -33,7 +33,6 @@ import { Airdrop } from './Airdrop.js';
 import { Lobby } from './Lobby.js';
 import { LootDrops } from './LootDrops.js';
 import { CinematicOverview } from './CinematicOverview.js';
-import { HeroOperative } from './HeroOperative.js';
 import { Inventory } from './Inventory.js';
 import { SpawnManager } from './SpawnManager.js';
 import { ZoneCircle } from './ZoneCircle.js';
@@ -43,6 +42,10 @@ const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p22
 // resources that outlive the mesh (the old per-throw material + geometry were never disposed).
 const GRENADE_GEO = new THREE.SphereGeometry(0.05, 12, 8);
 const GRENADE_MAT = new THREE.MeshStandardMaterial({ color: 0x3a4430, roughness: 0.6, metalness: 0.3 });
+// Scratch vectors for the grenade integrator (no per-frame allocation).
+const _gDir = new THREE.Vector3(), _gN = new THREE.Vector3(), _gT = new THREE.Vector3(), _gP = new THREE.Vector3(), _gAxis = new THREE.Vector3();
+const _gUp = new THREE.Vector3(0, 1, 0), _gDown = new THREE.Vector3(0, -1, 0);
+const GRENADE_R = 0.07; // contact radius for bounce / rest / rolling
 
 export class Game {
   static RESPAWN_MIN = 1.6;
@@ -160,17 +163,9 @@ export class Game {
     this.player = new Player(this);
     this.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     this.fpcam = new FPCamera(this.renderer.camera, this.renderer.viewCamera, s);
-    this.fpcam.physics = this.physics;
-    this.perspective = s.perspective || 'first';
-    this.fpcam.setPerspective(this.perspective);
     this.viewmodel = new ViewModel(this, this.gunModels);
     this.charTemplate = new CharacterTemplate(this.assets.models.soldier, this.gunModels, this.assets.models.soldierTac);
     this.charTemplate.camera = this.renderer.camera; // perf: render-time body LOD (Lod.DistanceLod)
-    this.playerModel = this.charTemplate.instance(0);
-    HeroOperative.applyToCharacter(this.playerModel);
-    this.renderer.scene.add(this.playerModel.root);
-    this.playerModel.root.visible = false;
-    this.playerModel.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.materials.applyIndoor(m); });
     this.botOcclusion = new BotOcclusion(this);
     this.hud = new HUD(this);
     this.hud.show(false);
@@ -398,6 +393,7 @@ export class Game {
 
   // ------------------------------------------------------------------ match
   startMatch(modeKey, mapKey) {
+    this.input.clear();
     if (mapKey) this.selectedMap = mapKey;
     this.level.setMap(this.selectedMap);
     // Ensure rigs are streaming in background without stalling synchronous startup
@@ -435,11 +431,6 @@ export class Game {
     this.slot = 0;
     this.currentWeapon = this.inventory[0];
     this.player.weapon = this.currentWeapon;
-    if (this.playerModel) {
-      this.playerModel.onSpawn?.(this.player);
-      this.playerModel.attachWeapon?.(this.player);
-      this.playerModel.root.visible = this.perspective !== 'first';
-    }
     this.viewmodel.setWeapon(this.currentWeapon);
     this.currentWeapon.equip();
     this.deathInfo = null;
@@ -448,34 +439,6 @@ export class Game {
     this.aimRecoil.reset();
     this.fpcam.dip.x = -1.2; // settle-in on deploy
     this.hud.onSpawn?.();
-  }
-
-  setPerspective(p) {
-    this.perspective = p;
-    this.settings.perspective = p;
-    this.fpcam?.setPerspective(p);
-    this.hud?.setPerspective(p);
-    const isFirst = p === 'first';
-    if (isFirst) {
-      if (this.playerModel) this.playerModel.root.visible = false;
-      this.viewmodel.holder.visible = this.player.alive && this.started;
-      this.hud?.prompt?.('VIEW: FIRST PERSON [1P]');
-    } else {
-      if (this.playerModel) {
-        this.playerModel.root.visible = this.player.alive && this.started;
-        this.player.weapon = this.currentWeapon;
-        this.playerModel.onSpawn?.(this.player);
-        this.playerModel.attachWeapon?.(this.player);
-      }
-      this.viewmodel.holder.visible = false;
-      this.hud?.prompt?.('VIEW: OVER-SHOULDER [2P]');
-    }
-    setTimeout(() => this.hud?.prompt?.(''), 1800);
-    return this.perspective;
-  }
-
-  togglePerspective() {
-    return this.setPerspective(this.perspective === 'first' ? 'second' : 'first');
   }
 
   startCinematicOverview(sectorIdx = 0) {
@@ -498,7 +461,6 @@ export class Game {
     this.currentWeapon = newW;
     this.player.weapon = newW;
     this.viewmodel.setWeapon(newW);
-    this.playerModel?.attachWeapon?.(this.player);
     newW.equip();
   }
 
@@ -569,20 +531,10 @@ export class Game {
     }
   }
 
-  useHealingItem(type) {
-    const p = this.player, amount = type === 'medkit' ? 100 : 35;
-    if (!p.alive || !this.started || !this.supplies?.[type] || p.health >= p.maxHealth) {
-      this.hud?.prompt(p.health >= p.maxHealth ? 'HEALTH ALREADY FULL' : `NO ${type.toUpperCase()} AVAILABLE`);
-      return false;
-    }
-    this.supplies[type]--;
-    const healed = Math.min(amount, p.maxHealth - p.health);
-    p.health += healed;
-    p.lastDamageTime = p.time;
-    this.audio?.ui('medal');
-    this.hud?.prompt(`${type.toUpperCase()} USED · +${Math.round(healed)} HP`);
-    setTimeout(() => this.hud?.prompt(''), 1300);
-    return true;
+  /** Clear a HUD prompt after a delay. Centralises the "show a message, auto-clear it" pattern so every
+   *  caller uses the same guarded call instead of repeating `setTimeout(() => hud.prompt(''), N)`. */
+  clearPrompt(delay = 1500) {
+    setTimeout(() => this.hud?.prompt(''), delay);
   }
 
   onPlayerDamaged(amount, attacker, info) {
@@ -645,30 +597,74 @@ export class Game {
     mesh.castShadow = true;
     mesh.position.copy(from);
     this.renderer.scene.add(mesh);
-    this.grenadeObjs.push({ mesh, vel, owner, fuse, bounces: 0 });
+    this.grenadeObjs.push({ mesh, vel, owner, fuse, bounces: 0, grounded: false, spin: new THREE.Vector3(rand(-7, 7), rand(-4, 4), rand(-7, 7)) });
     this.audio.click('cloth', owner === this.player ? null : from, 0.8);
     owner.model?.playUpper?.('throw');
   }
 
   _updateGrenades(dt) {
+    const R = GRENADE_R;
     for (let i = this.grenadeObjs.length - 1; i >= 0; i--) {
       const g = this.grenadeObjs[i];
       g.fuse -= dt;
-      g.vel.y -= 9.81 * dt;
-      const step = g.vel.clone().multiplyScalar(dt);
-      const len = step.length();
-      if (len > 1e-5) {
-        const hit = this.physics.raycast(g.mesh.position, step.clone().divideScalar(len), len + 0.05, G.WORLD);
+      const pos = g.mesh.position;
+
+      // Gravity. A grenade settled on the ground does not keep accumulating fall speed (that caused rest jitter).
+      if (!g.grounded) g.vel.y -= 9.81 * dt;
+
+      // Swept integrate: raycast along the frame's travel so a fast throw cannot tunnel through thin geometry.
+      const speed = g.vel.length();
+      if (speed > 1e-4) {
+        const dir = _gDir.copy(g.vel).divideScalar(speed);
+        const travel = speed * dt;
+        const hit = this.physics.raycast(pos, dir, travel + R, G.WORLD);
         if (hit) {
-          g.mesh.position.copy(hit.point).addScaledVector(hit.normal, 0.06);
-          const vn = hit.normal.clone().multiplyScalar(g.vel.dot(hit.normal));
-          g.vel.sub(vn).multiplyScalar(0.6).addScaledVector(vn, -0.35);
-          if (g.bounces++ < 4 && vn.length() > 1) this.audio.impact(hit.point, 'metal');
-        } else g.mesh.position.add(step);
+          pos.copy(hit.point).addScaledVector(hit.normal, R);
+          const vn = g.vel.dot(hit.normal); // negative = into the surface
+          if (vn < 0) {
+            const nComp = _gN.copy(hit.normal).multiplyScalar(vn);
+            const tComp = _gT.copy(g.vel).sub(nComp);
+            // Bounce: keep most of the tangential slide, reflect the normal component with restitution.
+            g.vel.copy(tComp).multiplyScalar(0.7).addScaledVector(nComp, -0.42);
+            // Tumble imparted by the impact slide (decays while airborne).
+            g.spin.set(tComp.z, tComp.x * 0.3, -tComp.x).clampLength(0, 12);
+            if (g.bounces++ < 5 && -vn > 1.1) this.audio.impact(hit.point, hit.data.surface || 'metal');
+          }
+        } else {
+          pos.addScaledVector(dir, travel);
+        }
       }
-      g.mesh.rotation.x += dt * 8; g.mesh.rotation.z += dt * 5;
+
+      // Ground probe: settle and roll on walkable surfaces instead of micro-bouncing / spinning in place forever.
+      const down = this.physics.raycast(_gP.copy(pos).addScaledVector(_gUp, 0.02), _gDown, R + 0.14, G.WORLD);
+      if (down && down.normal.y > 0.6 && down.distance <= R + 0.08) {
+        pos.copy(down.point).addScaledVector(down.normal, R);
+        if (g.grounded || g.vel.length() < 1.1) {
+          g.grounded = true;
+          g.vel.y = 0;
+          const hs = Math.hypot(g.vel.x, g.vel.z);
+          if (hs > 1e-3) {
+            // Rolling friction slows the grenade to a stop.
+            const k = Math.max(hs - 3.4 * dt, 0) / hs;
+            g.vel.x *= k; g.vel.z *= k;
+            // Roll about the axis perpendicular to travel; angle = distance / radius (no spin when stationary).
+            _gAxis.set(g.vel.z, 0, -g.vel.x).normalize();
+            g.mesh.rotateOnWorldAxis(_gAxis, (hs * dt) / R);
+          } else {
+            g.vel.x = 0; g.vel.z = 0;
+          }
+        }
+      } else {
+        g.grounded = false;
+        // Airborne tumble, gradually damping.
+        g.mesh.rotation.x += g.spin.x * dt;
+        g.mesh.rotation.y += g.spin.y * dt;
+        g.mesh.rotation.z += g.spin.z * dt;
+        g.spin.multiplyScalar(Math.max(0, 1 - 0.5 * dt));
+      }
+
       if (g.fuse <= 0) {
-        this.explode(g.mesh.position.clone(), g.owner);
+        this.explode(pos.clone(), g.owner);
         this.renderer.scene.remove(g.mesh);
         this.grenadeObjs.splice(i, 1);
       }
@@ -740,7 +736,6 @@ export class Game {
     this.fpcam.addKick(0.04 * kickScale, (side * 0.6 + (Math.random() - 0.5) * 0.6) * 0.012 * kickScale, (Math.random() - 0.5) * 0.04 * kickScale);
     this.fpcam.addTrauma(s.pellets > 1 || s.cls.includes('Sniper') || s.cls.includes('Marksman') ? 0.22 : 0.035);
     this.viewmodel.onFire(shot);
-    if (this.perspective !== 'first') this.playerModel?.onFire?.(p);
     // Audio: sampled shot (near) with pitch variance; procedural layers for sub-punch & crisp snap.
     const key = s.sample + '_near';
     if (this.audio.has(key)) {
@@ -790,14 +785,11 @@ export class Game {
       this.slot = i;
       this.currentWeapon = this.inventory[i];
       this.player.weapon = this.currentWeapon;
-      this.playerModel?.attachWeapon?.(this.player);
       this.viewmodel.setWeapon(this.currentWeapon);
       this.currentWeapon.equip();
     };
-    // The holster timer only advances inside ViewModel.update, which the loop runs in first person only. In
-    // over-shoulder view (or the cinematic overview) queueing it would never finish: holstering stays true forever
-    // and every later switch is rejected by the guard above. Swap immediately outside first person instead.
-    if (this.perspective === 'first' && !this.cinematicOverview?.active) {
+    // The holster timer pauses during cinematic overview, so swap immediately while it is active.
+    if (!this.cinematicOverview?.active) {
       // Holster (lower-out) first, then swap; the new weapon's equip plays the draw.
       this.currentWeapon._setState('equip', 1); // no firing / ADS while lowering
       this.viewmodel.holster(swap);
@@ -873,7 +865,6 @@ export class Game {
         if (inp.justPressed('slot1')) this.switchSlot(0);
         if (inp.justPressed('slot2')) this.switchSlot(1);
         if (m.wheel) this.switchSlot((this.slot + (m.wheel > 0 ? 1 : -1) + this.inventory.length) % this.inventory.length);
-        if (inp.justPressed('perspective')) this.togglePerspective();
         if (inp.justPressed('fireMode')) w.cycleMode();
         if (inp.justPressed('inspect')) w.inspect();
         if (inp.justPressed('laser') && w.stats.beam) { w.laserOn = !w.laserOn; this.audio.play('switch', { volume: 0.4 }); }
@@ -949,25 +940,12 @@ export class Game {
     // Camera + viewmodel + soldier model.
     if (this.cinematicOverview?.active) {
       this.cinematicOverview.update(dt);
-      if (this.playerModel?.root) this.playerModel.root.visible = false;
       if (this.viewmodel?.holder) this.viewmodel.holder.visible = false;
     } else {
       this.fpcam.update(dt, p, this.currentWeapon);
       this.renderer.camera.updateMatrixWorld();
-      const isFirstPerson = this.perspective === 'first';
-      if (isFirstPerson) {
-        if (this.playerModel) this.playerModel.root.visible = false;
-        this.viewmodel.holder.visible = p.alive && this.started;
-        this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam });
-      } else {
-        this.viewmodel.holder.visible = false;
-        if (this.playerModel) {
-          this.playerModel.root.visible = p.alive && this.started;
-          p.weapon = this.currentWeapon;
-          p.crouch = p.crouching ? 1 : 0;
-          this.playerModel.update(dt, p);
-        }
-      }
+      this.viewmodel.holder.visible = p.alive && this.started;
+      this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam });
     }
     this.audio.updateListener(this.renderer.camera);
     this.effects.update(dt, this.renderer.camera);

@@ -206,7 +206,8 @@ export class Player {
       if (this.time - this.lastSprintTap < 0.3 && this.tacSprintTime > 0.5) this.tacSprint = true;
       this.lastSprintTap = this.time;
     }
-    const wantSprint = cmd.sprint && movingForward && !cmd.aim && !this.crouching && !weapon?.blocksSprint();
+    const hasMoveInput = Math.abs(cmd.moveX) + Math.abs(cmd.moveY) > 0.1;
+    const wantSprint = cmd.sprint && hasMoveInput && !cmd.aim && !this.crouching && !weapon?.blocksSprint();
     if (!wantSprint) this.tacSprint = false;
     this.sprinting = wantSprint && (this.grounded || this.sprinting);
     if (this.tacSprint && this.sprinting) {

@@ -107,17 +107,19 @@ const LOADER = {
 };
 
 let tipIndex = 0;
-if (tipTextEl) tipTextEl.textContent = LOADER.tips[tipIndex];
+const tips = Array.isArray(LOADER?.tips) && LOADER.tips.length ? LOADER.tips : [];
+if (tipTextEl && tips.length) tipTextEl.textContent = tips[tipIndex];
+else if (tipTextEl) tipTextEl.textContent = '';
 
 let tipTimer = null;
 function startTipRotation() {
   if (tipTimer) clearInterval(tipTimer);
+  if (!tips.length || !tipTextEl) return;
   tipTimer = setInterval(() => {
-    if (!tipTextEl) return;
     tipTextEl.classList.add('fading');
     setTimeout(() => {
-      tipIndex = (tipIndex + 1) % TIPS.length;
-      tipTextEl.textContent = TIPS[tipIndex];
+      tipIndex = (tipIndex + 1) % tips.length;
+      tipTextEl.textContent = tips[tipIndex];
       tipTextEl.classList.remove('fading');
     }, 350);
   }, LOADER.tipIntervalMs);

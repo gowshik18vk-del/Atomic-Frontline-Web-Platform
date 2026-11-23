@@ -28,12 +28,24 @@ export class AimRecoil {
 
   /** Player mouse movement this frame (radians). Pulling against the recoil uses up the recoverable part. */
   look(dP, dY) {
+    // One physical pull-down must be credited ONCE across the two recoverable pools. Consume the settle-back
+    // already in progress (ret*) first, then apply only the leftover to the current string's climb (acc*). The old
+    // code subtracted the full pull from BOTH pools, double-counting it and under-recovering when a new string
+    // overlaps the previous settle. When ret* is 0 (the common single-string case) this is identical to before.
     if (dP < 0) {
-      if (this.accP > 0) this.accP = Math.max(0, this.accP + dP);
-      if (this.retP > 0) this.retP = Math.max(0, this.retP + dP);
+      const used = Math.min(this.retP, -dP);
+      this.retP -= used;
+      this.accP = Math.max(0, this.accP + dP + used);
     }
-    if (dY * this.accY < 0) this.accY = Math.sign(this.accY) * Math.max(0, Math.abs(this.accY) - Math.abs(dY));
-    if (dY * this.retY < 0) this.retY = Math.sign(this.retY) * Math.max(0, Math.abs(this.retY) - Math.abs(dY));
+    if (dY !== 0) {
+      let left = Math.abs(dY);
+      if (dY * this.retY < 0) {
+        const used = Math.min(Math.abs(this.retY), left);
+        this.retY -= Math.sign(this.retY) * used;
+        left -= used;
+      }
+      if (left > 0 && dY * this.accY < 0) this.accY = Math.sign(this.accY) * Math.max(0, Math.abs(this.accY) - left);
+    }
   }
 
   /** Fraction of a string's climb that settles back by itself, by string length. */

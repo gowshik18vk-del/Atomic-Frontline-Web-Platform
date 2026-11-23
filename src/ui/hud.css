@@ -909,12 +909,11 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 .touch-btn.reload { right: 12vw; bottom: 30vh; width: 50px; height: 50px; font-size: 10px; }
 .touch-btn.swap { right: 23vw; bottom: 30vh; width: 50px; height: 50px; font-size: 10px; }
 .touch-btn.pause { left: 20px; top: 18px; width: 38px; height: 38px; font-size: 14px; border-radius: 8px; }
-.touch-btn.cam-toggle { left: 66px; top: 18px; width: 48px; height: 38px; font-size: 11px; border-radius: 8px; border-color: rgba(255, 200, 61, 0.6); }
 .touch-btn.mic-toggle { left: 122px; top: 18px; width: 44px; height: 38px; font-size: 11px; border-radius: 8px; }
 .touch-btn.mic-toggle.active { background: rgba(50, 180, 80, 0.5); border-color: #5aff88; color: #fff; box-shadow: 0 0 12px rgba(80, 255, 120, 0.5); }
 
 /* =====================================================================================
-   COOL TACTICAL LOADING SCREEN & PERSPECTIVE SELECTOR
+   COOL TACTICAL LOADING SCREEN
    ===================================================================================== */
 #loading.fading { opacity: 0; pointer-events: none; transition: opacity 0.4s ease-out; }
 
@@ -1001,86 +1000,6 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   0%, 100% { opacity: 0; transform: scale(0.6); }
   25%, 50% { opacity: 1; transform: scale(1.4); }
   75% { opacity: 0.2; transform: scale(1); }
-}
-
-/* Perspective Toggle Card on Loader */
-.loader-perspective-card {
-  flex: 1;
-  min-width: 250px;
-  background: rgba(14, 18, 22, 0.85);
-  border: 1px solid rgba(255, 200, 61, 0.35);
-  padding: 10px 14px;
-  border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(8px);
-}
-.lpc-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.lpc-tag {
-  font: 700 9px var(--font);
-  color: var(--gold);
-  letter-spacing: 0.18em;
-}
-.lpc-header small {
-  font: 600 8px var(--font);
-  color: var(--dim);
-  letter-spacing: 0.1em;
-}
-.perspective-toggle-group {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-.btn-persp-toggle {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--fg);
-  border-radius: 3px;
-  cursor: pointer;
-  text-align: left;
-  transition: all 0.16s var(--ease);
-}
-.btn-persp-toggle:hover {
-  background: rgba(255, 200, 61, 0.12);
-  border-color: rgba(255, 200, 61, 0.4);
-}
-.btn-persp-toggle.active {
-  background: linear-gradient(135deg, rgba(255, 200, 61, 0.25), rgba(180, 130, 30, 0.2));
-  border-color: var(--gold);
-  box-shadow: 0 0 12px rgba(255, 200, 61, 0.25);
-}
-.persp-badge {
-  font: 700 12px var(--font2);
-  padding: 2px 5px;
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 2px;
-  color: var(--gold);
-}
-.btn-persp-toggle.active .persp-badge {
-  background: var(--gold);
-  color: #111;
-  font-weight: 800;
-}
-.persp-info strong {
-  display: block;
-  font: 700 11px var(--font);
-  letter-spacing: 0.1em;
-  color: var(--fg);
-}
-.persp-info small {
-  display: block;
-  font: 500 9px var(--font);
-  color: var(--dim);
-  letter-spacing: 0.02em;
 }
 
 /* Deploy CTA button on Loader */
@@ -1282,63 +1201,6 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 }
 
 /* =====================================================================================
-   PROMINENT IN-GAME PERSPECTIVE CONTROL BAR (HUD)
-   ===================================================================================== */
-.hud-persp-switch {
-  position: absolute;
-  top: 18px;
-  left: 200px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  pointer-events: auto;
-  z-index: 12;
-  background: rgba(10, 14, 18, 0.85);
-  border: 1px solid rgba(255, 200, 61, 0.35);
-  padding: 4px 6px;
-  border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
-  backdrop-filter: blur(8px);
-}
-.h-persp-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #c9d2ce;
-  font: 700 11px var(--font);
-  letter-spacing: 0.1em;
-  cursor: pointer;
-  border-radius: 2px;
-  transition: all 0.15s ease;
-}
-.h-persp-btn:hover {
-  background: rgba(255, 200, 61, 0.16);
-  border-color: rgba(255, 200, 61, 0.4);
-  color: #fff;
-}
-.h-persp-btn.active {
-  background: linear-gradient(135deg, #ffc83d, #d49a24);
-  border-color: #ffe699;
-  color: #111;
-  box-shadow: 0 0 12px rgba(255, 200, 61, 0.4);
-  font-weight: 800;
-}
-.h-tag {
-  font: 800 11px var(--font2);
-  padding: 1px 4px;
-  border-radius: 2px;
-  background: rgba(0, 0, 0, 0.35);
-  color: var(--gold);
-}
-.h-persp-btn.active .h-tag {
-  background: #111;
-  color: #ffc83d;
-}
-
-/* =====================================================================================
    AIRDROP & PARACHUTE HUD
    ===================================================================================== */
 .airdrop-hud {
@@ -1532,9 +1394,9 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 }
 
 /* =====================================================================================
-   MENU PERSPECTIVE, MAP CARDS & SOCIAL
+   MAP CARDS & SOCIAL
    ===================================================================================== */
-.persp-card-main, .map-select-main, .operator-login-card, .duel-action-card, .lobby-main-card, .op-profile-card, .search-players-card, .friends-list-card {
+.map-select-main, .operator-login-card, .duel-action-card, .lobby-main-card, .op-profile-card, .search-players-card, .friends-list-card {
   background: rgba(14, 18, 22, 0.88);
   border: 1px solid rgba(255, 200, 61, 0.28);
   padding: 16px 20px;
@@ -1554,7 +1416,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   letter-spacing: 0.16em;
   color: var(--gold);
 }
-.active-persp-pill, .active-map-pill {
+.active-map-pill {
   font: 700 10px var(--font);
   letter-spacing: 0.12em;
   color: #8fe36a;
@@ -1563,66 +1425,6 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   border: 1px solid rgba(80, 220, 120, 0.3);
   border-radius: 3px;
 }
-.persp-main-buttons {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-.btn-persp-choice {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1.5px solid rgba(255, 255, 255, 0.15);
-  border-radius: 4px;
-  cursor: pointer;
-  color: #e5ece8;
-  text-align: left;
-  transition: all 0.18s ease;
-}
-.btn-persp-choice:hover {
-  background: rgba(255, 200, 61, 0.14);
-  border-color: rgba(255, 200, 61, 0.5);
-  transform: translateY(-2px);
-}
-.btn-persp-choice.active {
-  background: linear-gradient(135deg, rgba(255, 200, 61, 0.28), rgba(180, 130, 20, 0.22));
-  border-color: var(--gold);
-  box-shadow: 0 0 18px rgba(255, 200, 61, 0.35);
-  color: #fff;
-}
-.persp-icon {
-  font-size: 26px;
-  line-height: 1;
-}
-.persp-text strong {
-  display: block;
-  font: 800 13px var(--font);
-  letter-spacing: 0.12em;
-}
-.persp-text small {
-  display: block;
-  font: 500 10px var(--font);
-  color: var(--dim);
-  letter-spacing: 0.02em;
-  margin-top: 2px;
-}
-.sel-indicator {
-  margin-left: auto;
-  font: 700 9px var(--font);
-  letter-spacing: 0.14em;
-  padding: 2px 6px;
-  background: rgba(0, 0, 0, 0.4);
-  border-radius: 2px;
-  color: var(--dim);
-}
-.btn-persp-choice.active .sel-indicator {
-  background: var(--gold);
-  color: #111;
-  font-weight: 800;
-}
-
 /* Map Cards Row */
 .map-cards-row {
   display: grid;
@@ -2053,8 +1855,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 }
 
 @media (max-width: 768px) {
-  .hud-persp-switch { left: 10px; top: 62px; }
-  .persp-main-buttons, .map-cards-row { grid-template-columns: 1fr; }
+  .map-cards-row { grid-template-columns: 1fr; }
   .duel-flex, .lobby-deploy-section { flex-direction: column; align-items: stretch; }
   .lobby-deploy-btns { flex-direction: column; }
 }
@@ -2688,16 +2489,6 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   border-radius: 2px;
 }
 
-.btn-persp-toggle {
-  border-color: #55c8ff;
-  color: #c7eeff;
-}
-.btn-persp-toggle:hover {
-  background: #55c8ff;
-  color: #061824;
-  box-shadow: 0 0 12px rgba(85, 200, 255, 0.5);
-}
-
 .btn-dossier {
   border-color: var(--gold);
   color: var(--gold);
@@ -3315,7 +3106,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 }
 
 /* =====================================================================================
-   FREE FIRE / FREE FIRE MAX LOBBY & HUD THEME
+   ATOMIC FRONTLINE LOBBY & HUD THEME
    Full immersive battle royale lobby layout wrapped around the live 3D soldier & scene.
    ===================================================================================== */
 
@@ -3358,7 +3149,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   -webkit-user-select: none;
 }
 
-/* Free Fire Top Bar */
+/* Lobby Top Bar */
 .ff-topbar {
   position: relative;
   z-index: 10;
@@ -3862,7 +3653,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   color: rgba(255, 255, 255, 0.45);
 }
 
-/* Free Fire Bottom Command Bar */
+/* Bottom Command Bar */
 .ff-bottom-command {
   position: absolute;
   left: 0;
@@ -3955,36 +3746,11 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   color: #ffea79;
 }
 
-/* Quick Dock: Perspective & Armory */
+/* Quick Dock: Armory */
 .ff-quick-dock {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.ff-persp-dock {
-  display: flex;
-  background: rgba(12, 18, 26, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.ff-persp-dock button {
-  background: transparent;
-  border: none;
-  color: rgba(255, 255, 255, 0.6);
-  font: 800 11px/1 var(--font2, 'Rajdhani', sans-serif);
-  padding: 10px 14px;
-  cursor: pointer;
-  letter-spacing: 0.1em;
-  transition: all 0.18s ease;
-}
-
-.ff-persp-dock button.active {
-  background: #ffb700;
-  color: #000;
-  font-weight: 900;
 }
 
 .ff-armory-dock {
@@ -4024,7 +3790,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   letter-spacing: 0.08em;
 }
 
-/* GIANT FREE FIRE START BUTTON */
+/* Primary Start Button */
 .ff-start-btn {
   position: relative;
   display: flex;
@@ -4088,7 +3854,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   color: #111418;
 }
 
-/* Free Fire Bottom Dock Navigation */
+/* Bottom Dock Navigation */
 .ff-bottom-nav {
   position: absolute;
   left: 0;
@@ -4145,7 +3911,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   border-radius: 2px 2px 0 0;
 }
 
-/* In-game HUD Free Fire enhancements */
+/* In-game HUD enhancements */
 #health .hp {
   color: #ffc83d;
   font-weight: 900;
@@ -4167,7 +3933,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   color: #ffea79;
 }
 
-/* Responsive Free Fire Layout */
+/* Responsive Lobby Layout */
 @media (max-width: 960px) {
   .ff-event-ribbon { display: none; }
   .ff-right-deck { display: none; }
@@ -4192,4 +3958,10 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   .ff-nav-item { padding: 4px 8px; }
   .ff-nav-txt { font-size: 9px; }
 }
+
+.matchmaking-overlay { position:fixed; inset:0; z-index:500; display:grid; place-items:center; padding:max(20px,env(safe-area-inset-top)) 18px max(20px,env(safe-area-inset-bottom)); background:rgba(3,6,8,.88); backdrop-filter:blur(8px); }
+.matchmaking-overlay .card { width:min(100%,520px); padding:28px; border:1px solid rgba(239,189,70,.5); background:linear-gradient(145deg,#161c1e,#090c0e); color:#e8e5dc; }
+.matchmaking-overlay h2 { color:#efbd46; letter-spacing:.08em; }
+.matchmaking-overlay button,.progression-toast button { min-height:44px; margin:8px 6px 0 0; padding:0 16px; border:1px solid #dca844; background:#171a19; color:#f3cc6d; font-weight:800; cursor:pointer; }
+.progression-toast:has(button) { pointer-events:auto; width:min(92vw,520px); text-align:center; }
 

@@ -6,13 +6,15 @@
 // tapC (aimed single taps every 0.4 s), hip10 (10-shot hip spray). C = simulated compensation: a decent
 // player correcting what they saw ~100 ms ago (gain 9/s vertical, 6/s horizontal, max 30 deg/s).
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const oldRoot = opt('--old', null);
 const RUNS = +opt('--runs', 24);
-const root = oldRoot ? path.resolve(oldRoot) : path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+// fileURLToPath (not URL.pathname) so the root resolves correctly on Windows too — pathname yields "/C:/..."
+// which path.resolve turns into the invalid "C:\C:\..." double-drive path.
+const root = oldRoot ? path.resolve(oldRoot) : path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const imp = (p) => import(pathToFileURL(path.join(root, p)).href);
 const { Weapon } = await imp('src/game/weapons/Weapon.js');
 const { WEAPONS, PRIMARY_LIST, SECONDARY_LIST } = await imp('src/game/weapons/WeaponDefs.js');

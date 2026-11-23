@@ -90,6 +90,7 @@ export class Level {
     this.group.add(this.mapGroups.dockyard, this.mapGroups.airdrop);
     this.mapGroups.airdrop.visible = false;
     this.activeMap = 'dockyard';
+    this.game.physics.mapKey = this.activeMap;
     this.batches = new Map(); // material -> map name -> { geos: [{g, cast}] }
     this.navGeos = [];
     this.minimapShapes = [];
@@ -112,6 +113,7 @@ export class Level {
 
   setMap(mapKey = 'dockyard') {
     const selected = mapKey === 'airdrop' ? 'airdrop' : 'dockyard';
+    this.game.physics.setActiveMap(selected);
     for (const [key, group] of Object.entries(this.mapGroups)) group.visible = key === selected;
     if (this.game.renderer.scene.fog) {
       this.game.renderer.scene.fog.color.set(selected === 'airdrop' ? 0xbca06e : 0x40444a);
@@ -741,8 +743,10 @@ export class Level {
     this.dressDecals();
     this.defineSpawns();
     this.activeMap = 'airdrop';
+    this.game.physics.mapKey = this.activeMap;
     this.buildAirdropWarzone();
     this.activeMap = 'dockyard';
+    this.game.physics.mapKey = this.activeMap;
     this.finalize();
   }
 

@@ -4,6 +4,7 @@ import {
   GoogleAuthProvider,
   browserLocalPersistence,
   getAuth,
+  connectAuthEmulator,
   getRedirectResult,
   onIdTokenChanged,
   setPersistence,
@@ -15,6 +16,7 @@ import {
   doc,
   getDoc,
   getFirestore,
+  connectFirestoreEmulator,
   runTransaction,
   serverTimestamp,
   updateDoc,
@@ -36,6 +38,11 @@ export const firebaseConfigured = [firebaseConfig.apiKey, firebaseConfig.authDom
 const app = firebaseConfigured ? (getApps()[0] || initializeApp(firebaseConfig)) : null;
 export const auth = app ? getAuth(app) : null;
 export const db = app ? getFirestore(app) : null;
+export const firebaseApp = app;
+if (app && import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true') {
+  connectAuthEmulator(auth, import.meta.env.VITE_AUTH_EMULATOR_URL || 'http://127.0.0.1:9099', { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+}
 
 export const AVATARS = [
   { id: 'recon', name: 'RECON', symbol: '◈' },
@@ -245,7 +252,7 @@ export async function savePlayerSettings(uid, settings) {
 }
 
 function serializePlayerSettings(settings) {
-  const keys = ['sensitivity', 'adsSensMult', 'invertY', 'fov', 'viewmodelFov', 'quality', 'renderScale', 'perspective', 'volume', 'fpsCounter', 'dynamicRes', 'crosshairColor', 'holdCrouch', 'toggleAds', 'reduceMotion', 'botDifficulty', 'botCount', 'botCountAuto', 'godMode', 'qualityAuto', 'upscaling', 'upscalingAuto', 'sharpness', 'adaptiveQuality', 'adaptiveLevel', 'loadout'];
+  const keys = ['sensitivity', 'adsSensMult', 'invertY', 'fov', 'viewmodelFov', 'quality', 'renderScale', 'volume', 'fpsCounter', 'dynamicRes', 'crosshairColor', 'holdCrouch', 'toggleAds', 'reduceMotion', 'botDifficulty', 'botCount', 'botCountAuto', 'godMode', 'qualityAuto', 'upscaling', 'upscalingAuto', 'sharpness', 'adaptiveQuality', 'adaptiveLevel', 'loadout'];
   const saved = {};
   for (const key of keys) if (settings[key] !== undefined) saved[key] = structuredClone(settings[key]);
   return saved;

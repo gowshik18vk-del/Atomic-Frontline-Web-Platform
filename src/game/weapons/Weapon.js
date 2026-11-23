@@ -106,7 +106,7 @@ export class Weapon {
 
   mobility() { return this.stats.mobility; }
   adsMoveMult() { return this.stats.adsMove ?? 0.55; }
-  blocksSprint() { return this.state === 'reload' && !this.stats.tube ? false : false; }
+  blocksSprint() { return this.state === 'reload' && !this.stats.tube; }
 
   equip() {
     this._setState('equip', this.stats.equip);

@@ -172,7 +172,7 @@ export class LootDrops {
     this.game.audio?.ui('streak');
     this.game.hud?.prompt(`CRATE LOOTED · +${medkit} MEDKIT · +${bandage} BANDAGE · +${ammoGained} AMMO`);
     this.game.hud?.closeLootDrawer?.();
-    setTimeout(() => this.game.hud?.prompt(''), 1800);
+    this.game.clearPrompt(1800);
 
     // Auto cleanup after 15 seconds
     setTimeout(() => {

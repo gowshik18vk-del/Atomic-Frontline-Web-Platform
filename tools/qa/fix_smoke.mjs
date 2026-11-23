@@ -1,6 +1,6 @@
 // Regression smoke test for the bug-fix pass. Boots the real game in headless Chrome and exercises the
-// previously-broken paths: Gun Game start, Duel wave corruption, bandage negative heal, third-person weapon
-// switch, and the zone first-ring radius. Run: node tools/qa/fix_smoke.mjs  (needs `vite preview` on :5173).
+// previously-broken paths: Gun Game start, Duel wave corruption, bandage negative heal, first-person weapon
+// switch, and the zone first-ring radius. Run: node tools/qa/fix_smoke.mjs (needs `vite preview` on :5173).
 import { chromium } from 'playwright';
 
 const URL = 'http://127.0.0.1:5173/';
@@ -62,21 +62,91 @@ const results = await page.evaluate(() => {
     return { started, health: Math.round(p.health), damaged: p.health < 140 };
   });
 
-  // 4. Third-person weapon switch must complete (holster callback never ticked outside first person).
-  tryTest('tps_switch', () => {
+  // 4. Weapon switching must complete in the only supported (first-person) view.
+  tryTest('fp_switch', () => {
     g.startMatch('tdm', 'dockyard');
-    g.setPerspective('second');
     const inv1 = g.inventory[1]?.id;
     g.switchSlot(1);
     sim(0.6);
     return { slot: g.slot, current: g.currentWeapon?.id, inv1, holstering: g.viewmodel.holstering };
   });
 
-  // 5. Zone first ring must target 110m (was a 160->160 no-op).
+  // 5. Movement input must move the capsule, and holding Shift must produce a clear speed increase.
+  tryTest('movement', () => {
+    g.startMatch('tdm', 'dockyard');
+    const p = g.player;
+    const start = p.position.clone();
+    g.bots.forEach((b) => { b.alive = false; });
+    let walkSpeed = 0;
+    g.input.press('KeyW');
+    sim(0.8, 1 / 30, () => { walkSpeed = Math.max(walkSpeed, Math.hypot(p.velocity.x, p.velocity.z)); });
+    g.input.release('KeyW');
+    const walkDistance = p.position.distanceTo(start);
+
+    g.startMatch('tdm', 'dockyard');
+    g.bots.forEach((b) => { b.alive = false; });
+    let sprintSpeed = 0;
+    g.input.press('KeyW'); g.input.press('ShiftLeft');
+    sim(0.8, 1 / 30, () => { sprintSpeed = Math.max(sprintSpeed, Math.hypot(p.velocity.x, p.velocity.z)); });
+    g.input.release('KeyW'); g.input.release('ShiftLeft');
+    g.level.setMap('airdrop');
+    const airdropIsolation = g.physics.mapColliders.every((e) => (e.collider.collisionGroups() !== 0) === (e.mapKey === 'airdrop'));
+    g.level.setMap('dockyard');
+    return { walkSpeed, sprintSpeed, walkDistance, airdropIsolation };
+  });
+
+  // Arrow keys share the same actions as WASD, without depending on the current view.
+  tryTest('arrow_bindings', () => {
+    g.input.press('ArrowUp');
+    const forward = g.input.is('forward');
+    g.input.release('ArrowUp');
+    g.input.press('ArrowLeft');
+    const left = g.input.is('left');
+    g.input.release('ArrowLeft');
+    return { forward, left };
+  });
+
+  // Dockyard is continuous TDM rather than round-based; verify movement also resumes after its respawn flow.
+  tryTest('respawn_movement', () => {
+    g.startMatch('tdm', 'dockyard');
+    const p = g.player;
+    g.bots.forEach((b) => { b.alive = false; });
+    p.alive = false;
+    g.respawnTimer = 0.01;
+    g.input.press('Space');
+    sim(1 / 30);
+    g.input.release('Space');
+    const respawned = p.alive;
+    const start = p.position.clone();
+    g.input.press('KeyW');
+    sim(0.5);
+    g.input.release('KeyW');
+    return { respawned, moved: p.position.distanceTo(start) > 0.5 };
+  });
+
+  // 7. Zone first ring must target 110m (was a 160->160 no-op).
   tryTest('zone', () => {
     g.startMatch('tdm', 'airdrop');
     const z = g.zoneCircle;
     return { active: z.active, currentRadius: z.currentRadius, targetRadius: z.targetRadius, phase: z.phase };
+  });
+
+  // 8. Grenade physics: a gentle toss must come to rest on the ground (no infinite micro-bounce / spin), stay
+  //    finite, and still explode when the fuse burns out.
+  tryTest('grenade', () => {
+    g.startMatch('tdm', 'dockyard');
+    const p = g.player;
+    const from = p.position.clone(); from.y += 1.2;
+    g.throwGrenade(p, from, null, 5.0); // long fuse so settling can be observed before detonation
+    const gr = g.grenadeObjs[g.grenadeObjs.length - 1];
+    gr.vel.set(0.3, 5, 0.3); gr.mesh.position.copy(from); // controlled gentle toss near the spawn
+    sim(2.6);
+    const pos = gr.mesh.position;
+    const finite = Number.isFinite(pos.x) && Number.isFinite(pos.y) && Number.isFinite(pos.z);
+    const settled = gr.grounded === true;
+    const speed = gr.vel.length();
+    sim(3.0); // past the 5 s fuse
+    return { settled, finite, speed: +speed.toFixed(3), exploded: g.grenadeObjs.length === 0 };
   });
 
   return out;
@@ -89,8 +159,13 @@ check('gungame starts live', results.gungame?.state === 'live' && results.gungam
 check('duel stays 1v1 (no wave bots)', results.duel?.before === 1 && results.duel?.after === 1, JSON.stringify(results.duel));
 // Regen pushes health to ~190 during the channel; the bandage must leave it there (> 150), not cap it down to 150.
 check('bandage does not damage', results.bandage?.started === true && results.bandage?.damaged === false && results.bandage?.health > 150, JSON.stringify(results.bandage));
-check('third-person switch completes', results.tps_switch?.slot === 1 && results.tps_switch?.current === results.tps_switch?.inv1 && results.tps_switch?.holstering === false, JSON.stringify(results.tps_switch));
+check('first-person weapon switch completes', results.fp_switch?.slot === 1 && results.fp_switch?.current === results.fp_switch?.inv1 && results.fp_switch?.holstering === false, JSON.stringify(results.fp_switch));
+check('WASD movement and sprint speed', results.movement?.walkDistance > 0.5 && results.movement?.sprintSpeed > results.movement?.walkSpeed * 1.08, JSON.stringify(results.movement));
+check('map collision switches with selected map', results.movement?.airdropIsolation === true, JSON.stringify(results.movement));
+check('arrow keys map to movement', results.arrow_bindings?.forward === true && results.arrow_bindings?.left === true, JSON.stringify(results.arrow_bindings));
+check('movement resumes after Dockyard respawn', results.respawn_movement?.respawned === true && results.respawn_movement?.moved === true, JSON.stringify(results.respawn_movement));
 check('zone first ring targets 110m', results.zone?.active === true && results.zone?.targetRadius === 110 && results.zone?.currentRadius === 160, JSON.stringify(results.zone));
+check('grenade settles, stays finite, explodes', results.grenade?.finite === true && results.grenade?.settled === true && results.grenade?.speed < 0.6 && results.grenade?.exploded === true, JSON.stringify(results.grenade));
 
 // Console errors: ignore benign favicon / audio-autoplay / WebGL perf warnings, flag real ones.
 const realErrors = errors.filter(e => !/favicon|autoplay|AudioContext|WebGL|GL_INVALID|deprecat/i.test(e));

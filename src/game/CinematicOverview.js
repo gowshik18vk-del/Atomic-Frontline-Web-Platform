@@ -10,7 +10,7 @@ import { clamp, DEG } from '../core/MathUtil.js';
  *     3. Tactical Combat Courtyard & Barricades
  *     4. SpecOps Forward Base, Squad Lobby & 1v1 Arena
  * - Real-time reconnaissance HUD telemetry (REC indicator, elevation, coordinates, FLIR sensor status).
- * - Interactive controls: Cycle sectors, toggle 1P/2P combat perspective, open tactical game dossier.
+ * - Interactive controls: Cycle sectors and open the tactical game dossier.
  * - Complete in-game combat guide covering lore, ballistics, movement, airdrop parachutes, and squad comms.
  */
 export class CinematicOverview {
@@ -86,7 +86,6 @@ export class CinematicOverview {
     if (this.game.menu?.isOpen) this.game.menu.close();
     if (this.game.hud) this.game.hud.show(false);
     if (this.game.viewmodel?.holder) this.game.viewmodel.holder.visible = false;
-    if (this.game.playerModel?.root) this.game.playerModel.root.visible = false;
 
     // Show 3D characters in lobby sector
     this.game.lobby?.show(true);
@@ -125,19 +124,9 @@ export class CinematicOverview {
     }
   }
 
-  togglePerspective() {
-    this.game.togglePerspective();
-    const btn = this.dom?.querySelector('#btnTogglePerspCinematic');
-    if (btn) {
-      const isFirst = this.game.perspective === 'first';
-      btn.innerHTML = `<span class="icon">${isFirst ? '🎯' : '🏃'}</span> ${isFirst ? 'PERSPECTIVE: 1P FIRST PERSON' : 'PERSPECTIVE: 2P OVER-SHOULDER'}`;
-    }
-  }
-
   _buildUI() {
     if (this.dom) this.dom.remove();
     const cur = this.sectors[this.currentSector];
-    const isFirst = this.game.perspective === 'first';
 
     const div = document.createElement('div');
     div.id = 'cinematicOverviewUI';
@@ -184,10 +173,6 @@ export class CinematicOverview {
           </div>
 
           <div class="center-btn-group">
-            <button type="button" class="btn-cine btn-persp-toggle" id="btnTogglePerspCinematic">
-              <span class="icon">${isFirst ? '🎯' : '🏃'}</span>
-              ${isFirst ? 'PERSPECTIVE: 1P FIRST PERSON' : 'PERSPECTIVE: 2P OVER-SHOULDER'}
-            </button>
             <button type="button" class="btn-cine btn-dossier" id="btnOpenDossier">
               📖 GAME DOSSIER &amp; LORE
             </button>
@@ -219,21 +204,6 @@ export class CinematicOverview {
                 Allied Special Operations teams infiltrate under the cover of a passing Atlantic squall. The objective: secure the heavy water reactors,
                 neutralize high-value garrison personnel, and establish tactical dominance across land and sea corridors.
               </p>
-            </section>
-
-            <!-- Section 2: Combat Perspectives -->
-            <section class="dossier-section">
-              <h3>2. COMBAT SHOOTING PERSPECTIVES</h3>
-              <div class="dossier-grid">
-                <div class="dossier-card">
-                  <h4>🎯 1P · FIRST-PERSON SHOOTING MODE</h4>
-                  <p>True iron sights and high-magnification optical scopes. Bullets align strictly with the barrel axis. Ideal for precision long-range engagements, sniper overwatch, and tactical recoil feathering.</p>
-                </div>
-                <div class="dossier-card">
-                  <h4>🏃 2P · OVER-THE-SHOULDER MODE</h4>
-                  <p>Third-person tactical shoulder camera (like PUBG, Free Fire, Gears). Full body situational awareness, unobstructed field of vision during sprint and knee-slides, and fluid corner awareness.</p>
-                </div>
-              </div>
             </section>
 
             <!-- Section 3: Dual Battlefields -->
@@ -298,8 +268,6 @@ export class CinematicOverview {
         if (!this.dossierOpen) this.setSector(this.currentSector + 1);
       } else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') {
         if (!this.dossierOpen) this.setSector(this.currentSector - 1);
-      } else if (e.key === 'p' || e.key === 'P') {
-        this.togglePerspective();
       } else if (e.key === 'm' || e.key === 'M') {
         this.toggleDossier();
       }
@@ -308,7 +276,6 @@ export class CinematicOverview {
 
     this.dom.querySelector('#btnPrevSector')?.addEventListener('click', () => this.setSector(this.currentSector - 1));
     this.dom.querySelector('#btnNextSector')?.addEventListener('click', () => this.setSector(this.currentSector + 1));
-    this.dom.querySelector('#btnTogglePerspCinematic')?.addEventListener('click', () => this.togglePerspective());
     this.dom.querySelector('#btnOpenDossier')?.addEventListener('click', () => this.toggleDossier());
     this.dom.querySelector('#btnCloseDossier')?.addEventListener('click', () => this.toggleDossier());
     this.dom.querySelector('#btnCloseDossierBottom')?.addEventListener('click', () => this.toggleDossier());

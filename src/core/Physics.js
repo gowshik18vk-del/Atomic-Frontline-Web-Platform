@@ -24,6 +24,8 @@ export class Physics {
     this.accum = 0;
     this.colliderData = new Map(); // collider handle -> { material, object }
     this.dynamicLinks = []; // { body, object }
+    this.mapColliders = []; // Static map geometry toggled with the selected map.
+    this.mapKey = null;
     this._ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
     this._initTrace();
   }
@@ -223,7 +225,15 @@ export class Physics {
       this.R.ColliderDesc.cuboid(half.x, half.y, half.z).setCollisionGroups(groups(group, 0xffff)),
       body,
     );
-    return this.tag(c, data);
+    this.tag(c, data);
+    if (this.mapKey) this.mapColliders.push({ collider: c, mapKey: this.mapKey, groups: groups(group, 0xffff) });
+    return c;
+  }
+
+  setActiveMap(mapKey) {
+    for (const entry of this.mapColliders) {
+      entry.collider.setCollisionGroups(entry.mapKey === mapKey ? entry.groups : 0);
+    }
   }
 
   // Static collider that exactly matches a mesh's oriented bounding box.

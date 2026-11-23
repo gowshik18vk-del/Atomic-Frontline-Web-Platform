@@ -72,5 +72,52 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // Public profile IDs are individually resolvable by trusted callables; never listable or client-writable.
+    match /playerIds/{playerId} {
+      allow get: if signedIn();
+      allow list, write: if false;
+    }
+
+    // Profile creation and changes to server-owned fields are performed by Cloud Functions (Admin SDK).
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, create, delete: if false;
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatar'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 3
+        && request.resource.data.displayName.size() <= 20
+        && request.resource.data.avatar in ['recon', 'vanguard', 'phantom', 'sentinel'];
+    }
+
+    match /friends/{uid}/list/{friendUid} {
+      allow get, list: if signedIn() && request.auth.uid == uid;
+      allow create, update, delete: if false;
+    }
+
+    match /friendRequests/{requestId} {
+      allow get, list: if signedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /invites/{inviteId} {
+      allow get, list: if signedIn() && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /squads/{squadId} {
+      allow get: if signedIn();
+      allow list, create, update, delete: if false;
+    }
+
+    match /squadMembers/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    match /rooms/{roomCode} {
+      allow read, write: if false;
+    }
   }
 }

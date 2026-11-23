@@ -62,7 +62,7 @@ export class Inventory {
     const check = this.canUse(type);
     if (!check.ok) {
       this.game.hud?.prompt(check.reason);
-      setTimeout(() => this.game.hud?.prompt(''), 1400);
+      this.game.clearPrompt(1400);
       return false;
     }
 
@@ -96,7 +96,7 @@ export class Inventory {
     this.game.hud?.setChanneling?.(false);
     if (reason && reason !== 'RESET') {
       this.game.hud?.prompt(reason);
-      setTimeout(() => this.game.hud?.prompt(''), 1200);
+      this.game.clearPrompt(1200);
     }
   }
 
@@ -161,6 +161,6 @@ export class Inventory {
     }
 
     this.game.hud?.updateInventory?.(this.supplies);
-    setTimeout(() => this.game.hud?.prompt(''), 1800);
+    this.game.clearPrompt(1800);
   }
 }

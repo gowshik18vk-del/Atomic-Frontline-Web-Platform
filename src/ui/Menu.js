@@ -675,6 +675,7 @@ export class Menu {
     const allReady = (party.members || []).every((m) => m.ready);
     const partyMembers = party.members || [];
     const partyCapacity = party.maxSize || 4;
+    const squadCapacity = partyCapacity;
     const partyMode = party.mode || (curMap === 'dockyard' ? 'tdm' : 'br');
 
     // Equipped weapon details

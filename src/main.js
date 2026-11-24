@@ -64,6 +64,11 @@ if (cineVideo) {
   cineVideo.addEventListener('loadeddata', showVideo, { once: true });
   cineVideo.addEventListener('playing', showVideo, { once: true });
   cineVideo.addEventListener('error', showPoster, { once: true });
+  cineVideo.addEventListener('ended', () => {
+    if (!loading?.isConnected) return;
+    cineVideo.currentTime = 0;
+    cineVideo.play().catch(() => {});
+  });
   cineVideo.play().catch(() => {
     // Browsers block audible autoplay until a gesture. Keep the actual video visible and start it on the first input.
     const startAudioVideo = () => cineVideo.play().then(showVideo).catch(() => {});

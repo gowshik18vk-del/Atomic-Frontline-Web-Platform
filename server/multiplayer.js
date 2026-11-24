@@ -15,8 +15,76 @@ let profiles = {};
 let profileWrite = Promise.resolve();
 /** Match rooms: roomKey -> Map(memberId -> { ws, name, team, state }). */
 const rooms = new Map();
-/** Squad parties: partyId -> { id, room, host, mode, mapKey, invited:Set, started }. */
+/** Squad parties: partyId -> { id, code, hostId, mode, mapKey, members: Map(ws -> memberData), invited: Set(ws), started } */
 const parties = new Map();
+
+function sanitizeParty(party) {
+  if (!party) return null;
+  const members = [];
+  for (const [memberWs, data] of party.members.entries()) {
+    members.push({
+      id: memberWs.id,
+      name: data.name || memberWs.playerName || 'OPERATOR',
+      level: data.level || 1,
+      avatar: data.avatar || 'recon',
+      weapon: data.weapon || 'm4',
+      ready: memberWs.id === party.hostId ? true : !!data.ready,
+      isHost: memberWs.id === party.hostId,
+    });
+  }
+  return {
+    id: party.id,
+    code: party.code,
+    hostId: party.hostId,
+    mode: party.mode || 'br',
+    mapKey: party.mapKey || 'ashfall',
+    members,
+    maxSize: 4,
+  };
+}
+
+function broadcastParty(party) {
+  if (!party) return;
+  const summary = sanitizeParty(party);
+  for (const memberWs of party.members.keys()) {
+    send(memberWs, { type: 'party-update', party: summary });
+  }
+}
+
+function getPartyOf(ws) {
+  for (const party of parties.values()) {
+    if (party.members.has(ws)) return party;
+  }
+  return null;
+}
+
+function createOrGetParty(ws, defaultMode = 'br', defaultMap = 'ashfall') {
+  let existing = getPartyOf(ws);
+  if (existing) return existing;
+
+  const id = randomUUID().slice(0, 8).toUpperCase();
+  const code = `AF-${Math.floor(1000 + Math.random() * 9000)}`;
+  const party = {
+    id,
+    code,
+    room: `PARTY_${id}`,
+    hostId: ws.id,
+    mode: defaultMode,
+    mapKey: defaultMap,
+    members: new Map(),
+    invited: new Set(),
+    started: false,
+  };
+  party.members.set(ws, {
+    name: ws.playerName || 'OPERATOR',
+    level: ws.playerLevel || 1,
+    avatar: 'recon',
+    weapon: ws.equippedWeapon || 'm4',
+    ready: true,
+  });
+  parties.set(id, party);
+  return party;
+}
 /** Online operators by lower-cased callsign -> ws. */
 const onlineNames = new Map();
 try { profiles = JSON.parse(await readFile(profilesPath, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') console.error('Unable to read operator profiles:', error.message); }
@@ -219,8 +287,135 @@ export function attachMultiplayer(server) {
         const current = onlineNames.get(key);
         if (current && current !== ws) return send(ws, { type: 'error', message: 'That callsign is already online. Choose a different one.' });
         if (ws.playerKey && ws.playerKey !== key && onlineNames.get(ws.playerKey) === ws) onlineNames.delete(ws.playerKey);
-        ws.playerName = name; ws.playerKey = key; onlineNames.set(key, ws);
+        ws.playerName = name; ws.playerKey = key; ws.playerLevel = m.level || 1; ws.equippedWeapon = m.weapon || 'm4';
+        onlineNames.set(key, ws);
+
+        const party = createOrGetParty(ws, m.mode || 'br', m.mapKey || 'ashfall');
+        send(ws, { type: 'party-update', party: sanitizeParty(party) });
         broadcastOnline();
+        return;
+      }
+      if (m.type === 'party-get') {
+        const party = createOrGetParty(ws);
+        send(ws, { type: 'party-update', party: sanitizeParty(party) });
+        return;
+      }
+      if (m.type === 'party-join-code') {
+        const targetCode = String(m.code || '').trim().toUpperCase().replace(/\s+/g, '');
+        let foundParty = null;
+        for (const p of parties.values()) {
+          if (p.code.toUpperCase().replace(/[-_\s]/g, '') === targetCode.replace(/[-_\s]/g, '')) {
+            foundParty = p;
+            break;
+          }
+        }
+        if (!foundParty) {
+          return send(ws, { type: 'party-error', message: `Squad code "${targetCode}" not found or expired.` });
+        }
+        if (foundParty.members.size >= 4) {
+          return send(ws, { type: 'party-error', message: 'Squad party is full (maximum 4 players).' });
+        }
+        const prevParty = getPartyOf(ws);
+        if (prevParty && prevParty !== foundParty) {
+          prevParty.members.delete(ws);
+          if (prevParty.hostId === ws.id) {
+            const nextHost = prevParty.members.keys().next().value;
+            if (nextHost) prevParty.hostId = nextHost.id;
+            else parties.delete(prevParty.id);
+          }
+          broadcastParty(prevParty);
+        }
+        foundParty.members.set(ws, {
+          name: ws.playerName || 'OPERATOR',
+          level: ws.playerLevel || 1,
+          avatar: 'recon',
+          weapon: ws.equippedWeapon || 'm4',
+          ready: false,
+        });
+        broadcastParty(foundParty);
+        return;
+      }
+      if (m.type === 'party-ready') {
+        const party = getPartyOf(ws);
+        if (party) {
+          const mem = party.members.get(ws);
+          if (mem) {
+            mem.ready = ws.id === party.hostId ? true : !!m.ready;
+            broadcastParty(party);
+          }
+        }
+        return;
+      }
+      if (m.type === 'party-set-mode') {
+        const party = getPartyOf(ws);
+        if (party && party.hostId === ws.id) {
+          party.mode = m.mode === 'strike' ? 'strike' : 'br';
+          if (m.mapKey) party.mapKey = m.mapKey;
+          broadcastParty(party);
+        }
+        return;
+      }
+      if (m.type === 'party-set-weapon') {
+        const party = getPartyOf(ws);
+        ws.equippedWeapon = m.weapon || 'm4';
+        if (party) {
+          const mem = party.members.get(ws);
+          if (mem) {
+            mem.weapon = ws.equippedWeapon;
+            broadcastParty(party);
+          }
+        }
+        return;
+      }
+      if (m.type === 'party-kick') {
+        const party = getPartyOf(ws);
+        if (party && party.hostId === ws.id) {
+          let targetWs = null;
+          for (const memberWs of party.members.keys()) {
+            if (memberWs.id === m.targetId) {
+              targetWs = memberWs;
+              break;
+            }
+          }
+          if (targetWs && targetWs !== ws) {
+            party.members.delete(targetWs);
+            broadcastParty(party);
+            const newParty = createOrGetParty(targetWs);
+            send(targetWs, { type: 'party-kicked', message: 'You were removed from the squad.' });
+            send(targetWs, { type: 'party-update', party: sanitizeParty(newParty) });
+          }
+        }
+        return;
+      }
+      if (m.type === 'party-leave') {
+        const party = getPartyOf(ws);
+        if (party) {
+          party.members.delete(ws);
+          if (party.hostId === ws.id) {
+            const nextHost = party.members.keys().next().value;
+            if (nextHost) party.hostId = nextHost.id;
+            else parties.delete(party.id);
+          }
+          broadcastParty(party);
+        }
+        const newSolo = createOrGetParty(ws);
+        send(ws, { type: 'party-update', party: sanitizeParty(newSolo) });
+        return;
+      }
+      if (m.type === 'party-start') {
+        const party = getPartyOf(ws);
+        if (party && party.hostId === ws.id) {
+          const matchRoom = `MATCH_${(party.mode || 'br').toUpperCase()}_${party.code}`;
+          const payload = {
+            type: 'party-match-start',
+            room: matchRoom,
+            mode: party.mode || 'br',
+            mapKey: party.mapKey || 'ashfall',
+          };
+          for (const memberWs of party.members.keys()) {
+            send(memberWs, payload);
+          }
+        }
         return;
       }
       if (m.type === 'party-invite') {
@@ -283,9 +478,19 @@ export function attachMultiplayer(server) {
     });
     ws.on('close', () => {
       if (ws.playerKey && onlineNames.get(ws.playerKey) === ws) onlineNames.delete(ws.playerKey);
-      for (const [id, party] of parties) {
-        if (party.host === ws) { for (const invited of party.invited) send(invited, { type: 'party-expired' }); parties.delete(id); }
-        else party.invited.delete(ws);
+      const party = getPartyOf(ws);
+      if (party) {
+        party.members.delete(ws);
+        if (party.hostId === ws.id) {
+          const nextHost = party.members.keys().next().value;
+          if (nextHost) party.hostId = nextHost.id;
+          else parties.delete(party.id);
+        }
+        broadcastParty(party);
+      }
+      for (const [id, p] of parties) {
+        if (p.hostId === ws.id) { for (const invited of p.invited) send(invited, { type: 'party-expired' }); }
+        else p.invited.delete(ws);
       }
       broadcastOnline();
       if (ws.room) { const r = rooms.get(ws.room); r?.delete(ws.id); if(r?.hostId===ws.id)r.hostId=r.keys().next().value||null; broadcast(ws.room, { type: 'peer-left', id: ws.id, count:r?.size||0, hostId:r?.hostId }); if (!r?.size) rooms.delete(ws.room); }

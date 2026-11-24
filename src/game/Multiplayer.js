@@ -33,8 +33,20 @@ export class Multiplayer {
     game.lobby?.setOperatorName(this.playerName);
     this.onlinePlayers = [];
     this.pendingSocketActions = [];
-    this.selectedMode = 'tdm';
+    this.selectedMode = 'br';
     this.isQuickMatch = false;
+    this.currentParty = {
+      id: 'SOLO_' + Math.floor(1000 + Math.random() * 9000),
+      code: `AF-${Math.floor(1000 + Math.random() * 9000)}`,
+      hostId: this.id || 'LOCAL_HOST',
+      mode: 'br',
+      mapKey: 'ashfall',
+      members: [
+        { id: this.id || 'LOCAL_HOST', name: this.playerName, level: 50, avatar: 'recon', weapon: 'm4', ready: true, isHost: true }
+      ],
+      maxSize: 4,
+    };
+    this.playerLevel = 50;
 
     this.panel = document.createElement('section');
     this.panel.className = 'mp-panel';
@@ -179,14 +191,31 @@ export class Multiplayer {
     this.identityProvider = provider;
     if (profile?.name) {
       this.playerName = profile.name;
+      this.playerLevel = profile.level || 50;
       const input = this.panel.querySelector('[data-name]');
       if (input) { input.value = profile.name; input.readOnly = true; }
     } else {
       this.playerName = `GUEST_${Math.floor(100 + Math.random() * 900)}`;
+      this.playerLevel = 50;
       const input = this.panel.querySelector('[data-name]');
       if (input) { input.value = this.playerName; input.readOnly = false; }
     }
-    if (this.ws?.readyState === WebSocket.OPEN) this.send({ type: 'identify', name: this.playerName, credential: this.googleCredential, provider: this.identityProvider });
+    if (this.currentParty && this.currentParty.members[0]) {
+      this.currentParty.members[0].name = this.playerName;
+      this.currentParty.members[0].level = this.playerLevel;
+      this.g.lobby?.setPartyMembers(this.currentParty.members);
+      this.g.menu?.onPartyUpdated?.(this.currentParty);
+    }
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.send({
+        type: 'identify',
+        name: this.playerName,
+        level: this.playerLevel,
+        weapon: this.g.currentWeapon?.id || 'm4',
+        credential: this.googleCredential,
+        provider: this.identityProvider,
+      });
+    }
   }
 
   addFriend() {
@@ -398,7 +427,100 @@ export class Multiplayer {
       if (!this.g.input.touchActive) this.g.input.lock();
     }
     if (m.type === 'signal') this.signal(m.from, m.signal);
+    if (m.type === 'party-update') {
+      this.currentParty = m.party;
+      if (m.party.mode && ['br', 'strike'].includes(m.party.mode)) {
+        this.selectedMode = m.party.mode;
+      }
+      this.g.lobby?.setPartyMembers(m.party.members);
+      this.g.menu?.onPartyUpdated?.(m.party);
+    }
+    if (m.type === 'party-error') {
+      this.status(m.message);
+      this.g.hud?.banner('SQUAD NOTICE', m.message, 3.5, 'enemy');
+      this.g.menu?.setPartyError?.(m.message);
+    }
+    if (m.type === 'party-kicked') {
+      this.status(m.message || 'Removed from squad.');
+      this.g.hud?.banner('REMOVED FROM SQUAD', 'You have been removed from the party.', 3.5, 'enemy');
+      this.g.menu?.onPartyKicked?.(m.message);
+    }
+    if (m.type === 'party-match-start') {
+      this.status(`DEPLOYING SQUAD MATCH: ${(m.mode || 'br').toUpperCase()}`);
+      this.close();
+      this.g.menu?.close();
+      this.g.paused = false;
+      this.g.startMatch(m.mode || 'br', m.mapKey || 'ashfall');
+      if (!this.g.input.touchActive) this.g.input.lock();
+      this.g.hud?.banner('SQUAD DEPLOYED', 'ALL OPERATORS DROPPING INTO THE WARZONE', 3.5, 'ally');
+    }
     if (m.type === 'error') this.status(m.message);
+  }
+
+  joinPartyByCode(code) {
+    this.ensureSocialConnection();
+    this.send({ type: 'party-join-code', code: String(code || '').trim().toUpperCase() });
+  }
+
+  setPartyReady(ready) {
+    this.send({ type: 'party-ready', ready: Boolean(ready) });
+    if (this.currentParty) {
+      const me = this.currentParty.members.find((m) => m.id === this.id || m.name.toLowerCase() === this.playerName.toLowerCase());
+      if (me) me.ready = Boolean(ready);
+      this.g.lobby?.setPartyMembers(this.currentParty.members);
+      this.g.menu?.onPartyUpdated?.(this.currentParty);
+    }
+  }
+
+  setPartyMode(mode, mapKey = 'ashfall') {
+    this.selectedMode = mode;
+    this.send({ type: 'party-set-mode', mode, mapKey });
+    if (this.currentParty && this.currentParty.hostId === this.id) {
+      this.currentParty.mode = mode;
+      this.currentParty.mapKey = mapKey;
+      this.g.menu?.onPartyUpdated?.(this.currentParty);
+    }
+  }
+
+  setPartyWeapon(weapon) {
+    this.send({ type: 'party-set-weapon', weapon });
+  }
+
+  kickPartyMember(targetId) {
+    this.send({ type: 'party-kick', targetId });
+  }
+
+  leaveParty() {
+    this.send({ type: 'party-leave' });
+    this.currentParty = {
+      id: 'SOLO_' + Math.floor(1000 + Math.random() * 9000),
+      code: `AF-${Math.floor(1000 + Math.random() * 9000)}`,
+      hostId: this.id || 'LOCAL_HOST',
+      mode: this.selectedMode || 'br',
+      mapKey: 'ashfall',
+      members: [
+        { id: this.id || 'LOCAL_HOST', name: this.playerName, level: this.playerLevel || 50, avatar: 'recon', weapon: this.g.currentWeapon?.id || 'm4', ready: true, isHost: true }
+      ],
+      maxSize: 4,
+    };
+    this.g.lobby?.setPartyMembers(this.currentParty.members);
+    this.g.menu?.onPartyUpdated?.(this.currentParty);
+  }
+
+  startPartyMatch() {
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.send({ type: 'party-start' });
+    }
+    // Instant fallback if running offline
+    if (this.ws?.readyState !== WebSocket.OPEN) {
+      const mode = this.currentParty?.mode || this.selectedMode || 'br';
+      const mapKey = this.currentParty?.mapKey || this.g.selectedMap || 'ashfall';
+      this.close();
+      this.g.menu?.close();
+      this.g.startMatch(mode, mapKey);
+      if (!this.g.input.touchActive) this.g.input.lock();
+      this.g.hud?.banner('WARZONE DEPLOYED', `${mode.toUpperCase()} · LIVE FIRE ACTIVE`, 3.0, 'ally');
+    }
   }
 
   makeAvatar(id, name, team = 1) {

@@ -88,4 +88,28 @@ export const ICONS = {
   lock: svgWrap(
     `<rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0110 0v4"/>`
   ),
+  cart: svgWrap(
+    `<circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/>`
+  ),
+  calendar: svgWrap(
+    `<rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>`
+  ),
+  trophy: svgWrap(
+    `<path d="M6 9H4a2 2 0 01-2-2V5a2 2 0 012-2h2M18 9h2a2 2 0 002-2V5a2 2 0 00-2-2h-2M6 3h12v7a6 6 0 01-12 0V3zM12 16v5M8 21h8"/>`
+  ),
+  gift: svgWrap(
+    `<polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 010-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 000-5C13 2 12 7 12 7z"/>`
+  ),
+  mail: svgWrap(
+    `<path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/>`
+  ),
+  rankWings: svgWrap(
+    `<path d="M12 2l3 4 5-1-2 5 4 3-5 2 1 5-5-3-3 4-3-4-5 3 1-5-5-2 4-3-2-5 5 1 3-4z"/><polygon points="12 6 14 10 18 10 15 13 16 17 12 14 8 17 9 13 6 10 10 10"/>`
+  ),
+  flag: svgWrap(
+    `<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>`
+  ),
+  weapon: svgWrap(
+    `<path d="M2 13h4l2-3h7l1-2h4l2 3-1 2h-3l-1 3H6l-2-1H2zM14 10l-1 3M18 10l-1 3M9 13l-1 4h-2l1-4"/>`
+  ),
 };

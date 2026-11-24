@@ -613,25 +613,75 @@ export class Menu {
     </section>`;
   }
 
+  onPartyUpdated(party) {
+    this.currentParty = party;
+    if (this.page === 'home') {
+      this.renderPage();
+    }
+  }
+
+  setPartyError(msg) {
+    this.showRubyToast(0, `SQUAD: ${msg}`);
+    if (this.page === 'home') {
+      this.renderPage();
+    }
+  }
+
+  onPartyKicked(msg) {
+    this.showRubyToast(0, msg || 'Removed from squad.');
+    if (this.page === 'home') {
+      this.renderPage();
+    }
+  }
+
+  toast(text) {
+    this.showRubyToast(0, text);
+  }
+
   homeHtml() {
     const g = this.game;
     const curMap = g.selectedMap || 'ashfall';
     const friends = this.cloudFriends || [];
     const online = new Set(friends.filter((friend) => this.presenceByUid?.[friend.uid]?.state === 'online').map((friend) => friend.uid));
     const career = this.s.career;
-    const mapConfig = LOBBY_CONFIG.maps.find((map) => map.id === curMap) || LOBBY_CONFIG.maps[0];
-    const mapName = mapConfig.name;
-    const modeName = mapConfig.type;
-    const squadReady = !this.squadState || (this.squadState.hostUid === this.authUser?.uid && Object.values(this.squadState.members || {}).every((member) => member.ready));
-    const squadEntries = this.squadState ? Object.entries(this.squadState.members || {}) : [[this.authUser?.uid || 'guest', { displayName: this.operatorProfile?.name || g.lobby?.operatorName || 'OPERATOR', ready: true }]];
-    const squadCapacity = this.squadState?.maxSize || (curMap === 'dockyard' ? 4 : 4);
     const playerName = g.lobby?.operatorName || 'GUEST OPERATOR';
     const playerAvatar = AVATARS.find((avatar) => avatar.id === this.operatorProfile?.avatar)?.symbol || 'AF';
-    const playerIdShort = this.operatorProfile?.playerId ? `AF-${this.operatorProfile.playerId.slice(0, 8).toUpperCase()}` : 'UID: 89421038';
-    const lvl = levelInfo(career.xp).lvl;
+    const lvlInfo = levelInfo(career.xp);
+    const lvl = lvlInfo.lvl;
     const rubyAmount = formatCurrency(this.progression?.data?.ruby ?? 0);
     const goldAmount = formatCurrency(this.progression?.data?.gold ?? (career.score * 10 + 25000));
-    const isMic = g.lobby?.micActive ?? false;
+
+    // Multiplayer Party State
+    const party = g.multiplayer?.currentParty || {
+      id: 'SOLO',
+      code: 'AF-7492',
+      hostId: 'LOCAL_HOST',
+      mode: curMap === 'dockyard' ? 'tdm' : 'br',
+      mapKey: curMap,
+      members: [{
+        id: this.authUser?.uid || 'guest',
+        name: this.operatorProfile?.name || playerName,
+        level: lvl,
+        ready: true,
+        isHost: true,
+        weapon: this.s.loadout?.primary || 'm4'
+      }],
+      maxSize: 4
+    };
+
+    const isHost = party.hostId === g.multiplayer?.id || party.hostId === 'LOCAL_HOST' || !g.multiplayer?.id;
+    const myMember = (party.members || []).find((m) => m.id === g.multiplayer?.id || m.name?.toLowerCase() === playerName.toLowerCase());
+    const isReady = myMember ? myMember.ready : true;
+    const allReady = (party.members || []).every((m) => m.ready);
+    const partyMembers = party.members || [];
+    const partyCapacity = party.maxSize || 4;
+    const partyMode = party.mode || (curMap === 'dockyard' ? 'tdm' : 'br');
+
+    // Equipped weapon details
+    const equippedGunId = this.s.loadout?.primary || 'm4';
+    const equippedGunDef = WEAPONS[equippedGunId] || { name: 'M4A1', cls: 'Assault Rifle' };
+    const equippedGunName = equippedGunId === 'm4' ? 'M4A1' : equippedGunDef.name;
+    const equippedGunCls = (equippedGunDef.cls || 'TACTICAL').toUpperCase();
 
     return `<section class="ff-lobby" aria-label="Atomic Frontline Battle Royale Lobby">
       <!-- TOP COMMAND BAR -->
@@ -639,45 +689,41 @@ export class Menu {
         <div class="ff-profile-card" data-act="social" role="button" tabindex="0" title="Operator Profile & Stats">
           <div class="ff-avatar-frame">
             <span class="ff-avatar-glyph">${playerAvatar}</span>
-            <span class="ff-heroic-badge">HEROIC</span>
           </div>
           <div class="ff-profile-meta">
             <div class="ff-profile-topline">
               <strong class="ff-callsign">${esc(this.operatorProfile?.name || playerName)}</strong>
-              <span class="ff-verify-chip">${this.operatorProfile?.isGuest ? 'GUEST' : '★ VERIFIED'}</span>
+              <div class="ff-rank-emblem" title="Heroic Rank">${ICONS.rankWings}</div>
             </div>
             <div class="ff-profile-subline">
-              <span class="ff-lvl-pill">LV.${lvl}</span>
-              <span class="ff-uid-pill">${esc(playerIdShort)}</span>
+              <span class="ff-lvl-tag">LEVEL ${lvl}</span>
+              <div class="ff-lvl-bar-track"><i style="width: ${Math.round(lvlInfo.frac * 100)}%"></i></div>
             </div>
           </div>
         </div>
 
         <div class="ff-currencies">
+          <div class="ff-curr-item ff-gold" title="Combat Gold">
+            <span class="ff-curr-badge">AF</span>
+            <strong class="ff-curr-num">${goldAmount}</strong>
+          </div>
           <div class="ff-curr-item ff-diamond" data-act="events" role="button" tabindex="0" title="Ruby Diamonds · Click for Armory Spin">
             <span class="ff-curr-ico">${ICONS.diamond}</span>
             <strong class="ff-curr-num">${rubyAmount}</strong>
             <span class="ff-curr-add">${ICONS.plus}</span>
           </div>
-          <div class="ff-curr-item ff-gold" title="Combat Gold">
-            <span class="ff-curr-ico">${ICONS.gold}</span>
-            <strong class="ff-curr-num">${goldAmount}</strong>
-          </div>
         </div>
 
         <div class="ff-top-actions">
-          <button type="button" class="ff-icon-btn" data-toggle-drawer="friends" title="Friends List" aria-label="Friends">
-            ${ICONS.friends}
-            ${online.size > 0 ? `<span class="ff-badge-dot">${online.size}</span>` : ''}
-          </button>
-          <button type="button" class="ff-icon-btn" data-toggle-drawer="squad" title="Squad Formation" aria-label="Squad">
-            ${ICONS.lobby}
-          </button>
-          <button type="button" class="ff-icon-btn ${isMic ? 'active' : ''}" id="btnToggleLobbyMic" title="Toggle Squad Microphone" aria-label="Mic">
-            ${isMic ? ICONS.micOn : ICONS.micOff}
-          </button>
           <button type="button" class="ff-icon-btn" data-act="settings" title="Settings" aria-label="Settings">
             ${ICONS.settings}
+          </button>
+          <button type="button" class="ff-icon-btn" data-toggle-drawer="squad" title="Squad Party" aria-label="Squad">
+            ${ICONS.friends}
+            ${partyMembers.length > 0 ? `<span class="ff-badge-dot">${partyMembers.length}</span>` : ''}
+          </button>
+          <button type="button" class="ff-icon-btn" data-act="social" title="Notices & Mail" aria-label="Mail">
+            ${ICONS.mail}
           </button>
         </div>
       </header>
@@ -687,167 +733,179 @@ export class Menu {
         <div class="ff-viewport-hint">${ICONS.rotate} <span>DRAG TO ROTATE OPERATOR</span></div>
       </div>
 
-      <!-- LEFT SIDEBAR: Events, Battle Pass & Lucky Spin -->
-      <aside class="ff-left-deck">
-        <div class="ff-widget ff-widget-pass" data-act="events" role="button" tabindex="0">
-          <div class="ff-widget-badge">TIER ${Math.min(50, lvl + 5)}</div>
-          <div class="ff-widget-content">
-            <span class="ff-widget-icon">${ICONS.pass}</span>
-            <div>
-              <strong>ATOMIC PASS</strong>
-              <small>OPERATOR FIELD REWARDS</small>
-            </div>
-          </div>
-          <div class="ff-widget-progress"><i style="width: 72%"></i></div>
+      <!-- LEFT NAVIGATION TILES (5-Button Stack Matching Reference) -->
+      <nav class="ff-left-nav-stack" aria-label="Lobby Navigation">
+        <button type="button" class="ff-nav-tile" data-act="events" title="Requisition Shop">
+          <span class="ff-tile-ico">${ICONS.cart}</span>
+          <span class="ff-tile-label">SHOP</span>
+        </button>
+        <button type="button" class="ff-nav-tile" data-act="gunsmith" title="Weapon Customization & Armory">
+          <span class="ff-tile-ico">${ICONS.armory}</span>
+          <span class="ff-tile-label">ARMORY</span>
+        </button>
+        <button type="button" class="ff-nav-tile" data-act="events" title="Active Operations & Events">
+          <span class="ff-tile-ico">${ICONS.calendar}</span>
+          <span class="ff-tile-label">EVENTS</span>
+        </button>
+        <button type="button" class="ff-nav-tile" data-act="social" title="Ranked Tiers & Leaderboards">
+          <span class="ff-tile-ico">${ICONS.trophy}</span>
+          <span class="ff-tile-label">RANKED</span>
+        </button>
+        <button type="button" class="ff-nav-tile" data-act="events" title="Lucky Royale Wheel">
+          <span class="ff-tile-ico">${ICONS.gift}</span>
+          <span class="ff-tile-label">LUCKY ROYALE</span>
+        </button>
+      </nav>
+
+      <!-- RIGHT SIDEBAR: SQUAD SLOTS (4 Slots) & EQUIPPED WEAPON CARD -->
+      <aside class="ff-right-squad-panel" aria-label="Squad Slots and Loadout">
+        <div class="ff-squad-header">
+          <span>SQUAD</span>
+        </div>
+        <div class="ff-squad-slots-stack">
+          ${Array.from({ length: partyCapacity }, (_, i) => {
+            const member = partyMembers[i];
+            if (member) {
+              return `<div class="ff-squad-slot-card filled">
+                <div class="ff-slot-avatar">${playerAvatar}</div>
+                <div class="ff-slot-info">
+                  <div class="ff-slot-name-row">
+                    <strong class="ff-slot-name">${esc(member.name || 'OPERATOR')}</strong>
+                    ${isHost && !member.isHost ? `<button type="button" class="ff-slot-kick-btn" data-party-kick="${member.id}" title="Kick Member">${ICONS.close}</button>` : ''}
+                  </div>
+                  <div class="ff-slot-badge-row">
+                    <span class="ff-slot-lvl">LV.${member.level || 50}</span>
+                    <span class="ff-slot-ready-chip ${member.ready ? 'ready' : ''}">${member.isHost ? '★ HOST' : (member.ready ? 'READY' : 'PREP')}</span>
+                  </div>
+                </div>
+              </div>`;
+            }
+            return `<div class="ff-squad-slot-card empty" data-toggle-drawer="squad" role="button" tabindex="0" title="Click to Invite Squadmate">
+              <span class="ff-slot-add-ico">${ICONS.plus}</span>
+            </div>`;
+          }).join('')}
         </div>
 
-        <div class="ff-widget ff-widget-spin" data-act="events" role="button" tabindex="0">
-          <div class="ff-spin-flare">FREE DRAW</div>
-          <div class="ff-widget-content">
-            <span class="ff-widget-icon">${ICONS.spin}</span>
-            <div>
-              <strong>REDLINE SPIN</strong>
-              <small>WIN WEAPON SKINS</small>
-            </div>
+        <!-- Equipped Weapon Card -->
+        <div class="ff-equipped-weapon-card" data-act="gunsmith" role="button" tabindex="0" title="Equipped Primary Weapon · Click for Armory">
+          <div class="ff-weap-card-info">
+            <strong class="ff-weap-card-name">${esc(equippedGunName)}</strong>
+            <span class="ff-weap-card-tag">${esc(equippedGunCls)}</span>
           </div>
-        </div>
-
-        <div class="ff-widget ff-widget-ranked" data-act="social" role="button" tabindex="0">
-          <div class="ff-widget-content">
-            <span class="ff-widget-icon">${ICONS.ranked}</span>
-            <div>
-              <strong>RANKED TIERS</strong>
-              <small>${career.wins} WINS · ${career.kills} KILLS</small>
-            </div>
-          </div>
-        </div>
-
-        <div class="ff-widget ff-widget-missions" data-act="events" role="button" tabindex="0">
-          <div class="ff-widget-content">
-            <span class="ff-widget-icon">${ICONS.crosshair}</span>
-            <div>
-              <strong>MISSIONS</strong>
-              <small>DAILY FIELD OBJECTIVES</small>
-            </div>
-          </div>
-        </div>
-      </aside>
-
-      <!-- RIGHT SIDEBAR: Event Banner & Squad Status -->
-      <aside class="ff-right-deck">
-        <div class="ff-event-carousel" data-act="events" role="button" tabindex="0">
-          <span class="ff-carousel-badge">SEASON 01 // ACTIVE</span>
-          <strong class="ff-carousel-title">REDLINE WARZONE</strong>
-          <p class="ff-carousel-desc">Drop into Ashfall City · Unlock exclusive weapon finishes & Ruby rewards.</p>
-        </div>
-
-        <div class="ff-squad-status-card" data-toggle-drawer="squad" role="button" tabindex="0">
-          <div class="ff-squad-status-head">
-            <span>SQUAD FORMATION</span>
-            <small>${squadEntries.length}/${squadCapacity} READY</small>
-          </div>
-          <div class="ff-squad-avatars-mini">
-            ${Array.from({ length: squadCapacity }, (_, i) => {
-              const [uid, member] = squadEntries[i] || [];
-              if (member) return `<span class="ff-slot-mini filled" title="${esc(member.displayName || 'SQUADMATE')}">${ICONS.shield}</span>`;
-              return `<span class="ff-slot-mini empty" title="Open Slot">${ICONS.plus}</span>`;
-            }).join('')}
+          <div class="ff-weap-card-preview">
+            ${ICONS.weapon}
           </div>
         </div>
       </aside>
 
-      <!-- BOTTOM DOCK CONTAINER: Strict CSS Grid (Comms Left, Nav Dock Center, Start Right) -->
-      <footer class="ff-bottom-dock-container">
-        <!-- Region 1: Comms & Quick Status -->
+      <!-- CENTER PODIUM CONTROLS (Over the Concentric Glowing Rings) -->
+      <div class="ff-podium-controls">
+        <div class="ff-podium-mode-pills">
+          <button type="button" class="ff-podium-pill ${partyMode === 'br' ? 'active' : ''}" data-party-mode="br">BATTLE ROYALE</button>
+          <button type="button" class="ff-podium-pill ${partyMode === 'tdm' ? 'active' : ''}" data-party-mode="tdm">STRIKE SQUAD</button>
+        </div>
+        <button type="button" class="ff-podium-start-btn" data-party-start-btn>
+          <strong>${isHost ? 'START' : (isReady ? 'READY' : 'PREPARING')}</strong>
+        </button>
+      </div>
+
+      <!-- BOTTOM ACTION DOCK -->
+      <footer class="ff-bottom-action-dock">
         <div class="ff-dock-comms">
-          <button type="button" class="ff-comms-btn" data-toggle-drawer="squad">
+          <button type="button" class="ff-dock-round-btn" data-toggle-drawer="squad" title="Squad Comms & Chat">
             ${ICONS.chat}
-            <span>SQUAD COMMS</span>
           </button>
-          <button type="button" class="ff-comms-btn ${isMic ? 'active' : ''}" id="btnToggleLobbyMic2">
-            ${isMic ? ICONS.micOn : ICONS.micOff}
-            <span>${isMic ? 'TRANSMITTING' : 'MIC MUTED'}</span>
+          <button type="button" class="ff-dock-round-btn" data-toggle-drawer="squad" title="Squad Party & Invitation Code">
+            ${ICONS.flag}
           </button>
         </div>
 
-        <!-- Region 2: Centered Bottom Navigation Dock -->
-        <nav class="ff-bottom-nav-dock">
-          <button type="button" class="ff-nav-tab active" data-act="home">
-            <span class="ff-nav-icon">${ICONS.lobby}</span>
-            <span class="ff-nav-label">LOBBY</span>
-          </button>
-          <button type="button" class="ff-nav-tab" data-act="gunsmith">
-            <span class="ff-nav-icon">${ICONS.armory}</span>
-            <span class="ff-nav-label">ARMORY</span>
-          </button>
-          <button type="button" class="ff-nav-tab" data-act="hud-editor">
-            <span class="ff-nav-icon">${ICONS.layout}</span>
-            <span class="ff-nav-label">HUD</span>
-          </button>
-          <button type="button" class="ff-nav-tab" data-act="multiplayer">
-            <span class="ff-nav-icon">${ICONS.multiplayer}</span>
-            <span class="ff-nav-label">MULTIPLAYER</span>
-          </button>
-          <button type="button" class="ff-nav-tab" data-act="events">
-            <span class="ff-nav-icon">${ICONS.diamond}</span>
-            <span class="ff-nav-label">VAULT & SPIN</span>
-          </button>
-        </nav>
-
-        <!-- Region 3: Mode Selector Button & START Button -->
-        <div class="ff-dock-action">
-          <button type="button" class="ff-mode-btn-stacked" data-toggle-modal="mode">
-            <div class="ff-mode-info">
-              <span class="ff-mode-kind">${modeName}</span>
-              <strong class="ff-mode-heading">${mapName}</strong>
-            </div>
-            <span class="ff-mode-ico">${ICONS.map}</span>
-          </button>
-
-          <button type="button" class="ff-start-btn" data-act="start" ${squadReady ? '' : 'disabled'}>
-            <div class="ff-start-pulse"></div>
-            <div class="ff-start-body">
-              <strong class="ff-start-txt">START</strong>
-              <span class="ff-start-desc">READY FOR BATTLE</span>
-            </div>
-            <span class="ff-start-icon">${ICONS.play}</span>
+        <div class="ff-dock-right-action">
+          <div class="ff-dock-mode-pills">
+            <button type="button" class="ff-dock-mode-pill ${partyMode === 'br' ? 'active' : ''}" data-party-mode="br">BATTLE ROYALE</button>
+            <button type="button" class="ff-dock-mode-pill ${partyMode === 'tdm' ? 'active' : ''}" data-party-mode="tdm">STRIKE SQUAD</button>
+          </div>
+          <button type="button" class="ff-start-btn-radiant ${allReady ? 'ready' : ''}" data-party-start-btn>
+            <span class="ff-start-sheen"></span>
+            <span class="ff-start-diamond-accent"></span>
+            <strong class="ff-start-label">${isHost ? 'START' : (isReady ? 'READY' : 'NOT READY')}</strong>
           </button>
         </div>
       </footer>
 
-      <!-- SIDE DRAWER: SQUAD FORMATION -->
+      <!-- SIDE DRAWER: SQUAD MULTIPLAYER PARTY -->
       <div class="ff-drawer-backdrop ${this.activeDrawer === 'squad' ? 'open' : ''}" data-close-drawer></div>
       <aside class="ff-drawer ${this.activeDrawer === 'squad' ? 'open' : ''}" id="drawerSquad">
         <div class="ff-drawer-header">
-          <h3>${ICONS.lobby} SQUAD FORMATION</h3>
+          <h3>${ICONS.friends} MULTIPLAYER SQUAD</h3>
           <button type="button" class="ff-drawer-close" data-close-drawer>${ICONS.close}</button>
         </div>
         <div class="ff-drawer-body">
-          <div class="ff-squad-mode-pill">
-            <span>MODE: ${esc(this.squadState?.mode || 'BATTLE ROYALE')}</span>
-            <small>CAPACITY: ${squadEntries.length}/${squadCapacity}</small>
+          <!-- INVITATION CODE CARD -->
+          <div class="ff-party-code-card">
+            <span class="ff-party-code-title">SQUAD INVITATION CODE</span>
+            <div class="ff-party-code-display">${esc(party.code || 'AF-7492')}</div>
+            <button type="button" class="ff-party-copy-btn" id="btnCopyPartyCode">
+              ${ICONS.invite} <span>COPY CODE TO SHARE</span>
+            </button>
           </div>
-          <div class="ff-squad-slots-list">
-            ${Array.from({ length: squadCapacity }, (_, index) => {
-              const [uid, member] = squadEntries[index] || [];
-              if (!member) {
-                return `<div class="ff-squad-card empty" data-toggle-drawer="friends" role="button" tabindex="0">
-                  <span class="ff-card-plus">${ICONS.plus}</span>
-                  <div><strong>INVITE SQUADMATE</strong><small>SLOT ${index + 1} OPEN</small></div>
+
+          <!-- JOIN VIA CODE -->
+          <div class="ff-party-join-card">
+            <label for="inputPartyCode">JOIN SQUAD BY CODE</label>
+            <div class="ff-party-join-row">
+              <input type="text" id="inputPartyCode" placeholder="ENTER CODE (e.g. AF-7492)" maxlength="12" autocomplete="off" spellcheck="false">
+              <button type="button" id="btnJoinPartyCode" class="ff-party-join-btn">JOIN</button>
+            </div>
+          </div>
+
+          <!-- ROSTER STATUS -->
+          <div class="ff-party-roster-section">
+            <div class="ff-party-roster-head">
+              <span>SQUAD OPERATORS</span>
+              <small>${partyMembers.length}/${partyCapacity} CONNECTED</small>
+            </div>
+            <div class="ff-party-roster-list">
+              ${partyMembers.map((member, index) => {
+                return `<div class="ff-party-member-row ${member.ready ? 'ready' : ''}">
+                  <span class="ff-member-num">0${index + 1}</span>
+                  <div class="ff-member-info">
+                    <strong>${esc(member.name || 'OPERATOR')}</strong>
+                    <small>LV.${member.level || 50} · ${member.isHost ? '★ SQUAD LEADER' : (member.ready ? 'READY FOR COMBAT' : 'PREPARING LOADOUT')}</small>
+                  </div>
+                  <div class="ff-member-actions">
+                    ${isHost && !member.isHost ? `<button type="button" class="ff-kick-chip" data-party-kick="${member.id}" title="Kick from Squad">${ICONS.close}</button>` : ''}
+                    <span class="ff-ready-pill ${member.ready ? 'ready' : ''}">${member.isHost ? 'HOST' : (member.ready ? 'READY' : 'PREP')}</span>
+                  </div>
                 </div>`;
-              }
-              const host = uid === (this.squadState?.hostUid || this.authUser?.uid);
-              return `<div class="ff-squad-card filled">
-                <span class="ff-card-ico">${host ? ICONS.shield : ICONS.friends}</span>
-                <div class="ff-card-data">
-                  <strong>${esc(member.displayName || (uid === this.authUser?.uid ? playerName : 'OPERATOR'))}</strong>
-                  <small>${host ? 'HOST · LEADER' : 'SQUADMATE'} · ${member.ready ? 'READY' : 'NOT READY'}</small>
-                </div>
-              </div>`;
-            }).join('')}
+              }).join('')}
+            </div>
           </div>
+
+          <!-- ONLINE FRIENDS LIST -->
+          <div class="ff-party-friends-section">
+            <div class="ff-party-friends-head">
+              <span>ONLINE FRIENDS</span>
+              <small>${online.size} ONLINE</small>
+            </div>
+            <div class="ff-party-friends-list">
+              ${friends.length ? friends.map((friend) => {
+                const isOnline = online.has(friend.uid);
+                return `<div class="ff-party-friend-row">
+                  <div class="ff-friend-info">
+                    <strong>${esc(friend.displayName || 'OPERATOR')}</strong>
+                    <small class="${isOnline ? 'online' : 'offline'}">${isOnline ? '● ONLINE' : '○ OFFLINE'}</small>
+                  </div>
+                  <button type="button" class="ff-invite-friend-btn" data-invite-friend="${esc(friend.displayName || friend.uid)}">INVITE</button>
+                </div>`;
+              }).join('') : '<p class="ff-empty-notes">No friends in list yet. Share your Squad Code above to play together!</p>'}
+            </div>
+          </div>
+
+          <!-- FOOTER ACTIONS -->
           <div class="ff-drawer-foot">
-            <button type="button" class="ff-drawer-btn" data-act="social">MANAGE FULL SQUAD</button>
+            ${!isHost ? `<button type="button" class="ff-drawer-btn" id="btnTogglePartyReady">${isReady ? 'CANCEL READY' : 'SET READY'}</button>` : ''}
+            <button type="button" class="ff-drawer-btn danger" id="btnLeaveParty">LEAVE SQUAD</button>
           </div>
         </div>
       </aside>
@@ -1323,6 +1381,112 @@ export class Menu {
       el.addEventListener('click', () => {
         this.activeDrawer = null;
         this.renderPage();
+      });
+    });
+
+    // Party Invitation Code Copy
+    const copyPartyBtn = m.querySelector('#btnCopyPartyCode');
+    if (copyPartyBtn) {
+      copyPartyBtn.addEventListener('click', () => {
+        const code = g.multiplayer?.currentParty?.code || 'AF-7492';
+        try {
+          navigator.clipboard.writeText(code);
+          this.showRubyToast(0, `CODE ${code} COPIED TO CLIPBOARD!`);
+        } catch {
+          this.showRubyToast(0, `SQUAD CODE: ${code}`);
+        }
+        g.audio?.ui('click');
+      });
+    }
+
+    // Party Join via Code Input
+    const joinPartyBtn = m.querySelector('#btnJoinPartyCode');
+    const joinPartyInput = m.querySelector('#inputPartyCode');
+    if (joinPartyBtn && joinPartyInput) {
+      const doJoin = () => {
+        const code = joinPartyInput.value.trim();
+        if (!code) return;
+        g.multiplayer?.joinPartyByCode(code);
+        g.audio?.ui('click');
+      };
+      joinPartyBtn.addEventListener('click', doJoin);
+      joinPartyInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') doJoin();
+      });
+    }
+
+    // Party Kick
+    m.querySelectorAll('[data-party-kick]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const targetId = btn.dataset.partyKick;
+        g.multiplayer?.kickPartyMember(targetId);
+        g.audio?.ui('click');
+      });
+    });
+
+    // Party Mode Switcher
+    m.querySelectorAll('[data-party-mode]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const mode = btn.dataset.partyMode;
+        const mapKey = mode === 'tdm' ? 'dockyard' : 'ashfall';
+        g.selectedMap = mapKey;
+        g.multiplayer?.setPartyMode(mode, mapKey);
+        this.renderPage();
+        g.audio?.ui('click');
+      });
+    });
+
+    // Party Start or Ready Action
+    m.querySelectorAll('[data-party-start-btn]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const party = g.multiplayer?.currentParty;
+        const isHost = party?.hostId === g.multiplayer?.id || party?.hostId === 'LOCAL_HOST' || !g.multiplayer?.id;
+        if (party && g.multiplayer?.ws?.readyState === WebSocket.OPEN) {
+          if (isHost) {
+            g.multiplayer.startPartyMatch();
+          } else {
+            const me = (party.members || []).find((mem) => mem.id === g.multiplayer?.id);
+            g.multiplayer.setPartyReady(!me?.ready);
+          }
+        } else {
+          this.action('start');
+        }
+        g.audio?.ui('click');
+      });
+    });
+
+    // Party Ready Toggle in Drawer
+    const readyToggleBtn = m.querySelector('#btnTogglePartyReady');
+    if (readyToggleBtn) {
+      readyToggleBtn.addEventListener('click', () => {
+        const party = g.multiplayer?.currentParty;
+        const me = (party?.members || []).find((mem) => mem.id === g.multiplayer?.id);
+        g.multiplayer?.setPartyReady(!me?.ready);
+        g.audio?.ui('click');
+      });
+    }
+
+    // Party Leave Button in Drawer
+    const leavePartyBtn = m.querySelector('#btnLeaveParty');
+    if (leavePartyBtn) {
+      leavePartyBtn.addEventListener('click', () => {
+        g.multiplayer?.leaveParty();
+        this.activeDrawer = null;
+        this.renderPage();
+        g.audio?.ui('click');
+      });
+    }
+
+    // Party Invite Friend in Drawer
+    m.querySelectorAll('[data-invite-friend]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const friendName = btn.dataset.inviteFriend;
+        g.multiplayer?.inviteFriend(friendName);
+        this.showRubyToast(0, `INVITE SENT TO ${friendName}`);
+        g.audio?.ui('click');
       });
     });
 

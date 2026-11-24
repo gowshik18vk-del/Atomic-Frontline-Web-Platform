@@ -34,6 +34,11 @@ const buildEl = document.getElementById('loaderBuild');
 const techEl = document.getElementById('loaderTechInfo');
 const serverEl = document.getElementById('loaderServerStatus');
 const cineImg = document.getElementById('cineImg');
+const cineVideo = document.getElementById('cineVideo');
+if (cineVideo) {
+  cineVideo.play().catch(() => { cineVideo.hidden = true; });
+  cineVideo.addEventListener('error', () => { cineVideo.hidden = true; }, { once: true });
+}
 
 // Build identity from the actual package manifest.
 if (versionEl) versionEl.textContent = `VER ${pkg.version}`;
@@ -192,6 +197,7 @@ async function dismissLoader() {
     new Promise((r) => setTimeout(r, 500)),
   ]);
   loading.remove();
+  if (cineVideo) { cineVideo.pause(); cineVideo.removeAttribute('src'); cineVideo.querySelector('source')?.removeAttribute('src'); cineVideo.load(); }
   window.__perf?.mark('loader dismissed');
 }
 

@@ -46,9 +46,16 @@ if (cineVideo) {
     cineVideo.hidden = true;
     if (cineImg) { cineImg.hidden = false; cineImg.style.display = ''; cineImg.classList.add('ready'); }
   };
+  cineVideo.volume = 0.65;
+  cineVideo.addEventListener('loadeddata', showVideo, { once: true });
   cineVideo.addEventListener('playing', showVideo, { once: true });
   cineVideo.addEventListener('error', showPoster, { once: true });
-  cineVideo.play().catch(showPoster);
+  cineVideo.play().catch(() => {
+    // Browsers block audible autoplay until a gesture. Keep the actual video visible and start it on the first input.
+    const startAudioVideo = () => cineVideo.play().then(showVideo).catch(() => {});
+    window.addEventListener('pointerdown', startAudioVideo, { once: true });
+    window.addEventListener('keydown', startAudioVideo, { once: true });
+  });
 }
 
 // Build identity from the actual package manifest.

@@ -3,12 +3,13 @@ import { clamp, damp } from '../core/MathUtil.js';
 import { HeroOperative } from './HeroOperative.js';
 
 /**
- * 3D Squad Lobby & Social Comms System.
+ * 3D Squad Lobby & Interactive Podium.
  * Features:
- * - Two operators standing side-by-side on an illuminated tactical podium in the lobby.
- * - Live microphone voice comms with real-time WebAudio RMS analysis and audio visualizers.
- * - Operator login, profile stats, player search, and friend requests.
- * - 1v1 Duel challenge launcher.
+ * - Dynamic squad formation (Solo: 1, Duo: 2, Squad/Strike Squad: 4).
+ * - Player in center, oriented facing the camera with a subtle heroic 3/4 angle.
+ * - Interactive pointer drag-to-rotate with smooth inertial damping.
+ * - Studio lighting: key spotlight, subtle fill, and crisp rim light for tactical depth.
+ * - Idle breathing and posture animations.
  */
 export class Lobby {
   constructor(game) {
@@ -19,7 +20,7 @@ export class Lobby {
     this.group.name = 'Lobby_Squad_Podium';
     this.scene.add(this.group);
 
-    // Operator profiles
+    // Operator profiles & friends
     this.operatorName = localStorage.getItem('atomicfrontline.callsign') || 'OPERATOR';
     this.squadmateName = 'OPEN SQUAD SLOT';
     this.friends = this._loadFriends();
@@ -32,13 +33,17 @@ export class Lobby {
     this.voiceLevel = 0;
     this.peerVoiceLevel = 0;
 
-    this.op1 = null;
-    this.op2 = null;
-    this.op1Dummy = { position: new THREE.Vector3(-0.85, 0, -2.4), yaw: 0.18, pitch: 0, velocity: new THREE.Vector3(), alive: true, weapon: null, crouch: 0 };
-    this.op2Dummy = { position: new THREE.Vector3(0.85, 0, -2.4), yaw: -0.18, pitch: 0, velocity: new THREE.Vector3(), alive: true, weapon: null, crouch: 0 };
+    // Rotation controls
+    this.userRotation = 0;
+    this.userRotationTarget = 0;
+
+    // Squad configuration
+    this.squadSize = 4;
+    this.characters = []; // array of { instance, dummy }
+    this.charTemplate = null;
+    this.gunModels = null;
 
     this._buildPodium();
-    this._initOverlay();
   }
 
   _loadFriends() {
@@ -54,19 +59,19 @@ export class Lobby {
   }
 
   _buildPodium() {
-    // Hexagonal glowing podium
-    const baseGeo = new THREE.CylinderGeometry(2.8, 3.1, 0.45, 6);
+    // Hexagonal glowing podium base
+    const baseGeo = new THREE.CylinderGeometry(3.0, 3.4, 0.45, 6);
     const baseMat = new THREE.MeshStandardMaterial({
-      color: 0x161c1e,
-      roughness: 0.4,
-      metalness: 0.8,
+      color: 0x121619,
+      roughness: 0.35,
+      metalness: 0.85,
     });
-    const base = new THREE.Mesh(baseGeo, baseMat);
-    base.position.set(0, -0.22, -2.5);
-    this.group.add(base);
+    this.base = new THREE.Mesh(baseGeo, baseMat);
+    this.base.position.set(0, -0.22, -2.5);
+    this.group.add(this.base);
 
-    // Glowing rim ring
-    const ringGeo = new THREE.RingGeometry(2.7, 2.85, 6);
+    // Glowing outer rim ring (Signal Gold)
+    const ringGeo = new THREE.RingGeometry(2.9, 3.05, 6);
     ringGeo.rotateX(-Math.PI / 2);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xffc83d,
@@ -76,78 +81,116 @@ export class Lobby {
     ring.position.set(0, 0.02, -2.5);
     this.group.add(ring);
 
-    // Inner glowing squad lines
+    // Inner squad formation chevron lines (Cyan tactical lines)
     const lineMat = new THREE.MeshBasicMaterial({ color: 0x4cb5ff, side: THREE.DoubleSide });
-    const line1 = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 1.8), lineMat);
-    line1.rotation.x = -Math.PI / 2;
-    line1.position.set(-0.85, 0.03, -2.5);
-    this.group.add(line1);
+    const positions = [-1.3, -0.45, 0.45, 1.3];
+    for (const x of positions) {
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 1.4), lineMat);
+      line.rotation.x = -Math.PI / 2;
+      line.position.set(x, 0.03, -2.5);
+      this.group.add(line);
+    }
 
-    const line2 = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 1.8), lineMat);
-    line2.rotation.x = -Math.PI / 2;
-    line2.position.set(0.85, 0.03, -2.5);
-    this.group.add(line2);
+    // Key spotlight directly overhead the squad
+    this.spot = new THREE.SpotLight(0xfff1cf, 4.2, 14, Math.PI / 3.8, 0.4, 1.2);
+    this.spot.position.set(0, 4.8, -0.8);
+    this.spot.target = this.base;
+    this.group.add(this.spot);
 
-    // Spotlight on the podium
-    const spot = new THREE.SpotLight(0xffeaad, 3.8, 12, Math.PI / 4, 0.4);
-    spot.position.set(0, 4.5, -0.5);
-    spot.target = base;
-    this.group.add(spot);
+    // Warm rim light from rear-top for edge separation against dark backgrounds
+    this.rimLight = new THREE.DirectionalLight(0xffdd80, 2.4);
+    this.rimLight.position.set(0, 3.2, -5.2);
+    this.group.add(this.rimLight);
+
+    // Cool front-fill light to ensure faces and gear details remain crisp
+    this.fillLight = new THREE.DirectionalLight(0x7da9c5, 1.1);
+    this.fillLight.position.set(-2, 1.5, 0.5);
+    this.group.add(this.fillLight);
 
     this.group.visible = false;
   }
 
   initCharacters(charTemplate, gunModels) {
     if (!charTemplate) return;
-    this.op1 = charTemplate.instance(0);
-    HeroOperative.applyToCharacter(this.op1);
-    this.op1.root.position.copy(this.op1Dummy.position);
-    this.op1.root.rotation.y = this.op1Dummy.yaw;
-    this.group.add(this.op1.root);
-
-    this.op2 = charTemplate.instance(0);
-    this.op2.root.position.copy(this.op2Dummy.position);
-    this.op2.root.rotation.y = this.op2Dummy.yaw;
-    this.group.add(this.op2.root);
-
-    this.op1Dummy.weapon = this.game.currentWeapon;
-    this.op2Dummy.weapon = this.game.currentWeapon;
-    this.op1.attachWeapon?.(this.op1Dummy);
-    this.op2.attachWeapon?.(this.op2Dummy);
+    this.charTemplate = charTemplate;
+    this.gunModels = gunModels;
+    this._rebuildSquad();
   }
 
-  _initOverlay() {
-    this.overlay = document.createElement('div');
-    this.overlay.className = 'lobby-overlay';
-    this.overlay.style.display = 'none';
-    this.overlay.innerHTML = `
-      <div class="lobby-header-badge">
-        <span class="live-dot"></span> SQUAD LOBBY // TWO OPERATORS READY
-        <div class="lobby-mic-badge" id="lobbyMicBadge">
-          <span class="l-mic-icon">🎙️</span>
-          <span class="l-mic-status">VOICE COMMS READY</span>
-          <div class="l-voice-wave"><i style="height:3px"></i><i style="height:3px"></i><i style="height:3px"></i><i style="height:3px"></i></div>
-        </div>
-      </div>
-      <div class="lobby-operators-tags">
-        <div class="op-tag op-left">
-          <span class="op-slot">SLOT 01 · YOU</span>
-          <strong class="op-name" id="lobbyOp1Name">${this.operatorName}</strong>
-          <span class="op-rank">COMMANDER ★</span>
-          <div class="op-audio-meter" id="op1Audio"><i style="width:0%"></i></div>
-        </div>
-        <div class="op-tag op-right">
-          <span class="op-slot">SLOT 02 · SQUADMATE</span>
-          <strong class="op-name" id="lobbyOp2Name">${this.squadmateName}</strong>
-          <span class="op-rank">CAPTAIN ★</span>
-          <div class="op-audio-meter" id="op2Audio"><i style="width:0%"></i></div>
-        </div>
-      </div>
-    `;
-    document.body.appendChild(this.overlay);
+  setSquadSize(size = 4) {
+    const s = clamp(Math.floor(size), 1, 4);
+    if (this.squadSize === s && this.characters.length === s) return;
+    this.squadSize = s;
+    this.maxSquadSize = s;
+    this._rebuildSquad();
+  }
 
-    const badge = this.overlay.querySelector('#lobbyMicBadge');
-    badge?.addEventListener('click', () => this.toggleMic());
+  _rebuildSquad() {
+    if (!this.charTemplate) return;
+
+    // Remove existing characters from scene
+    for (const entry of this.characters) {
+      if (entry.instance?.root) {
+        this.group.remove(entry.instance.root);
+      }
+    }
+    this.characters = [];
+
+    // Layout configuration based on squad size:
+    // GlTF character yaw: 0 faces -Z (away from camera). Math.PI faces +Z (toward camera).
+    let configs = [];
+    if (this.squadSize === 1) {
+      // Solo: Player in exact center, hero 3/4 pose facing camera
+      configs = [
+        { pos: new THREE.Vector3(0, 0, -2.4), yaw: Math.PI + 0.15, isLeader: true },
+      ];
+    } else if (this.squadSize === 2) {
+      // Duo: Player center-left, teammate center-right, both facing camera
+      configs = [
+        { pos: new THREE.Vector3(-0.45, 0, -2.35), yaw: Math.PI + 0.12, isLeader: true },
+        { pos: new THREE.Vector3(0.55, 0, -2.45), yaw: Math.PI - 0.14, isLeader: false },
+      ];
+    } else {
+      // Squad 4 (Battle Royale Squad & Strike Squad 4v4)
+      configs = [
+        { pos: new THREE.Vector3(0, 0, -2.25), yaw: Math.PI + 0.1, isLeader: true },
+        { pos: new THREE.Vector3(-0.95, 0, -2.45), yaw: Math.PI + 0.22, isLeader: false },
+        { pos: new THREE.Vector3(0.95, 0, -2.45), yaw: Math.PI - 0.22, isLeader: false },
+        { pos: new THREE.Vector3(-1.75, 0, -2.7), yaw: Math.PI + 0.32, isLeader: false },
+      ];
+    }
+
+    const curWeapon = this.game.currentWeapon;
+
+    configs.forEach((cfg, idx) => {
+      const instance = this.charTemplate.instance(idx % 2);
+      HeroOperative.applyToCharacter(instance);
+      instance.root.position.copy(cfg.pos);
+      instance.root.rotation.y = cfg.yaw;
+      this.group.add(instance.root);
+
+      const dummy = {
+        position: cfg.pos.clone(),
+        yaw: cfg.yaw,
+        pitch: 0,
+        velocity: new THREE.Vector3(),
+        alive: true,
+        weapon: curWeapon,
+        crouch: 0,
+      };
+
+      instance.attachWeapon?.(dummy);
+      this.characters.push({ instance, dummy, baseYaw: cfg.yaw, isLeader: cfg.isLeader });
+    });
+  }
+
+  // Pointer drag-to-rotate support
+  rotate(deltaRad) {
+    this.userRotationTarget += deltaRad;
+  }
+
+  resetRotation() {
+    this.userRotationTarget = 0;
   }
 
   async _initMic() {
@@ -163,11 +206,8 @@ export class Lobby {
       this.analyser.fftSize = 64;
       source.connect(this.analyser);
       this.micActive = true;
-      this._updateMicUI(true);
     } catch {
-      // User didn't grant mic permission yet
       this.micActive = false;
-      this._updateMicUI(false);
     }
   }
 
@@ -179,35 +219,22 @@ export class Lobby {
       if (this.micStream) {
         this.micStream.getAudioTracks().forEach((t) => (t.enabled = this.micActive));
       }
-      this._updateMicUI(this.micActive);
     }
-  }
-
-  _updateMicUI(active) {
-    const badge = this.overlay?.querySelector('#lobbyMicBadge');
-    const txt = this.overlay?.querySelector('.l-mic-status');
-    if (badge) badge.classList.toggle('active', active);
-    if (txt) txt.textContent = active ? 'SQUAD MIC: TRANSMITTING' : 'SQUAD MIC: MUTED';
+    return this.micActive;
   }
 
   setOperatorName(name) {
     this.operatorName = name;
     localStorage.setItem('atomicfrontline.callsign', name);
-    const el = this.overlay?.querySelector('#lobbyOp1Name');
-    if (el) el.textContent = name;
   }
 
   setProfile(profile) {
     if (!profile?.name) return;
     this.setOperatorName(profile.name);
-    const email = this.overlay?.querySelector('#lobbyOp1Email');
-    if (email) email.textContent = profile.email || 'GOOGLE OPERATOR';
   }
 
   setSquadmate(name) {
     this.squadmateName = name;
-    const el = this.overlay?.querySelector('#lobbyOp2Name');
-    if (el) el.textContent = name;
   }
 
   addFriend(name) {
@@ -227,11 +254,14 @@ export class Lobby {
   show(visible) {
     this.visible = visible;
     this.group.visible = visible;
-    if (this.overlay) this.overlay.style.display = visible ? 'block' : 'none';
   }
 
   update(dt) {
     if (!this.visible) return;
+
+    // Smooth inertial drag rotation damping
+    this.userRotation = damp(this.userRotation, this.userRotationTarget, 10, dt);
+    this.group.rotation.y = this.userRotation;
 
     // Read microphone volume
     if (this.micActive && this.analyser) {
@@ -245,33 +275,14 @@ export class Lobby {
       this.voiceLevel = damp(this.voiceLevel, 0, 10, dt);
     }
 
-    // Subtle breathing animation on both operators
-    if (this.op1) {
-      this.op1Dummy.weapon = this.game.currentWeapon || { state: 'idle', adsT: 0 };
-      this.op1.update(dt, this.op1Dummy);
-    }
-    if (this.op2) {
-      this.op2Dummy.weapon = this.game.currentWeapon;
-      this.op2.update(dt, this.op2Dummy);
-    }
-
-    // Update overlay voice meters
-    const m1 = this.overlay?.querySelector('#op1Audio i');
-    if (m1) m1.style.width = `${Math.round(this.voiceLevel * 100)}%`;
-
-    const m2 = this.overlay?.querySelector('#op2Audio i');
-    if (m2) {
-      // Simulate subtle peer audio wave
-      const pLvl = this.peerVoiceLevel > 0 ? this.peerVoiceLevel : (Math.sin(Date.now() * 0.005) > 0.4 ? 0.35 : 0.05);
-      m2.style.width = `${Math.round(pLvl * 100)}%`;
-    }
-
-    const waves = this.overlay?.querySelectorAll('.l-voice-wave i');
-    if (waves) {
-      const h = Math.max(3, Math.round(this.voiceLevel * 16));
-      waves.forEach((w, i) => {
-        w.style.height = `${Math.max(3, Math.round(h * (0.6 + 0.4 * Math.sin(Date.now() * 0.01 + i))))}px`;
-      });
+    // Subtle breathing animation on all squad operators
+    const curWeapon = this.game.currentWeapon || { state: 'idle', adsT: 0 };
+    for (let i = 0; i < this.characters.length; i++) {
+      const entry = this.characters[i];
+      if (entry.instance) {
+        entry.dummy.weapon = curWeapon;
+        entry.instance.update(dt, entry.dummy);
+      }
     }
   }
 }

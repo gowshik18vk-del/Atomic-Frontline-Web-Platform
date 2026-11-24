@@ -2257,8 +2257,10 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   background: rgba(9, 13, 16, 0.94);
   backdrop-filter: blur(12px);
 }
+.menu .operations-page nav.event-section-tabs { display: flex; flex-direction: row; }
 .event-section-tabs button {
   flex: 1 0 auto;
+  width: auto;
   min-height: 34px;
   padding: 0 13px;
   border: 1px solid transparent;
@@ -2268,6 +2270,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   letter-spacing: 0.13em;
   cursor: pointer;
 }
+.menu .operations-page nav.event-section-tabs button { width: auto; }
 .event-section-tabs button.active,
 .event-section-tabs button:hover {
   border-color: rgba(204, 172, 105, 0.46);

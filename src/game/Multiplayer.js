@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import { fxFor } from '../config/WeaponFx.js';
+import { G } from '../core/Physics.js';
+
+const REMOTE_FX = fxFor({ id: 'remote', cls: 'Assault Rifle' });
 
 export class Multiplayer {
   /** How far behind the newest snapshot remote players are rendered (ms). Three snapshot intervals (30 Hz send) plus
@@ -283,7 +287,7 @@ export class Multiplayer {
     }
     if (m.type === 'joined') {
       this.room = m.room;
-      if (m.mapKey === 'airdrop' || m.mapKey === 'dockyard') this.g.selectedMap = m.mapKey;
+      if (['airdrop', 'dockyard', 'ashfall'].includes(m.mapKey)) this.g.selectedMap = m.mapKey;
       this.hostId = m.hostId;
       this.playerCount = m.count;
       this.team = m.team;
@@ -340,7 +344,7 @@ export class Multiplayer {
     if (m.type === 'party-invitation') {
       const region = this.panel.querySelector('[data-incoming]');
       const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-      region.innerHTML = `<div><b>${esc(m.from)} invited you to a squad</b><small>${esc((m.mode || 'tdm').toUpperCase())} · ${m.mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR'}</small></div><button type="button" data-accept-invite="${esc(m.party)}">ACCEPT</button><button type="button" data-decline-invite="${esc(m.party)}">DECLINE</button>`;
+      region.innerHTML = `<div><b>${esc(m.from)} invited you to a squad</b><small>${esc((m.mode || 'tdm').toUpperCase())} · ${m.mapKey === 'ashfall' ? 'ASHFALL CITY' : m.mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR'}</small></div><button type="button" data-accept-invite="${esc(m.party)}">ACCEPT</button><button type="button" data-decline-invite="${esc(m.party)}">DECLINE</button>`;
       region.hidden = false; this.open(); this.status(`Squad invite from ${m.from}.`);
     }
     if (m.type === 'party-invite-sent') this.status(`Squad invite sent to ${m.to}. Waiting for them to accept…`);
@@ -577,6 +581,14 @@ export class Multiplayer {
     if (!r || !p.alive || !shot || (this.g.mode.teams && team === p.team)) return;
     const origin = new THREE.Vector3(...shot.origin);
     const dir = new THREE.Vector3(...shot.dir).normalize();
+    // Third-person firing presentation: a visible tracer and muzzle flash from the remote shooter.
+    const friendly = team === p.team;
+    const maxRange = Math.min(300, Number(shot.range) || 120);
+    const end = origin.clone().addScaledVector(dir, maxRange);
+    const worldHit = this.g.physics.raycast(origin, dir, maxRange, G.WORLD);
+    if (worldHit) end.copy(worldHit.point);
+    this.g.effects.tracer(origin, end, { friendly, color: REMOTE_FX.color, width: REMOTE_FX.tracerWidth, streak: REMOTE_FX.streak, speed: REMOTE_FX.speed });
+    this.g.effects.muzzleFlash(origin, dir, 1, false, REMOTE_FX);
     const target = p.position.clone().add(new THREE.Vector3(0, 1.05, 0));
     const to = target.sub(origin);
     const along = to.dot(dir);

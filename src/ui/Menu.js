@@ -6,7 +6,7 @@ import { runBenchmark } from '../render/Benchmark.js';
 import { auth, AVATARS, checkNicknameAvailable, createPlayerProfile, createPlayerProfileSafe, endSession, firebaseConfigured, firebaseCredentialError, loadPlayerProfile, prepareAuth, saveLoginTime, savePlayerProgress, savePlayerSettings, startProviderSignIn, watchAuth } from '../auth/firebase.js';
 import { applyWeaponSkin, EVENT_SKINS, Progression, SPIN_COST } from '../game/Progression.js';
 import { EconomyService, FriendsService, PresenceService, RoomService, SquadService } from '../services/firebaseServices.js';
-import { LOBBY_CONFIG } from '../config/lobby.js';
+import { LOBBY_CONFIG, isBattleRoyaleMap } from '../config/lobby.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -15,6 +15,13 @@ export const DEFAULT_SETTINGS = {
   sensitivity: 1.6, adsSensMult: 1.0, invertY: false, fov: 100, viewmodelFov: 52, quality: 2, renderScale: 1,
   volume: 0.8, fpsCounter: true, dynamicRes: true, crosshairColor: '#ffffff', holdCrouch: false, toggleAds: false, reduceMotion: false,
   botDifficulty: 'regular', botCount: 4, botCountAuto: true, godMode: false,
+  // In-match cursor: 'hold' keeps the cursor summoned while the key is held, 'toggle' flips it per press.
+  // The summon key is swallowed by the browser so Alt never opens the browser menu bar.
+  cursorMode: 'hold', cursorKey: 'AltLeft', cursorSensitivity: 1, cursorSize: 1,
+  // Visual Effects quality is independent of the render quality: it budgets tracers/particles/decals/casings/lights
+  // without changing resolution, shadows or post-processing.
+  fxQuality: 2, fxIntensity: 1, fxTracers: true, fxMuzzle: true, fxCasings: true, fxShake: true,
+  fxTeamColors: false, fxNearMiss: true,
   qualityAuto: true, // perf: first boot picks Medium on weak GPUs (Renderer.autoQuality); false once the player picks
   // Render: FSR 1 upscaling ('off' | 'quality' | 'balanced' | 'performance' | 'dynamic'), picked by GPU tier until the
   // player chooses (upscalingAuto). sharpness drives RCAS (FSR on) or CAS (Off). Adaptive quality steps features
@@ -23,6 +30,17 @@ export const DEFAULT_SETTINGS = {
   loadout: { primary: 'm4', secondary: 'p226', attachments: {} },
   career: { xp: 0, matches: 0, wins: 0, kills: 0, deaths: 0 },
 };
+
+/** Keys that can be bound to the in-match cursor summon. */
+export const CURSOR_KEYS = [
+  { code: 'AltLeft', label: 'LEFT ALT' }, { code: 'AltRight', label: 'RIGHT ALT' },
+  { code: 'ShiftLeft', label: 'LEFT SHIFT' }, { code: 'ShiftRight', label: 'RIGHT SHIFT' },
+  { code: 'ControlLeft', label: 'LEFT CTRL' }, { code: 'ControlRight', label: 'RIGHT CTRL' },
+  { code: 'KeyC', label: 'C' }, { code: 'KeyV', label: 'V' }, { code: 'KeyX', label: 'X' },
+  { code: 'KeyZ', label: 'Z' }, { code: 'KeyQ', label: 'Q' }, { code: 'KeyE', label: 'E' },
+  { code: 'Backquote', label: 'TILDE' }, { code: 'CapsLock', label: 'CAPS LOCK' },
+  { code: 'F1', label: 'F1' }, { code: 'F2', label: 'F2' },
+];
 
 export function loadSettings() {
   try {
@@ -39,6 +57,11 @@ export function loadSettings() {
       if (s.botCountAuto === undefined) merged.botCountAuto = true;
       if (!WEAPONS[merged.loadout.primary]) merged.loadout.primary = 'm4';
       if (!WEAPONS[merged.loadout.secondary]) merged.loadout.secondary = 'p226';
+      // Cursor settings are validated so a corrupted localStorage entry can never break the input manager.
+      if (merged.cursorMode !== 'toggle') merged.cursorMode = 'hold';
+      if (!CURSOR_KEYS.some((k) => k.code === merged.cursorKey)) merged.cursorKey = 'AltLeft';
+      merged.cursorSensitivity = Math.min(3, Math.max(0.25, Number(merged.cursorSensitivity) || 1));
+      merged.cursorSize = Math.min(2, Math.max(0.5, Number(merged.cursorSize) || 1));
       return merged;
     }
   } catch { /* ignore */ }
@@ -70,6 +93,7 @@ const NAV = [
   { act: 'events', label: 'Operations', sub: 'Ruby Series · rewards & armory' },
   { act: 'multiplayer', label: 'Multiplayer & Comms', sub: 'Squad voice · bot matches' },
   { act: 'gunsmith', label: 'Gunsmith', sub: 'Loadout & attachments' },
+  { act: 'hud-editor', label: 'Customize HUD', sub: 'Arrange your interface · crosshair' },
   { act: 'settings', label: 'Settings', sub: 'Video · audio · bots' },
   { act: 'controls', label: 'Controls', sub: 'Keys & field notes' },
   { act: 'credits', label: 'Credits', sub: 'Assets & licences' },
@@ -370,10 +394,10 @@ export class Menu {
     if (profile.deaths !== undefined) this.s.career.deaths = Number(profile.deaths) || 0;
     if (profile.settings) {
       const stored = profile.settings;
-      for (const [key, min, max] of [['quality', 0, 3], ['volume', 0, 1], ['fov', 60, 120], ['viewmodelFov', 35, 80], ['sensitivity', 0.1, 5], ['adsSensMult', 0.1, 3], ['renderScale', 0.5, 1], ['sharpness', 0, 1], ['adaptiveLevel', 0, 4], ['botCount', 1, 12]]) {
+      for (const [key, min, max] of [['quality', 0, 3], ['fxQuality', 0, 3], ['fxIntensity', 0, 1.5], ['volume', 0, 1], ['fov', 60, 120], ['viewmodelFov', 35, 80], ['sensitivity', 0.1, 5], ['adsSensMult', 0.1, 3], ['renderScale', 0.5, 1], ['sharpness', 0, 1], ['adaptiveLevel', 0, 4], ['botCount', 1, 12]]) {
         if (Number.isFinite(stored[key]) && stored[key] >= min && stored[key] <= max) this.s[key] = stored[key];
       }
-      for (const key of ['invertY', 'fpsCounter', 'dynamicRes', 'holdCrouch', 'toggleAds', 'reduceMotion', 'botCountAuto', 'godMode', 'qualityAuto', 'upscalingAuto', 'adaptiveQuality']) {
+      for (const key of ['invertY', 'fpsCounter', 'dynamicRes', 'holdCrouch', 'toggleAds', 'reduceMotion', 'botCountAuto', 'godMode', 'qualityAuto', 'upscalingAuto', 'adaptiveQuality', 'fxTracers', 'fxMuzzle', 'fxCasings', 'fxShake', 'fxTeamColors', 'fxNearMiss']) {
         if (typeof stored[key] === 'boolean') this.s[key] = stored[key];
       }
       if (['off', 'quality', 'balanced', 'performance', 'dynamic'].includes(stored.upscaling)) this.s.upscaling = stored.upscaling;
@@ -494,7 +518,7 @@ export class Menu {
   action(act) {
     const g = this.game;
     if (act === 'quickmatch' || act === 'start') {
-      const mode = g.selectedMap === 'airdrop' ? 'ffa' : 'tdm';
+      const mode = isBattleRoyaleMap(g.selectedMap) ? 'ffa' : 'tdm';
       this.close();
       g.startMatch(mode, g.selectedMap);
       if (!g.input.touchActive) g.input.lock();
@@ -511,6 +535,13 @@ export class Menu {
     } else if (act === 'resume') {
       this.close(); g.paused = false;
       if (!g.input.touchActive) g.input.lock();
+    } else if (act === 'hud-editor') {
+      // The editor always runs with the normal OS cursor, so pointer lock is released while it is open.
+      g.input.dismissCursor();
+      g.input.unlock();
+      this.close();
+      g.paused = true;
+      this.game.hudEditor?.show();
     } else if (act === 'login') {
       this.page = 'login'; this.renderPage();
     } else if (act === 'leave') {
@@ -657,7 +688,7 @@ export class Menu {
 
   homeHtml() {
     const g = this.game;
-    const curMap = g.selectedMap || 'airdrop';
+    const curMap = g.selectedMap || 'ashfall';
     const friends = this.cloudFriends || [];
     const online = new Set(friends.filter((friend) => this.presenceByUid?.[friend.uid]?.state === 'online').map((friend) => friend.uid));
     const career = this.s.career;
@@ -789,15 +820,19 @@ export class Menu {
       <footer class="ff-bottom-command">
         <div class="ff-mode-selector">
           <div class="ff-mode-banner">
-            <span class="ff-mode-icon">${curMap === 'airdrop' ? '🪂' : '🎖️'}</span>
+            <span class="ff-mode-icon">${isBattleRoyaleMap(curMap) ? '🪂' : '🎖️'}</span>
             <div class="ff-mode-info">
               <span class="ff-mode-type">${modeName}</span>
               <strong class="ff-mode-title">${mapName}</strong>
             </div>
           </div>
           <div class="ff-map-buttons">
-            <button type="button" class="ff-map-btn ${curMap === 'airdrop' ? 'active' : ''}" data-choose-map="airdrop" ${canChooseMap ? '' : 'disabled'}>
+            <button type="button" class="ff-map-btn ${curMap === 'ashfall' ? 'active' : ''}" data-choose-map="ashfall" ${canChooseMap ? '' : 'disabled'}>
               <span>BATTLE ROYALE</span>
+              <small>ASHFALL CITY · NEW</small>
+            </button>
+            <button type="button" class="ff-map-btn ${curMap === 'airdrop' ? 'active' : ''}" data-choose-map="airdrop" ${canChooseMap ? '' : 'disabled'}>
+              <span>LEGACY WARZONE</span>
               <small>AIRDROP WARZONE (340m)</small>
             </button>
             <button type="button" class="ff-map-btn ${curMap === 'dockyard' ? 'active' : ''}" data-choose-map="dockyard" ${canChooseMap ? '' : 'disabled'}>
@@ -900,10 +935,10 @@ export class Menu {
     </div>
     <div class="card friends-list-card"><h3>SQUAD CONTROL</h3>
       ${this.pendingSquadCode ? `<p>Squad link detected: ${esc(this.pendingSquadCode)}</p><button type="button" data-join-shared>JOIN LINKED SQUAD</button>` : ''}
-      ${this.squadState ? `<p>MODE: ${esc(this.squadState.mode)} · MAP: ${esc(this.squadState.map)} · HOST: ${esc(this.squadState.hostUid === this.authUser?.uid ? 'YOU' : 'SQUAD LEADER')}</p>${this.squadState.hostUid === this.authUser?.uid ? `<div class="search-player-bar"><select id="squadMode"><option value="br-solo">Battle Royale · Solo</option><option value="br-duo">Battle Royale · Duo</option><option value="br-squad">Battle Royale · Squad</option><option value="strike-squad">Strike Squad · 4v4</option></select><select id="squadMap"><option value="airdrop">Airdrop Warzone</option><option value="dockyard">Dockyard Harbor</option></select><button type="button" data-squad-mode>UPDATE MODE</button></div>` : ''}<div class="friends-grid">${Object.entries(this.squadState.members || {}).map(([uid, member]) => `<div class="friend-row"><b>${uid === this.authUser?.uid ? 'YOU' : esc(member.displayName || 'SQUADMATE')}</b><span>${member.ready ? 'READY' : 'NOT READY'} ${uid === this.squadState.hostUid ? ' · HOST' : ''}</span>${this.squadState.hostUid === this.authUser?.uid && uid !== this.authUser?.uid ? `<button data-kick-member="${esc(uid)}">REMOVE</button>` : ''}</div>`).join('')}</div><button type="button" data-squad-share>SHARE SQUAD LINK</button><button type="button" data-squad-ready="${this.squadState.members?.[this.authUser?.uid]?.ready ? 'false' : 'true'}">${this.squadState.members?.[this.authUser?.uid]?.ready ? 'NOT READY' : 'READY UP'}</button><button type="button" data-squad-leave>LEAVE SQUAD</button>` : `<p>No active squad.</p><button type="button" data-squad-create>CREATE SQUAD</button><div class="search-player-bar"><input id="squadCode" placeholder="SQUAD CODE"><button type="button" data-squad-join>JOIN</button></div>`}
+      ${this.squadState ? `<p>MODE: ${esc(this.squadState.mode)} · MAP: ${esc(this.squadState.map)} · HOST: ${esc(this.squadState.hostUid === this.authUser?.uid ? 'YOU' : 'SQUAD LEADER')}</p>${this.squadState.hostUid === this.authUser?.uid ? `<div class="search-player-bar"><select id="squadMode"><option value="br-solo">Battle Royale · Solo</option><option value="br-duo">Battle Royale · Duo</option><option value="br-squad">Battle Royale · Squad</option><option value="strike-squad">Strike Squad · 4v4</option></select><select id="squadMap"><option value="ashfall">Ashfall City</option><option value="airdrop">Airdrop Warzone</option><option value="dockyard">Dockyard Harbor</option></select><button type="button" data-squad-mode>UPDATE MODE</button></div>` : ''}<div class="friends-grid">${Object.entries(this.squadState.members || {}).map(([uid, member]) => `<div class="friend-row"><b>${uid === this.authUser?.uid ? 'YOU' : esc(member.displayName || 'SQUADMATE')}</b><span>${member.ready ? 'READY' : 'NOT READY'} ${uid === this.squadState.hostUid ? ' · HOST' : ''}</span>${this.squadState.hostUid === this.authUser?.uid && uid !== this.authUser?.uid ? `<button data-kick-member="${esc(uid)}">REMOVE</button>` : ''}</div>`).join('')}</div><button type="button" data-squad-share>SHARE SQUAD LINK</button><button type="button" data-squad-ready="${this.squadState.members?.[this.authUser?.uid]?.ready ? 'false' : 'true'}">${this.squadState.members?.[this.authUser?.uid]?.ready ? 'NOT READY' : 'READY UP'}</button><button type="button" data-squad-leave>LEAVE SQUAD</button>` : `<p>No active squad.</p><button type="button" data-squad-create>CREATE SQUAD</button><div class="search-player-bar"><input id="squadCode" placeholder="SQUAD CODE"><button type="button" data-squad-join>JOIN</button></div>`}
       ${this.socialNotice ? `<p role="status">${esc(this.socialNotice)}</p>` : ''}
     </div>
-    <div class="card friends-list-card"><h3>PRIVATE MATCH</h3><p>One Room Pass per UTC day. Private room setup and password checks use Firebase Functions; live room roster/combat sync is not available yet.</p><label>Mode <select id="roomMode"><option value="br-squad">Battle Royale</option><option value="strike-squad">Strike Squad</option></select></label><label>Map <select id="roomMap"><option value="airdrop">Airdrop Warzone</option><option value="dockyard">Dockyard Harbor</option></select></label><label>Team size <select id="roomTeamSize"><option>1</option><option>2</option><option selected>4</option></select></label><label>Max players <input id="roomMaxPlayers" type="number" min="2" max="32" value="16"></label><label>Spectator slots <input id="roomSpectators" type="number" min="0" max="8" value="2"></label><label>Movement speed <input id="roomSpeed" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>HP <input id="roomHp" type="number" min="100" max="300" step="25" value="200"></label><label>Jump height <input id="roomJump" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>Password (optional) <input id="roomPassword" maxlength="32"></label><button type="button" data-room-create>CREATE PRIVATE MATCH</button><button type="button" data-buy-room-pass>BUY ROOM PASS · 5,000 GOLD</button>${this.createdRoomCode ? `<p>ROOM CODE: <b>${esc(this.createdRoomCode)}</b> <button type="button" data-share-room>SHARE CODE</button></p>` : ''}<div class="search-player-bar"><input id="roomCode" placeholder="ROOM CODE"><input id="roomJoinPassword" placeholder="PASSWORD"><button type="button" data-room-join>JOIN</button></div>
+    <div class="card friends-list-card"><h3>PRIVATE MATCH</h3><p>One Room Pass per UTC day. Private room setup and password checks use Firebase Functions; live room roster/combat sync is not available yet.</p><label>Mode <select id="roomMode"><option value="br-squad">Battle Royale</option><option value="strike-squad">Strike Squad</option></select></label><label>Map <select id="roomMap"><option value="ashfall">Ashfall City</option><option value="airdrop">Airdrop Warzone</option><option value="dockyard">Dockyard Harbor</option></select></label><label>Team size <select id="roomTeamSize"><option>1</option><option>2</option><option selected>4</option></select></label><label>Max players <input id="roomMaxPlayers" type="number" min="2" max="32" value="16"></label><label>Spectator slots <input id="roomSpectators" type="number" min="0" max="8" value="2"></label><label>Movement speed <input id="roomSpeed" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>HP <input id="roomHp" type="number" min="100" max="300" step="25" value="200"></label><label>Jump height <input id="roomJump" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>Password (optional) <input id="roomPassword" maxlength="32"></label><button type="button" data-room-create>CREATE PRIVATE MATCH</button><button type="button" data-buy-room-pass>BUY ROOM PASS · 5,000 GOLD</button>${this.createdRoomCode ? `<p>ROOM CODE: <b>${esc(this.createdRoomCode)}</b> <button type="button" data-share-room>SHARE CODE</button></p>` : ''}<div class="search-player-bar"><input id="roomCode" placeholder="ROOM CODE"><input id="roomJoinPassword" placeholder="PASSWORD"><button type="button" data-room-join>JOIN</button></div>
     </div>`;
   }
 
@@ -955,7 +990,7 @@ export class Menu {
     const op1 = lb?.operatorName || 'OPERATOR';
     const op2 = lb?.squadmateName || 'OPEN SQUAD SLOT';
     const isMic = lb?.micActive ?? false;
-    const mapName = this.game.selectedMap === 'airdrop' ? 'MAP 02: AIRDROP WARZONE (PARACHUTE DROP)' : 'MAP 01: DOCKYARD HARBOR (GROUND)';
+    const mapName = this.game.selectedMap === 'ashfall' ? 'MAP 03: ASHFALL CITY (PARACHUTE DROP)' : this.game.selectedMap === 'airdrop' ? 'MAP 02: AIRDROP WARZONE (PARACHUTE DROP)' : 'MAP 01: DOCKYARD HARBOR (GROUND)';
     return `<div class="card lobby-main-card">
       <div class="lobby-card-head">
         <h3>3D SQUAD LOBBY // SQUAD ALPHA</h3>
@@ -1001,6 +1036,8 @@ export class Menu {
 
   controlsHtml() {
     const k = (key, label) => `<div class="krow"><span class="keys">${key.split(' ').map((x) => `<kbd>${x}</kbd>`).join('')}</span><span>${label}</span></div>`;
+    const cursorKey = CURSOR_KEYS.find((x) => x.code === this.s.cursorKey)?.label || 'LEFT ALT';
+    const cursorMode = this.s.cursorMode === 'toggle' ? 'Toggle (press once to show, again to hide)' : 'Hold (keep the key down)';
     return `<div class="card"><h3>Controls</h3><div class="kgrid">
       <div>${k('W A S D', 'Move')}${k('Mouse', 'Look')}${k('LMB', 'Fire')}${k('RMB', 'Aim down sights')}
       ${k('Shift', 'Sprint · double-tap tactical sprint · hold breath when scoped')}${k('Space', 'Jump · vault · mantle')}
@@ -1008,6 +1045,10 @@ export class Menu {
       <div>${k('R', 'Reload (tactical keeps one chambered)')}${k('B', 'Fire mode')}${k('1 2', 'Primary / secondary (or wheel)')}
       ${k('V', 'Melee · backstab kills')}${k('G', 'Frag grenade · hold to cook')}${k('I', 'Inspect weapon')}${k('L', 'Toggle laser')}
       ${k('Tab', 'Scoreboard')}${k('Esc', 'Pause')}</div>
+    </div>
+    <div class="card cursor-controls-card"><h3>In-match cursor</h3>
+      <div class="krow"><span class="keys"><kbd>${cursorKey}</kbd></span><span>${cursorMode} — summons the mouse arrow so you can click HUD buttons, the map, inventory and chat. Camera look and firing pause while it is up.</span></div>
+      <p class="controls-note">Rebind the key and switch between Hold / Toggle in <b>Settings › In-Match Cursor</b>.</p>
     </div></div>
     <div class="card"><h3>Field notes</h3><div class="notes">
       <p>Bullets are simulated projectiles with travel time and drop. Wood, plaster and thin metal can be shot through; concrete and brick stop rounds.</p>
@@ -1029,6 +1070,7 @@ export class Menu {
       ${c('Gunshots & foley', 'The Free Firearm Sound Library — CC0')}
       ${c('Impacts, footsteps, UI & explosion sounds', 'Kenney (Impact, Interface, Sci-Fi Sounds) — CC0')}
       ${c('Textures, props, HDRI, decals', 'ambientCG & Poly Haven — CC0')}
+      ${c('Ashfall City rubble surface', 'Rubble 1K by Amal Kumar · Poly Haven · CC0')}
       ${c('Upscaling', 'AMD FidelityFX FSR 1 (EASU/RCAS) — MIT')}
       ${c('Fonts', 'Rajdhani, Barlow Condensed — SIL OFL')}
       ${c('Full list', 'See README.md › Credits & licences')}
@@ -1044,9 +1086,20 @@ export class Menu {
       ${range('sensitivity', 'Sensitivity', 0.2, 6, 0.05)}${range('adsSensMult', 'ADS sens multiplier', 0.3, 2, 0.05)}
       ${check('invertY', 'Invert Y')}${check('toggleAds', 'Toggle ADS')}${check('holdCrouch', 'Hold to crouch')}
     </div></div>
+    <div class="card"><h3>In-Match Cursor</h3><div class="opts">
+      <label>Cursor mode</label><div class="seg">${[['hold', 'Hold'], ['toggle', 'Toggle']].map(([v, t]) => `<button class="${s.cursorMode === v ? 'on' : ''}" data-seg="cursorMode" data-v="${v}">${t}</button>`).join('')}</div><span></span>
+      <label>Summon key</label><div class="seg cursor-key-seg">${CURSOR_KEYS.map((k) => `<button class="${s.cursorKey === k.code ? 'on' : ''}" data-cursor-key="${k.code}" title="Rebind the cursor summon key">${k.label}</button>`).join('')}</div><span></span>
+      ${range('cursorSensitivity', 'Cursor sensitivity', 0.25, 3, 0.05)}
+      ${range('cursorSize', 'Cursor size', 0.5, 2, 0.05, (v) => Math.round(v * 100) + '%')}
+      <label>Custom HUD</label><div class="seg"><button data-act="hud-editor">CUSTOMIZE HUD…</button></div><span></span>
+    </div></div>
     <div class="card"><h3>Video</h3><div class="opts">
       ${range('fov', 'Field of view', 70, 120, 1)}${range('viewmodelFov', 'Viewmodel FOV', 40, 70, 1)}
       ${sel('quality', 'Quality', [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']])}
+      ${sel('fxQuality', 'Visual effects', [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']])}
+      ${range('fxIntensity', 'Effects intensity', 0, 1.5, 0.05, (v) => Math.round(v * 100) + '%')}
+      ${check('fxTracers', 'Bullet tracers')}${check('fxMuzzle', 'Muzzle flash')}${check('fxCasings', 'Shell casings')}
+      ${check('fxShake', 'Screen shake')}${check('fxTeamColors', 'Team-coloured tracers')}${check('fxNearMiss', 'Near-miss indicator')}
       ${sel('upscaling', 'Upscaling (FSR 1)', [['off', 'Off'], ['quality', 'Quality'], ['balanced', 'Balanced'], ['performance', 'Performance'], ['dynamic', 'Dynamic']])}
       ${range('sharpness', 'Sharpness', 0, 1, 0.05, (v) => Math.round(v * 100) + '%')}
       <label>Render resolution</label><span class="val resinfo" data-resinfo>${this.resInfo()}</span><span></span>
@@ -1167,15 +1220,15 @@ export class Menu {
         g.selectedMap = mapKey;
         m.querySelectorAll('[data-choose-map]').forEach((b) => b.classList.toggle('active', b.dataset.chooseMap === mapKey));
         const title = m.querySelector('.ff-mode-title');
-        if (title) title.textContent = mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR';
+        if (title) title.textContent = LOBBY_CONFIG.maps.find((map) => map.id === mapKey)?.name || 'DOCKYARD HARBOR';
         const type = m.querySelector('.ff-mode-type');
         if (type) type.textContent = LOBBY_CONFIG.maps.find((map) => map.id === mapKey)?.type || 'BATTLE ROYALE';
         const icon = m.querySelector('.ff-mode-icon');
-        if (icon) icon.textContent = mapKey === 'airdrop' ? '🪂' : '🎖️';
+        if (icon) icon.textContent = isBattleRoyaleMap(mapKey) ? '🪂' : '🎖️';
         const pill = m.querySelector('.active-map-pill');
-        if (pill) pill.textContent = `CURRENT: ${mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR'}`;
+        if (pill) pill.textContent = `CURRENT: ${LOBBY_CONFIG.maps.find((map) => map.id === mapKey)?.name || 'DOCKYARD HARBOR'}`;
         if (this.squadState && this.squadState.hostUid === this.authUser?.uid) {
-          const mode = mapKey === 'airdrop' ? (this.squadState.mode.startsWith('br-') ? this.squadState.mode : 'br-squad') : 'strike-squad';
+          const mode = isBattleRoyaleMap(mapKey) ? (this.squadState.mode.startsWith('br-') ? this.squadState.mode : 'br-squad') : 'strike-squad';
           try { await SquadService.setMode(mode, mapKey); }
           catch (error) { this.socialNotice = error.message || 'COULD NOT UPDATE SQUAD MAP'; this.renderPage(); }
         }
@@ -1414,6 +1467,7 @@ export class Menu {
         if (key === 'volume') g.audio.setVolume(v);
         if (key === 'adaptiveQuality' && !v) s.adaptiveLevel = 0;
         if (['renderScale', 'sharpness', 'dynamicRes', 'adaptiveQuality'].includes(key)) { g.renderer.applySettings(); refreshRes(); }
+        if (key.startsWith('fx')) g.effects?.applySettings();
         if (el.type === 'checkbox') g.audio.ui('click');
         saveSettings(s);
         this.persistSettingsToCloud();
@@ -1429,17 +1483,43 @@ export class Menu {
         if (s.upscalingAuto !== false) s.upscaling = ['performance', 'balanced', 'quality', 'off'][s.quality];
       }
       if (key === 'upscaling') s.upscalingAuto = false;
+      if (key === 'cursorMode') {
+        // Switching modes must not leave a cursor stuck on screen.
+        g.input.setCursorMode(s.cursorMode);
+        g.input.dismissCursor();
+      }
       el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));
       if (key === 'quality' || key === 'upscaling') {
         g.renderer.applySettings();
         m.querySelectorAll('[data-seg="upscaling"]').forEach((b) => b.classList.toggle('on', b.dataset.v === s.upscaling));
         refreshRes();
       }
+      if (key === 'fxQuality') g.effects?.applySettings();
       g.audio.ui('click');
       saveSettings(s);
       this.persistSettingsToCloud();
     }));
     m.querySelector('[data-bench]')?.addEventListener('click', () => { g.audio.ui('click'); runBenchmark(g); });
+
+    // Cursor summon key rebinding.
+    m.querySelectorAll('[data-cursor-key]').forEach((el) => el.addEventListener('click', () => {
+      s.cursorKey = el.dataset.cursorKey;
+      g.input.setCursorKey(s.cursorKey);
+      el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));
+      g.audio.ui('click');
+      saveSettings(s);
+      this.persistSettingsToCloud();
+    }));
+
+    // "Customize HUD" shortcut inside the Settings page.
+    m.querySelector('[data-act="hud-editor"]')?.addEventListener('click', () => {
+      g.input.dismissCursor();
+      g.input.unlock();
+      this.close();
+      g.paused = true;
+      this.game.hudEditor?.show();
+    });
+
     m.querySelectorAll('[data-color]').forEach((el) => el.addEventListener('click', () => {
       s.crosshairColor = el.dataset.color;
       el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));

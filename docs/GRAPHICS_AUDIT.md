@@ -78,6 +78,21 @@ High previously allocated two 4096² depth surfaces (map + static cache); it now
 * Six live grenade throws: **1 unique geometry, 1 unique material, 0 new geometries** (`r.info.memory.geometries`
   240 → 240). Grenades still bounce, fuse and explode normally.
 * No changes to Rapier version, fixed step, character controller, collision groups or map colliders.
+* **End-to-end input path** (production bundle, Playwright `tools/qa/movement_probe.mjs`): `menu.action('start')` →
+  TDM Dockyard → real DOM `keydown` W moved the player **1.1–1.9 m in ~1 s, reaching 4.37 m/s**; Shift+W reached
+  **6.02–6.46 m/s** with `player.sprinting === true`; a real canvas click acquired pointer lock and mouse movement
+  changed yaw. All six assertions pass (`walkMoves`, `sprintFaster`, `mouseLook`, `strikeSquadDeploys`,
+  `strikeSquadMoves`, `strikeSquadSprints`), zero console errors.
+* **Root cause of the reported "cannot move in Clash Squad"**: squad/BR lobby keys (`strike-squad`, `br-*`) were
+  passed straight to `Match.start`, whose `MODES[key]` lookup is `undefined`. The following `def.name` read threw
+  before `Game.startMatch` reached `started = true` / `paused = false`, leaving `started=false`, `paused=true`,
+  `match.state='idle'` and the player paused with no spawn — so no input was ever applied. `resolveModeKey()` now
+  maps those keys onto the existing TDM/FFA rules at the `Game.startMatch` / `Match.start` boundary; Strike Squad
+  deploys live, and the probe confirms walk and sprint in that mode too.
+* **Pointer-lock hardening**: `Input.lock()` now catches a synchronous failure and swallows the fallback
+  rejection. An embedded/iframe document that denies pointer lock no longer logs `WrongDocumentError` as an
+  uncaught promise rejection; keyboard movement keeps working. Verified live in the in-app browser with zero
+  console errors.
 
 ## Visual verification
 

@@ -313,6 +313,14 @@ async function boot() {
     }
   };
 
+  // The virtual cursor only exists while the pointer is locked and the match is live; if the browser
+  // refuses to keep the lock (or the player exits it), the cursor falls back to the real OS arrow.
+  game.input.onCursorChange = (active, reason) => {
+    if (!active) { game.virtualCursor?.hide(); return; }
+    if (reason === 'blur' || reason === 'hidden') { game.virtualCursor?.hide(); return; }
+    game.virtualCursor?.show();
+  };
+
   canvas.addEventListener('click', () => {
     if (game.input.touchActive) return;
     if (game.started) {
@@ -320,6 +328,24 @@ async function boot() {
       if (!game.input.locked) game.input.lock();
     }
   });
+
+  // Esc opens the pause menu with the normal OS cursor. The browser also exits pointer lock on Esc, which
+  // fires `onLockChange`; this explicit handler makes the behaviour deterministic (and works even when the
+  // virtual cursor is active, where the lock is still held).
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (game.hudEditor?.open) { game.hudEditor.hide(); return; }
+    if (game.virtualCursor?.active) {
+      // Esc dismisses the summoned cursor first; a second Esc opens the pause menu.
+      game.input.dismissCursor();
+      return;
+    }
+    if (!game.started || menu.isOpen) return;
+    game.paused = true;
+    game.input.dismissCursor();
+    game.input.unlock();
+    menu.open(true);
+  }, true);
 
   addEventListener('beforeunload', () => saveSettings(settings));
 

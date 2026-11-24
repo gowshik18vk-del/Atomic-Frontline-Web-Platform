@@ -1,5 +1,5 @@
 import { DEG } from '../core/MathUtil.js';
-import { BR_LANDMARKS } from '../world/Level.js';
+import { ASHFALL_LANDMARKS, BR_LANDMARKS } from '../world/Level.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -8,6 +8,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 // ---------------------------------------------------------------- medal art
 // Every medal shares one badge silhouette (a clipped shield) so they read as a set; tier sets the
 // colour, the glyph tells you what happened.
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const GLYPH = {
   crosshair: '<circle cx="32" cy="31" r="10" fill="none" stroke="currentColor" stroke-width="3.2"/><path d="M32 15v8M32 39v8M16 31h8M40 31h8" stroke="currentColor" stroke-width="3.2"/><circle cx="32" cy="31" r="2.6" fill="currentColor"/>',
   x2: '<text x="32" y="40" text-anchor="middle" font-size="24" font-weight="700" fill="currentColor" font-family="Barlow Condensed, Rajdhani, sans-serif">2×</text>',
@@ -159,6 +160,10 @@ export class HUD {
         </button>
       </div>
       <div id="fps"></div>
+      <div id="whiz"></div>
+      <div id="fxDebug" hidden></div>
+      <div id="cursorHint" class="cursor-hint" style="display:none"><span class="ch-key">HOLD ALT</span><span class="ch-text">FOR CURSOR</span></div>
+      <div id="resumePrompt" class="resume-prompt" style="display:none">CLICK TO RESUME</div>
     </div>`);
     document.body.appendChild(this.root);
     const r = this.root;
@@ -179,6 +184,7 @@ export class HUD {
       scoreA: $('#score .a .num', r), scoreB: $('#score .b .num', r), lblA: $('#score .a .lbl', r), lblB: $('#score .b .lbl', r),
       progA: $('#score .a .prog i', r), progB: $('#score .b .prog i', r), timer: $('#score .timer', r), goal: $('#score .goal', r),
       sb: $('#scoreboard', r), death: $('#death', r), fps: $('#fps', r),
+      whiz: $('#whiz', r), fxDebug: $('#fxDebug', r),
       compass: $('#compass .strip', r), pings: $('#compass .pings', r), hdg: $('#compass .hdg', r),
       minimap: $('#minimap canvas', r), mmWrap: $('#minimap', r), north: $('#minimap .north', r),
       tally: $('#tally', r), tallyTotal: $('#tally .total', r), tallyLines: $('#tally .lines', r), tallyName: $('#tally .name', r),
@@ -253,9 +259,34 @@ export class HUD {
     this._crossGap = -1;
     this._mmFrame = 0;
     this.streak(0);
+    this.fxDebugOn = false;
+    this._fxDebugT = 0;
+    this._whizT = 0;
+    addEventListener('keydown', (e) => {
+      if (e.code !== 'F3') return;
+      e.preventDefault();
+      this.toggleFxDebug();
+    }, { capture: true });
   }
 
   show(v) { this.root.classList.toggle('hidden', !v); }
+
+  /** Show the "hold ALT for cursor" hint (first few matches only). */
+  showCursorHint(keyLabel = 'ALT', duration = 4500) {
+    const el = this.root.querySelector('#cursorHint');
+    if (!el) return;
+    const key = el.querySelector('.ch-key');
+    if (key) key.textContent = `HOLD ${keyLabel}`;
+    el.style.display = 'flex';
+    clearTimeout(this._cursorHintTimer);
+    this._cursorHintTimer = setTimeout(() => { el.style.display = 'none'; }, duration);
+  }
+
+  /** Show / hide the "click to resume" prompt shown when the browser refuses a pointer re-lock. */
+  setResumePrompt(show) {
+    const el = this.root.querySelector('#resumePrompt');
+    if (el) el.style.display = show ? 'block' : 'none';
+  }
 
   /** Clear transient state at match start. */
   reset() {
@@ -266,6 +297,43 @@ export class HUD {
     this.wedges.clear();
     this.streak(0);
     this.ghostHp = 100;
+  }
+
+  toggleFxDebug(force) {
+    this.fxDebugOn = force ?? !this.fxDebugOn;
+    this.el.fxDebug.hidden = !this.fxDebugOn;
+    if (this.fxDebugOn) { this._fxDebugT = 0; this.updateFxDebug(true); }
+  }
+
+  /** F3 panel: live counts for the effects pools and renderer. */
+  updateFxDebug(force = false) {
+    const now = performance.now();
+    if (!force && now - (this._fxDebugT || 0) < 250) return;
+    this._fxDebugT = now;
+    const g = this.game;
+    const fx = g.effects?.stats?.() ?? { tracers: 0, particles: 0, decals: 0, casings: 0, lights: 0, quality: '—' };
+    const info = g.renderer?.renderer?.info;
+    const mem = info?.memory;
+    this.el.fxDebug.innerHTML = [
+      '<b>VISUAL EFFECTS · F3</b>',
+      `quality   ${fx.quality}  (${g.settings?.fxQuality ?? 2})`,
+      `tracers   ${fx.tracers} / ${g.effects?.tracers?.maxActive ?? 0}`,
+      `particles ${fx.particles}`,
+      `decals    ${fx.decals}`,
+      `casings   ${fx.casings} / ${g.effects?.shells?.maxActive ?? 0}`,
+      `lights    ${fx.lights}`,
+      `draws     ${info?.render?.calls ?? 0}`,
+      `tris      ${info?.render?.triangles ?? 0}`,
+      `progs     ${info?.programs?.length ?? 0}  geo ${mem?.geometries ?? 0}`,
+    ].join('<br>');
+  }
+
+  /** Faint directional edge flash for a near-miss bullet. side: -1 left, +1 right, 0 centre. */
+  whiz(side = 0, strength = 0.5) {
+    const s = Math.max(0, Math.min(1, strength));
+    this.el.whiz.className = side < -0.25 ? 'left' : side > 0.25 ? 'right' : 'top';
+    this.el.whiz.style.opacity = (0.25 + s * 0.75).toFixed(2);
+    this._whizT = 0.18;
   }
 
   // Write a style/text only when it changes (keeps per-frame DOM churn near zero).
@@ -286,6 +354,22 @@ export class HUD {
     void el.offsetWidth; // restart animation
     el.className = `on ${kind}`;
     this.hitT = kind === 'kill' ? 0.42 : 0.2;
+  }
+
+  /** Apply the crosshair studio settings to the live reticle. */
+  _applyCrosshairStyle(ch) {
+    const el = this.el.cross;
+    if (!el) return;
+    if (el.dataset.chStyle !== ch.style) {
+      el.dataset.chStyle = ch.style;
+      el.classList.toggle('ch-dot', ch.style === 'dot');
+      el.classList.toggle('ch-circle', ch.style === 'circle');
+      el.classList.toggle('ch-tshape', ch.style === 'tshape');
+    }
+    el.style.setProperty('--ch-thickness', `${ch.thickness}px`);
+    el.style.setProperty('--ch-length', `${ch.length}px`);
+    el.style.setProperty('--ch-outline', ch.outline ? '1' : '0');
+    el.classList.toggle('ch-nodot', !ch.centerDot);
   }
 
   /** Directional damage arc. `src` is a live position (attacker) or a fixed one (explosion). */
@@ -405,6 +489,11 @@ export class HUD {
       this.el.fps.style.color = fps < 30 ? 'rgba(255,110,110,0.85)' : fps < 50 ? 'rgba(255,210,120,0.8)' : '';
       this.fpsT0 = nowMs; this.fpsFrames = 0;
     }
+    if (this._whizT > 0) {
+      this._whizT -= dt;
+      if (this._whizT <= 0) this.el.whiz.style.opacity = '0';
+    }
+    if (this.fxDebugOn) this.updateFxDebug();
 
     // Health with a trailing "ghost" chunk that shows the damage just taken.
     const hpv = Math.max(0, p.health);
@@ -463,9 +552,13 @@ export class HUD {
     // Crosshair: spread to pixels.
     const cam = g.renderer.camera;
     if (w && p.alive) {
+      const ch = g.hudLayout?.layout?.crosshair;
       const spread = g.currentSpread ?? 2;
       const px = (Math.tan(spread * DEG) / Math.tan((cam.fov * DEG) / 2)) * (innerHeight / 2);
-      const gap = Math.round(Math.max(4, px) * 2) / 2;
+      // Dynamic spread can be disabled in the crosshair studio; otherwise the gap tracks the real spread.
+      const gap = ch?.dynamicSpread === false
+        ? Math.round(Math.max(4, ch?.gap ?? 4))
+        : Math.round(Math.max(4, px) * 2) / 2;
       if (gap !== this._crossGap) {
         this._crossGap = gap;
         this.el.cross.style.setProperty('--gap', `${gap}px`);
@@ -473,8 +566,19 @@ export class HUD {
       let op = 1 - Math.min(1, w.adsT * 2.2);
       if (p.sprinting || w.state === 'reload' || p.mantle) op *= 0.2;
       if (w.stats.cls === 'Sniper Rifle' && w.adsT < 0.5) op *= 0.6;
+      if (ch) op *= clamp01(ch.opacity ?? 1);
       this._set(this.el.cross, 'xo', 'opacity', op.toFixed(2));
-      this._set(this.el.cross, 'xc', '--xh', g.settings.crosshairColor);
+      // The crosshair studio owns the colour and the reticle style; the plain setting is the fallback.
+      const color = ch?.color || g.settings.crosshairColor;
+      this._set(this.el.cross, 'xc', '--xh', color);
+      if (ch) this._applyCrosshairStyle(ch);
+      const hm = ch?.hitMarkerColor;
+      if (hm) this.el.hit.style.setProperty('--hm-color', hm);
+      if (ch?.hitMarkerStyle && this.el.hit.dataset.style !== ch.hitMarkerStyle) {
+        this.el.hit.dataset.style = ch.hitMarkerStyle;
+        this.el.hit.classList.toggle('hm-x', ch.hitMarkerStyle === 'x');
+        this.el.hit.classList.toggle('hm-dot', ch.hitMarkerStyle === 'dot');
+      }
     } else this._set(this.el.cross, 'xo', 'opacity', '0');
 
     // Hitmarker fade.
@@ -882,7 +986,8 @@ export class HUD {
     }
 
     // Landmarks & Named POIs
-    for (const lm of BR_LANDMARKS || []) {
+    const landmarks = g.selectedMap === 'ashfall' ? ASHFALL_LANDMARKS : BR_LANDMARKS;
+    for (const lm of landmarks || []) {
       const lx = toCanvasX(lm.x), ly = toCanvasY(lm.z);
       ctx.fillStyle = '#ffc83d';
       ctx.font = '700 12px Barlow Condensed, sans-serif';

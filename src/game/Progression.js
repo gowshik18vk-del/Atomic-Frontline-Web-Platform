@@ -8,11 +8,11 @@ export const SPIN_COST = 250;
 
 export const EVENT_SKINS = {
   redline_ak: {
-    id: 'redline_ak', weapon: 'ak', weaponName: 'AK-47', name: 'Redline Protocol', rarity: 'EPIC',
+    id: 'redline_ak', weapon: 'ak', weaponName: 'KR-47 Redline', name: 'Redline Protocol', rarity: 'EPIC',
     perk: '4% lower vertical and horizontal recoil', color: '#e2573d',
   },
   longwatch_awm: {
-    id: 'longwatch_awm', weapon: 'awm', weaponName: 'AWM .338', name: 'Longwatch', rarity: 'EPIC',
+    id: 'longwatch_awm', weapon: 'awm', weaponName: 'WM-338 Apex', name: 'Longwatch', rarity: 'EPIC',
     perk: '6% faster aim-down-sight transition', color: '#72b6c7',
   },
 };
@@ -47,6 +47,7 @@ const yesterdayKey = (date = new Date()) => {
 function freshState() {
   return {
     ruby: 0,
+    gold: 25000,
     ownedSkins: [],
     equippedSkins: {},
     loginStreak: 0,
@@ -64,6 +65,7 @@ function cleanState(value) {
   const state = freshState();
   if (!value || typeof value !== 'object') return state;
   state.ruby = Math.max(0, Math.floor(Number(value.ruby) || 0));
+  state.gold = Math.max(0, Math.floor(Number(value.gold) !== undefined && !isNaN(Number(value.gold)) ? Number(value.gold) : 25000));
   state.ownedSkins = Array.isArray(value.ownedSkins) ? [...new Set(value.ownedSkins.filter((id) => EVENT_SKINS[id]))] : [];
   state.equippedSkins = {};
   for (const skin of Object.values(EVENT_SKINS)) {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Weapon } from '../weapons/Weapon.js';
 import { applySpread } from '../Ballistics.js';
+import { fxFor } from '../../config/WeaponFx.js';
 import { G } from '../../core/Physics.js';
 import { clamp, damp, DEG, rand, randSign } from '../../core/MathUtil.js';
 
@@ -570,11 +571,15 @@ export class Bot {
     const aimDir = new THREE.Vector3(-Math.sin(ay) * Math.cos(ap), Math.sin(ap), -Math.cos(ay) * Math.cos(ap));
     const spread = shot.spread ?? w.currentSpread(Math.hypot(this.velocity.x, this.velocity.z) / 4.6, this.jumpY > 0, this.crouch > 0.5);
     const pellets = shot.pellets;
+    const fx = fxFor(w.stats);
+    const friendly = this.team === g.player.team;
+    const tracerEvery = Math.max(1, fx.tracerEvery | 0);
     for (let i = 0; i < pellets; i++) {
       const d = applySpread(aimDir, pellets > 1 ? w.stats.pelletSpread * (1 - w.adsT * 0.3) : spread * 0.7);
-      g.ballistics.fire(this, eye, d, w.stats, { tracer: i === 0 && Math.random() < 0.5, pellet: pellets > 1, tracerFrom: muzzle });
+      const tracer = pellets > 1 || w.shotIndex % tracerEvery === 0;
+      g.ballistics.fire(this, eye, d, w.stats, { tracer, pellet: pellets > 1, tracerFrom: muzzle, fx, friendly });
     }
-    g.effects.muzzleFlash(muzzle, aimDir, w.stats.pellets > 1 ? 1.4 : 1, w.stats.suppressed);
+    g.effects.thirdPersonShot(muzzle, aimDir, w.stats, fx, { friendly });
     const distToPlayer = muzzle.distanceTo(g.player.position);
     const sample = w.stats.sample;
     const worldKey = `${sample}_world`;

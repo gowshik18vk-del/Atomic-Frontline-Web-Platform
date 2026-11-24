@@ -22,6 +22,16 @@
   --cut: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
   --cut-s: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
   --ts: 0 1px 2px rgba(0, 0, 0, 0.85), 0 0 12px rgba(0, 0, 0, 0.35);
+
+  /* --- Unified Z-Index Scale --- */
+  --z-bg: 0;
+  --z-scene: 1;
+  --z-hud: 10;
+  --z-lobby: 20;
+  --z-panel: 30;
+  --z-drawer: 40;
+  --z-modal: 50;
+  --z-toast: 60;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: var(--fg); font-family: var(--font); user-select: none; -webkit-font-smoothing: antialiased; }
@@ -3667,14 +3677,16 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 }
 
 .ff-map-buttons {
-  display: flex;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .ff-map-btn {
   display: flex;
   flex-direction: column;
-  padding: 6px 12px;
+  min-width: 0;
+  padding: 6px 8px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 4px;
@@ -3920,3 +3932,23 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 .progression-toast button { min-height:44px; margin:8px 6px 0 0; padding:0 16px; border:1px solid #dca844; background:#171a19; color:#f3cc6d; font-weight:800; cursor:pointer; }
 .progression-toast:has(button) { pointer-events:auto; width:min(92vw,520px); text-align:center; }
 
+
+/* ---- Bullet near-miss edge flash (Effects/Ballistics) ---- */
+#whiz {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  transition: opacity 0.12s ease-out; z-index: 8;
+  background: linear-gradient(90deg, rgba(255, 226, 178, 0.22), rgba(255, 226, 178, 0) 18%);
+}
+#whiz.right { background: linear-gradient(270deg, rgba(255, 226, 178, 0.22), rgba(255, 226, 178, 0) 18%); }
+#whiz.top { background: radial-gradient(ellipse at 50% 0%, rgba(255, 226, 178, 0.16), transparent 30%); }
+
+/* ---- F3 visual-effects debug overlay ---- */
+#fxDebug {
+  position: absolute; left: 12px; top: 96px; z-index: 20; pointer-events: none;
+  min-width: 230px; padding: 10px 12px; border: 1px solid rgba(120, 220, 255, 0.28);
+  border-left: 3px solid #58d7ff; background: rgba(8, 13, 18, 0.78);
+  color: #cfeaff; font: 11px/1.55 Consolas, 'SFMono-Regular', monospace;
+  letter-spacing: 0.03em; text-shadow: 0 1px 2px #000; backdrop-filter: blur(4px);
+}
+#fxDebug b { display: block; color: #8fe6ff; letter-spacing: 0.12em; margin-bottom: 4px; font-size: 10px; }
+#fxDebug[hidden] { display: none; }

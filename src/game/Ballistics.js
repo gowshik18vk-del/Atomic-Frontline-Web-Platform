@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { G } from '../core/Physics.js';
 import { rayCapsule, rayPointDistance, DEG } from '../core/MathUtil.js';
+import { fxFor } from '../config/WeaponFx.js';
 
 // Material penetration cost per metre of thickness (BF/CS style). Infinity = stops bullets.
 const PEN_COST = { wood: 10, plaster: 8, metal: 30, glass: 2, concrete: Infinity, dirt: Infinity, brick: Infinity, foliage: 0.5, fabric: 2 };
 const _dir = new THREE.Vector3();
+const _end = new THREE.Vector3();
 
 /**
  * Projectile bullets with gravity drop + travel time. Each frame the segment travelled is
@@ -21,10 +23,17 @@ export class Ballistics {
   /** Spawn a bullet. stats = weapon stats; dir = unit vector. */
   fire(owner, origin, dir, stats, opts = {}) {
     const vel = dir.clone().multiplyScalar(stats.velocity * (opts.velMul ?? 1));
+    const fx = opts.fx || fxFor(stats);
     const b = {
-      owner, stats, pos: origin.clone(), vel, travelled: 0, pen: stats.penetration, dmgMul: 1,
+      owner, stats, fx, pos: origin.clone(), vel, travelled: 0, pen: stats.penetration, dmgMul: 1,
       pellet: opts.pellet ?? false, tracer: opts.tracer ?? false, whizzed: false, life: 0,
+      friendly: opts.friendly ?? (owner ? owner.team === this.game.player?.team : true),
       tracerFrom: opts.tracerFrom || origin.clone(),
+      tracerOpts: {
+        color: opts.color || fx.color, width: opts.width ?? fx.tracerWidth,
+        streak: opts.streak ?? fx.streak, speed: opts.tracerSpeed ?? fx.speed,
+        maxDist: opts.maxDist ?? 300, friendly: opts.friendly ?? (owner ? owner.team === this.game.player?.team : true),
+      },
     };
     this.bullets.push(b);
     // Step once immediately so close-range hits are same-frame (feels hitscan up close).
@@ -89,7 +98,7 @@ export class Ballistics {
       // Tracers are emitted once along an extrapolated path for cheapness.
       b.tracerSpawned = true;
       const end = this._predictEnd(b);
-      this.game.effects.tracer(b.tracerFrom, end, Math.min(b.stats.velocity, 700));
+      this.game.effects.tracer(b.tracerFrom, end, b.tracerOpts);
     }
     return true;
   }
@@ -97,14 +106,14 @@ export class Ballistics {
   _finishTracer(b, point) {
     if (b.tracer && !b.tracerSpawned) {
       b.tracerSpawned = true;
-      this.game.effects.tracer(b.tracerFrom, point, Math.min(b.stats.velocity, 700));
+      this.game.effects.tracer(b.tracerFrom, point, b.tracerOpts);
     }
   }
 
   _predictEnd(b) {
-    const d = b.vel.clone().normalize();
-    const hit = this.game.physics.raycast(b.pos, d, 300, G.WORLD);
-    return hit ? hit.point : b.pos.clone().addScaledVector(d, 300);
+    _dir.copy(b.vel).normalize();
+    const hit = this.game.physics.raycast(b.pos, _dir, 300, G.WORLD);
+    return hit ? _end.copy(hit.point) : _end.copy(b.pos).addScaledVector(_dir, 300);
   }
 
   _findExit(hit, dir, maxThick) {
@@ -162,6 +171,9 @@ export class Ballistics {
       b.whizzed = true;
       const pos = origin.clone().addScaledVector(dir, t);
       this.game.audio.whiz(pos);
+      const dx = pos.x - p.head.x, dz = pos.z - p.head.z;
+      const side = dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw);
+      this.game.onWhiz?.(1 - dist / 2.2, side);
       this.game.onSuppressed?.(1 - dist / 2.2);
     }
     // Bots get suppressed too.

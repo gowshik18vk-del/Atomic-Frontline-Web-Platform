@@ -264,6 +264,9 @@ export class Materials {
     const alpha = {};
     await Promise.all([
       ...sets.map((s) => this.assets.materialSet(s)),
+      this.assets.texture('maps/ashfall/rubble_diff_1k.webp', true),
+      this.assets.texture('maps/ashfall/rubble_nor_gl_1k.webp', false),
+      this.assets.texture('maps/ashfall/rubble_arm_1k.webp', false),
       ...alphaSets.map(async (s) => {
         const [map, normalMap, roughnessMap] = await Promise.all([
           this.assets.texture(`textures/${s}/ColorA.webp`, true),
@@ -293,6 +296,20 @@ export class Materials {
       this.mats[key] = m;
       this.surfaceOf.set(m, d.surface);
     }
+    const rubbleMaps = await Promise.all([
+      this.assets.texture('maps/ashfall/rubble_diff_1k.webp', true),
+      this.assets.texture('maps/ashfall/rubble_nor_gl_1k.webp', false),
+      this.assets.texture('maps/ashfall/rubble_arm_1k.webp', false),
+    ]);
+    const ashfallRubble = new THREE.MeshStandardMaterial({
+      map: rubbleMaps[0], normalMap: rubbleMaps[1], roughnessMap: rubbleMaps[2],
+      color: 0xb8aea1, roughness: 1, metalness: 0,
+      normalScale: new THREE.Vector2(0.72, 0.72),
+    });
+    ashfallRubble.name = 'ashfallRubble';
+    this.applyUnify(ashfallRubble, { grime: 0.55, wet: 0.82, puddle: 0, rmin: 0.48, sat: 0.72, contact: 1, streaks: 0.5 });
+    this.mats.ashfallRubble = ashfallRubble;
+    this.surfaceOf.set(ashfallRubble, 'dirt');
     // Chain-link fence (alpha tested, double sided).
     const fs = alpha.Fence006;
     this.mats.chainlink = new THREE.MeshStandardMaterial({

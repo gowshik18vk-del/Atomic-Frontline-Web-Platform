@@ -19,14 +19,18 @@ import { Player } from './Player.js';
 import { FPCamera } from './FPCamera.js';
 import { Weapon } from './weapons/Weapon.js';
 import { WEAPONS } from './weapons/WeaponDefs.js';
+import { fxFor } from '../config/WeaponFx.js';
 import { GunModels } from './weapons/GunModels.js';
 import { ViewModel } from './weapons/ViewModel.js';
 import { Ballistics, applySpread } from './Ballistics.js';
 import { Bot } from './bots/Bot.js';
 import { CharacterTemplate } from './bots/Character.js';
 import { Navigation } from './bots/Navigation.js';
-import { Match } from './Match.js';
+import { Match, resolveModeKey } from './Match.js';
 import { HUD } from '../ui/HUD.js';
+import { VirtualCursor } from '../ui/VirtualCursor.js';
+import { HudLayoutManager } from './HudLayout.js';
+import { HudLayoutApplier } from './HudLayoutApplier.js';
 import { DEG, clamp, rand } from '../core/MathUtil.js';
 import { AimRecoil } from './weapons/Recoil.js';
 import { Airdrop } from './Airdrop.js';
@@ -36,6 +40,7 @@ import { CinematicOverview } from './CinematicOverview.js';
 import { Inventory } from './Inventory.js';
 import { SpawnManager } from './SpawnManager.js';
 import { ZoneCircle } from './ZoneCircle.js';
+import { isBattleRoyaleMap } from '../config/lobby.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
 // Grenades are short-lived and visually identical: share the sphere/material so throwing one never creates GPU
@@ -132,6 +137,7 @@ export class Game {
     await new Promise((r) => setTimeout(r, 0));
     this.level.build();
     this.level.placeProps();
+    this.level.placeAshfallProps();
     this.level.setupEnvironment(hdr);
     consolidateStaticShadows(this.level.group); // perf: ~70 static shadow draws -> a handful
     this.shadowCache.light = this.level.sun; this.shadowCache.invalidate();
@@ -169,6 +175,24 @@ export class Game {
     this.botOcclusion = new BotOcclusion(this);
     this.hud = new HUD(this);
     this.hud.show(false);
+    // ---------------------------------------------------------------- in-match cursor + custom HUD
+    // The virtual cursor keeps pointer lock (so camera look never breaks) while still allowing HUD clicks.
+    this.virtualCursor = new VirtualCursor({ element: this.canvas, settings: s });
+    this.hudLayout = new HudLayoutManager({
+      settings: s,
+      onApply: (layout) => this.hudLayoutApplier?.apply(layout),
+    });
+    this.hudLayoutApplier = new HudLayoutApplier(this.hud.root);
+    this.hudLayout.loadLocal();
+    this.hudLayoutApplier.apply(this.hudLayout.layout);
+    // Wire the summon key + mode from the persisted settings.
+    this.input.setCursorMode(s.cursorMode === 'toggle' ? 'toggle' : 'hold');
+    this.input.setCursorKey(s.cursorKey || 'AltLeft');
+    this.input.onCursorChange = (active) => {
+      if (active) this.virtualCursor.show(); else this.virtualCursor.hide();
+      // While the cursor is up the camera and the trigger must not respond.
+      if (active) this._cursorLookGuard = true; else this._cursorLookGuard = false;
+    };
     this.match = new Match(this);
     this.airdrop = new Airdrop(this);
     this.lobby = new Lobby(this);
@@ -393,6 +417,8 @@ export class Game {
 
   // ------------------------------------------------------------------ match
   startMatch(modeKey, mapKey) {
+    // Normalise squad/BR lobby keys (strike-squad, br-*) before they reach the rule table or the wave manager.
+    const mode = resolveModeKey(modeKey);
     this.input.clear();
     if (mapKey) this.selectedMap = mapKey;
     this.level.setMap(this.selectedMap);
@@ -404,12 +430,12 @@ export class Game {
     this.lobby?.show(false);
     this.lootDrops?.reset();
     this.inventorySystem?.reset();
-    this.match.start(modeKey);
+    this.match.start(mode);
     // Wave progression belongs to the Warzone (airdrop) map only. Running it in classic modes corrupted them:
     // a 1v1 Duel turned into 1v7 after the first kill, and Dockyard TDM counted friendly bots as "hostiles".
-    if (this.selectedMap === 'airdrop') this.spawnManager?.startMatch(modeKey);
+    if (isBattleRoyaleMap(this.selectedMap)) this.spawnManager?.startMatch(mode);
     else this.spawnManager?.reset();
-    if (this.selectedMap === 'airdrop') {
+    if (isBattleRoyaleMap(this.selectedMap)) {
       this.zoneCircle?.start(new THREE.Vector2(110, 0));
     } else {
       this.zoneCircle?.stop();
@@ -420,7 +446,7 @@ export class Game {
   }
 
   spawnPlayer() {
-    const deploying = this.selectedMap === 'airdrop' && !this.airdrop?.active;
+    const deploying = isBattleRoyaleMap(this.selectedMap) && !this.airdrop?.active;
     if (deploying) this.airdrop?.startDrop();
     else {
       const sp = this.match.pickSpawn(this.player);
@@ -524,11 +550,7 @@ export class Game {
       } else if (!sameFrame) this.audio.ui(info.headshot ? 'headshot' : 'hit');
     }
     if (this.audio.has('imp_flesh') && info.point && info.point.distanceTo(this.player.position) < 30) this.audio.play('imp_flesh', { pos: info.point, volume: 0.35 });
-    // Blood decal on wall behind.
-    if (info.point && info.dir && Math.random() < 0.5) {
-      const hit = this.physics.raycast(info.point, info.dir, 3, G.WORLD);
-      if (hit) this.effects.decals.blood.add(hit.point, hit.normal);
-    }
+    // Age-appropriate hit feedback: no blood decals. Surface dust and the HUD hit marker carry the read.
   }
 
   /** Clear a HUD prompt after a delay. Centralises the "show a message, auto-clear it" pattern so every
@@ -550,6 +572,11 @@ export class Game {
   onSuppressed(amt) {
     this.fpcam.addTrauma(0.05 * amt);
     this.renderer.setDamage(0.05 * amt);
+  }
+
+  onWhiz(amt, side = 0) {
+    if (this.settings?.fxNearMiss === false) return;
+    this.hud.whiz(side, amt);
   }
 
   onActorKilled(victim, killer, info) {
@@ -699,6 +726,7 @@ export class Game {
   _ejectShell(big = false, delay = 0) {
     const vm = this.viewmodel;
     if (!vm.rig) return;
+    if (this.settings?.fxCasings === false) return;
     const go = () => {
       const p = vm.worldPoint(vm.rig.eject);
       if (!p) return;
@@ -713,6 +741,7 @@ export class Game {
 
   _playerFire(shot) {
     const w = this.currentWeapon, s = w.stats, p = this.player;
+    const fx = fxFor(s);
     this.matchStats.shots++;
     const cam = this.renderer.camera;
     const origin = cam.position.clone();
@@ -724,9 +753,14 @@ export class Game {
     const moveF = Math.hypot(p.velocity.x, p.velocity.z) / 4.6;
     const spread = shot.spread ?? w.currentSpread(moveF, !p.grounded, p.crouching);
     const muzzleW = this.viewmodel.worldPoint(this.viewmodel.rig.muzzle) || origin;
+    const tracerEvery = Math.max(1, fx.tracerEvery | 0);
     for (let i = 0; i < shot.pellets; i++) {
       const d = applySpread(fwd, shot.pellets > 1 ? s.pelletSpread * (1 - w.adsT * 0.25) : spread);
-      this.ballistics.fire(p, origin, d, s, { tracer: shot.pellets > 1 ? i < 2 : (w.shotIndex % 3 === 1), pellet: shot.pellets > 1, tracerFrom: muzzleW });
+      // Every pellet of a shotgun, every round for precision guns, every Nth round for automatics.
+      const tracer = shot.pellets > 1 || w.shotIndex % tracerEvery === 0;
+      this.ballistics.fire(p, origin, d, s, {
+        tracer, pellet: shot.pellets > 1, tracerFrom: muzzleW, fx, friendly: true,
+      });
     }
     // True recoil: eased into the aim by AimRecoil (stance/ADS/attachments already applied in Weapon._fire).
     this.aimRecoil.add(shot.pitch, shot.yaw);
@@ -744,14 +778,14 @@ export class Game {
       if (sup) this.audio.gunshot({ ...s.sound, volume: 0.55 }, null);
       else this.audio.gunshot({ ...s.sound, volume: 0.58, body: (s.sound?.body ?? 1) * 1.15, mech: 0.75 }, null);
     } else this.audio.gunshot(s.sound, null);
-    // World muzzle light (lights up the surroundings).
-    if (!s.suppressed) this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), 18, 0.05);
+    // World muzzle flash + light (the first-person star is owned by ViewModel.onFire).
+    this.effects.muzzleFlash(muzzleW, fwd, s.pellets > 1 ? 1.4 : 1, s.suppressed, fx);
     if (!s.tube && !(s.modes[0] === 'bolt')) this._ejectShell(false, 0.012);
     p.lastFiredTime = this.time;
     this.player.lastFiredTime = this.time;
     this.alertBots(p, s.suppressed ? 18 : 80);
-    // Muzzle smoke after sustained fire.
-    if (w.shotIndex > 6 && Math.random() < 0.3) this.effects.smoke.spawn({ x: muzzleW.x, y: muzzleW.y, z: muzzleW.z, vy: 0.4, life: 1.5, size0: 0.05, size1: 0.35, alpha: 0.1, drag: 2, color: [0.9, 0.9, 0.9] });
+    // Lingering barrel smoke / heat haze after sustained fire.
+    this.effects.barrelHeat(muzzleW, fwd, w.shotIndex, fx);
   }
 
   _meleeHit() {
@@ -807,6 +841,9 @@ export class Game {
     const live = !this.paused && this.started;
     this.multiplayer?.update(dt);
     const m = inp.consumeMouse();
+    // While the in-match cursor is summoned, camera look and shooting are paused so the player can click
+    // HUD elements without the view swinging around or a shot going off.
+    const cursorUp = this.virtualCursor?.active === true;
 
     if (live) {
       this.match.update(dt);
@@ -816,7 +853,7 @@ export class Game {
         const zoomK = w.adsT > 0 ? Math.tan((this.renderer.camera.fov * DEG) / 2) / Math.tan((this.fpcam.vfov(s.fov, this.renderer.camera.aspect) * DEG) / 2) : 1;
         const sens = s.sensitivity * (1 + (zoomK * s.adsSensMult - 1) * w.adsT);
         const pitchBefore = p.pitch, yawBefore = p.yaw;
-        p.look(m.x, s.invertY ? -m.y : m.y, sens);
+        if (!cursorUp) p.look(m.x, s.invertY ? -m.y : m.y, sens);
         // Player pulling against recoil reduces the part that would settle back by itself.
         this.aimRecoil.look(p.pitch - pitchBefore, p.yaw - yawBefore);
 
@@ -890,7 +927,9 @@ export class Game {
         const winput = {
           // Block fire AND aim while holstering: the old weapon is put in the cancellable 'equip' state, so holding
           // fire/aim would otherwise flip it back to idle and shoot / ADS from a gun that is being lowered.
-          fire: inp.is('fire'), firePressed: inp.justPressed('fire'), aim: cmd.aim && !p.mantle && !this.viewmodel.holstering,
+          // The virtual cursor also blocks both, so clicking a HUD button never fires the weapon.
+          fire: !cursorUp && inp.is('fire'), firePressed: !cursorUp && inp.justPressed('fire'),
+          aim: !cursorUp && cmd.aim && !p.mantle && !this.viewmodel.holstering,
           sprinting: p.sprinting || !!p.mantle, reloadPressed: inp.justPressed('reload'), mantling: !!p.mantle,
           canFire: !p.mantle && p.spawnProtect <= 1.3 && !this.viewmodel.holstering,
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
@@ -945,7 +984,7 @@ export class Game {
       this.fpcam.update(dt, p, this.currentWeapon);
       this.renderer.camera.updateMatrixWorld();
       this.viewmodel.holder.visible = p.alive && this.started;
-      this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam });
+      this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: cursorUp ? { x: 0, y: 0, wheel: 0 } : m, fpcam: this.fpcam });
     }
     this.audio.updateListener(this.renderer.camera);
     this.effects.update(dt, this.renderer.camera);

@@ -569,6 +569,13 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 }
 
 /* ---------- Interface frame ---------- */
+.cine-audio-toggle {
+  position: absolute; z-index: 5; top: max(18px, env(safe-area-inset-top)); right: max(20px, env(safe-area-inset-right));
+  padding: 10px 14px; border: 1px solid rgba(239,189,70,.58); border-radius: 3px;
+  color: #f2d28a; background: rgba(8,11,14,.78); font: 700 11px/1 Rajdhani, sans-serif;
+  letter-spacing: .12em; cursor: pointer; backdrop-filter: blur(8px);
+}
+.cine-audio-toggle:hover, .cine-audio-toggle.is-on { background: rgba(239,189,70,.18); color: #fff; }
 #loading .loader-frame {
   position: relative;
   z-index: 2;

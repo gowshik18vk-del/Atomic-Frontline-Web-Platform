@@ -36,6 +36,7 @@ const serverEl = document.getElementById('loaderServerStatus');
 const cineImg = document.getElementById('cineImg');
 const cineVideo = document.getElementById('cineVideo');
 if (cineVideo) {
+  const audioButton = document.getElementById('cineAudioToggle');
   const showVideo = () => {
     cineVideo.classList.add('ready');
     cineImg?.classList.remove('ready');
@@ -47,6 +48,19 @@ if (cineVideo) {
     if (cineImg) { cineImg.hidden = false; cineImg.style.display = ''; cineImg.classList.add('ready'); }
   };
   cineVideo.volume = 0.65;
+  audioButton?.addEventListener('click', async () => {
+    cineVideo.muted = false;
+    cineVideo.volume = 0.75;
+    try {
+      await cineVideo.play();
+      showVideo();
+      audioButton.textContent = '♫ CINEMATIC AUDIO ON';
+      audioButton.classList.add('is-on');
+      setTimeout(() => { audioButton.hidden = true; }, 1800);
+    } catch {
+      audioButton.textContent = 'AUDIO UNAVAILABLE';
+    }
+  });
   cineVideo.addEventListener('loadeddata', showVideo, { once: true });
   cineVideo.addEventListener('playing', showVideo, { once: true });
   cineVideo.addEventListener('error', showPoster, { once: true });

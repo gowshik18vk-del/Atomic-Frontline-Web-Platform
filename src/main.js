@@ -36,8 +36,19 @@ const serverEl = document.getElementById('loaderServerStatus');
 const cineImg = document.getElementById('cineImg');
 const cineVideo = document.getElementById('cineVideo');
 if (cineVideo) {
-  cineVideo.play().catch(() => { cineVideo.hidden = true; });
-  cineVideo.addEventListener('error', () => { cineVideo.hidden = true; }, { once: true });
+  const showVideo = () => {
+    cineVideo.classList.add('ready');
+    cineImg?.classList.remove('ready');
+    if (cineImg) { cineImg.hidden = true; cineImg.style.display = 'none'; }
+  };
+  const showPoster = () => {
+    cineVideo.classList.remove('ready');
+    cineVideo.hidden = true;
+    if (cineImg) { cineImg.hidden = false; cineImg.style.display = ''; cineImg.classList.add('ready'); }
+  };
+  cineVideo.addEventListener('playing', showVideo, { once: true });
+  cineVideo.addEventListener('error', showPoster, { once: true });
+  cineVideo.play().catch(showPoster);
 }
 
 // Build identity from the actual package manifest.

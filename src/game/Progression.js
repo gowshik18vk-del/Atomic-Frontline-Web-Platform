@@ -135,7 +135,7 @@ function cleanState(value) {
   state.totalSpins = Math.max(0, Math.floor(Number(value.totalSpins) || 0));
   state.totalMatches = Math.max(0, Math.floor(Number(value.totalMatches) || 0));
   state.totalScore = Math.max(0, Math.floor(Number(value.totalScore) || 0));
-  state.eventTokens = Math.max(0, Math.floor(Number(value.eventTokens) || 0));
+  state.eventTokens = Math.max(200, Math.floor(Number(value.eventTokens) || 0));
   state.ownedCosmetics = Array.isArray(value.ownedCosmetics) ? [...new Set(value.ownedCosmetics.filter((id) => EVENT_COSMETICS[id]))] : [];
   state.equippedCosmetics = {};
   for (const cosmetic of Object.values(EVENT_COSMETICS)) {

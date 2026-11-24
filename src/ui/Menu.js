@@ -315,6 +315,11 @@ export class Menu {
     };
 
     this.operatorProfile = guestProfile;
+    this.progression.setAccount(guestUid);
+    if ((this.progression.data.eventTokens || 0) < 200) {
+      this.progression.data.eventTokens = 200;
+      this.progression._save();
+    }
     this.authState = 'authenticated';
     this.authMessage = '';
     this.game.lobby?.setProfile(guestProfile);

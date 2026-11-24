@@ -50,8 +50,9 @@ console.log('CONSOLE_WARNS', JSON.stringify(consoleWarns));
 console.log('FINAL_STATE', JSON.stringify(final));
 console.log('ALL_EVENTS_COUNT', events.length);
 
-// Did we ever see 100%?
-const saw100 = events.some((e) => e.pct === '100');
+// Did we ever see 100%? (the DOM renders "100%", not "100")
+const saw100 = events.some((e) => parseInt(e.pct, 10) === 100);
+console.log('MAX_PERCENT', Math.max(...events.map((e) => parseInt(e.pct, 10) || 0)));
 console.log('SAW_100_PERCENT', saw100);
 // Did loader go away?
 console.log('LOADER_GONE', final.gone);

@@ -148,7 +148,7 @@ function joinRoom(ws, roomKey, name, mode = 'tdm', mapKey = 'dockyard') {
   if (!room) {
     room = new Map();
     room.mode = mode;
-    room.mapKey = mapKey === 'airdrop' ? 'airdrop' : 'dockyard';
+    room.mapKey = ['airdrop', 'ashfall'].includes(mapKey) ? mapKey : 'dockyard';
     room.hostId = null;
     rooms.set(roomKey, room);
   }
@@ -232,7 +232,7 @@ export function attachMultiplayer(server) {
         let party = [...parties.values()].find(p => p.host === ws);
         if (!party) {
           const id = randomUUID().slice(0, 10).toUpperCase();
-          party = { id, room: `PARTY_${id}`, host: ws, mode: ['duel','tdm','ffa','gungame'].includes(m.mode) ? m.mode : 'tdm', mapKey: m.mapKey === 'airdrop' ? 'airdrop' : 'dockyard', invited: new Set(), started: false };
+          party = { id, room: `PARTY_${id}`, host: ws, mode: ['duel','tdm','ffa','gungame'].includes(m.mode) ? m.mode : 'tdm', mapKey: ['airdrop', 'ashfall'].includes(m.mapKey) ? m.mapKey : 'dockyard', invited: new Set(), started: false };
           parties.set(id, party);
         }
         party.invited.add(target);

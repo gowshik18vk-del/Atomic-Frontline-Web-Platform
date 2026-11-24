@@ -283,7 +283,7 @@ export class Multiplayer {
     }
     if (m.type === 'joined') {
       this.room = m.room;
-      if (m.mapKey === 'airdrop' || m.mapKey === 'dockyard') this.g.selectedMap = m.mapKey;
+      if (['airdrop', 'dockyard', 'ashfall'].includes(m.mapKey)) this.g.selectedMap = m.mapKey;
       this.hostId = m.hostId;
       this.playerCount = m.count;
       this.team = m.team;
@@ -340,7 +340,7 @@ export class Multiplayer {
     if (m.type === 'party-invitation') {
       const region = this.panel.querySelector('[data-incoming]');
       const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-      region.innerHTML = `<div><b>${esc(m.from)} invited you to a squad</b><small>${esc((m.mode || 'tdm').toUpperCase())} · ${m.mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR'}</small></div><button type="button" data-accept-invite="${esc(m.party)}">ACCEPT</button><button type="button" data-decline-invite="${esc(m.party)}">DECLINE</button>`;
+      region.innerHTML = `<div><b>${esc(m.from)} invited you to a squad</b><small>${esc((m.mode || 'tdm').toUpperCase())} · ${m.mapKey === 'ashfall' ? 'ASHFALL CITY' : m.mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR'}</small></div><button type="button" data-accept-invite="${esc(m.party)}">ACCEPT</button><button type="button" data-decline-invite="${esc(m.party)}">DECLINE</button>`;
       region.hidden = false; this.open(); this.status(`Squad invite from ${m.from}.`);
     }
     if (m.type === 'party-invite-sent') this.status(`Squad invite sent to ${m.to}. Waiting for them to accept…`);

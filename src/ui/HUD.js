@@ -1,5 +1,5 @@
 import { DEG } from '../core/MathUtil.js';
-import { BR_LANDMARKS } from '../world/Level.js';
+import { ASHFALL_LANDMARKS, BR_LANDMARKS } from '../world/Level.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -882,7 +882,8 @@ export class HUD {
     }
 
     // Landmarks & Named POIs
-    for (const lm of BR_LANDMARKS || []) {
+    const landmarks = g.selectedMap === 'ashfall' ? ASHFALL_LANDMARKS : BR_LANDMARKS;
+    for (const lm of landmarks || []) {
       const lx = toCanvasX(lm.x), ly = toCanvasY(lm.z);
       ctx.fillStyle = '#ffc83d';
       ctx.font = '700 12px Barlow Condensed, sans-serif';

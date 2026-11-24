@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WEAPONS } from './weapons/WeaponDefs.js';
+import { isBattleRoyaleMap } from '../config/lobby.js';
 
 export const GUNGAME_TIERS = ['m4', 'ak', 'scar', 'mp5', 'm870', 'vss', 'm24', 'p226'];
 
@@ -9,6 +10,22 @@ export const MODES = {
   ffa: { key: 'ffa', name: 'FREE FOR ALL', teams: false, scoreLimit: 25, time: 600, players: 8 },
   gungame: { key: 'gungame', name: 'GUN GAME · ARMS RACE', teams: false, scoreLimit: GUNGAME_TIERS.length, time: 600, players: 8 },
 };
+
+/**
+ * Squad-lobby / Battle Royale keys advertised by `config/lobby.js` do not have their own round or buy-phase
+ * rules yet. Map them onto the closest core rule set so deploying never dereferences an undefined mode and
+ * leaves the player paused with no spawn (the "cannot move in Clash Squad" crash).
+ */
+const MODE_ALIASES = {
+  'strike-squad': 'tdm', // Clash Squad · 4v4 on Dockyard
+  'br-solo': 'ffa',
+  'br-duo': 'ffa',
+  'br-squad': 'ffa',
+};
+
+export function resolveModeKey(key) {
+  return MODES[key] ? key : (MODE_ALIASES[key] ?? 'tdm');
+}
 
 /** Match flow: team setup, spawns (CoD-style scoring), scoring, medals, streaks, end of match. */
 export class Match {
@@ -21,6 +38,9 @@ export class Match {
   }
 
   start(key) {
+    // Never let an unrecognised lobby/multiplayer key abort the deploy: the caller may already have closed the
+    // menu and requested pointer lock, so a throw here leaves the player paused with no spawn.
+    key = resolveModeKey(key);
     const g = this.game, def = MODES[key];
     const mode = g.mode;
     Object.assign(mode, { key, name: def.name, teams: def.teams, scoreLimit: def.scoreLimit, timeLeft: def.time, score: [0, 0], friendlyFire: false });
@@ -74,7 +94,7 @@ export class Match {
     // the initial spawn, so without this the combat list grows unbounded for the whole match.
     this.combat = this.combat.filter((c) => g.time - c.t < 10);
     // Bot respawns (continuous in deathmatch; wave-based in Warzone).
-    if (g.selectedMap !== 'airdrop') {
+    if (!isBattleRoyaleMap(g.selectedMap)) {
       for (const b of g.bots) {
         if (!b.alive) {
           b.respawnTimer = (b.respawnTimer ?? 4) - dt;
@@ -91,7 +111,7 @@ export class Match {
    */
   pickSpawn(actor) {
     const g = this.game, lvl = g.level, mode = g.mode;
-    const mapSpawns = g.selectedMap === 'airdrop' ? lvl.spawns.airdrop : lvl.spawns;
+    const mapSpawns = g.selectedMap === 'ashfall' ? lvl.spawns.ashfall : g.selectedMap === 'airdrop' ? lvl.spawns.airdrop : lvl.spawns;
     const own = mode.teams ? mapSpawns[actor.team === 0 ? 0 : 1] : null;
     let list = mode.teams ? own : mapSpawns.ffa;
     // In TDM, allow mid-map spawns near teammates later in the match (flip resistance).

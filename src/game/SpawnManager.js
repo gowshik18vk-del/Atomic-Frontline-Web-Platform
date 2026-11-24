@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isBattleRoyaleMap } from '../config/lobby.js';
 
 /**
  * AAA Wave Spawn & Enemy Lifecycle Manager for Atomic Frontline.
@@ -46,7 +47,7 @@ export class SpawnManager {
     if (!g.started || g.match.state !== 'live') return;
     // Waves are a Warzone (airdrop) mechanic. Classic modes use Match.update's continuous respawn; running waves
     // there spawned extra enemy bots (a 1v1 Duel became 1v7) and counted friendly TDM bots as hostiles.
-    if (g.selectedMap !== 'airdrop') return;
+    if (!isBattleRoyaleMap(g.selectedMap)) return;
 
     // Track active living enemies
     const aliveBots = g.bots.filter((b) => b.alive);
@@ -124,8 +125,8 @@ export class SpawnManager {
     const lvl = g.level;
 
     // Get spawn point pool with null safety
-    const isAirdrop = g.selectedMap === 'airdrop';
-    const spawnsPool = (isAirdrop ? (lvl?.spawns?.airdrop?.ffa || lvl?.spawns?.ffa) : lvl?.spawns?.ffa) || [];
+    const brSpawns = g.selectedMap === 'ashfall' ? lvl?.spawns?.ashfall : g.selectedMap === 'airdrop' ? lvl?.spawns?.airdrop : null;
+    const spawnsPool = (brSpawns?.ffa || lvl?.spawns?.ffa) || [];
 
     let candidate = null;
     let bestDist = 0;

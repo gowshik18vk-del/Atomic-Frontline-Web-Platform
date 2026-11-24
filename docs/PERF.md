@@ -320,3 +320,50 @@ live TDM with zero console errors.
 | `server/multiplayer.js` | implemented the missing relay layer (`send` / `broadcast` / `broadcastOnline` / `joinRoom` + `rooms` / `parties` / `onlineNames`); stamped state packets with `ts` |
 | `tools/qa/interp_test.mjs` | new — 10 interpolation unit tests |
 | `tools/qa/relay_protocol_test.mjs` | new — 13 relay protocol tests |
+
+## Round 6: loading-screen stall (24 November 2026)
+
+The loader *looked* stuck because almost none of its time was spent loading assets. Instrumentation
+(`tools/qa/load_stall_probe.mjs`, `load_gl_probe.mjs`, `load_poll_probe.mjs`, `load_programs_probe.mjs`) found
+**32.7 s blocked inside `gl.getProgramParameter(ACTIVE_UNIFORMS)` across 95 programs**. `compileAsync()` returns
+early on this ANGLE/D3D11 driver (the `KHR_parallel_shader_compile` completion query is always immediately
+"ready"), so the whole compile cost landed on the **first drawn frame after the loader was removed** — a frozen
+screen, not a slow download. Asset transfer was never the bottleneck (82 MB from the local preview server ≈ 4 s).
+
+### Fixes
+
+| # | finding | fix |
+|---|---|---|
+| 1 | Shader programs compiled lazily on the first post-loader frame, freezing the menu. | New `Game.warmShaders(onProgress, budgetMs)` draws the real composer in chunks **behind the loader**, after `menu.open()` positions the camera. Progress is split 96% init / 4% warm-up. |
+| 2 | The loader was removed before the menu / multiplayer / touch controls existed, then 900 ms of hard-coded delays covered the gap. | Build `Menu`, `Multiplayer` and `TouchControls` before dismissal; replace the delays with one 0.4 s cross-fade. |
+| 3 | Redundant startup work: a second `prepareAuth()` await and a duplicate `gunModels.loadRest()`. | Removed both; rig streaming is already triggered by `startMatch`. |
+| 4 | Three.js shader error checking cost CPU in production. | `Renderer` sets `r.debug.checkShaderErrors = import.meta.env.DEV || window.__qaShaderChecks === true`. |
+
+### Before / after on this machine (cold / warm persistent profile)
+
+| | before | after |
+|---|---|---|
+| Loader visible | 68.5 s cold / 46.0 s warm | **43.3 s cold / 13.7 s warm** |
+| Menu interactive | 67.7 s cold | **22.8 s cold / 9.8 s warm** |
+| Longest frozen frame | 28.0 s | **0.96 s** |
+| Shader programs | 108 | **82** |
+
+Verification: production build; `tools/qa/load_verify.mjs` reports `CONSOLE_ERRORS []`, `LOADER_GONE true`,
+`MENU_APPEARED true`; `tools/qa/load_final_measure.mjs` produces the cold/warm numbers above.
+
+### Loader crash fixed the same round
+
+`startTipRotation()` in `src/main.js` referenced a bare `TIPS` identifier that did not exist, so its 3 s
+`setInterval` threw `ReferenceError: TIPS is not defined` from module scope every 3 s. Tips are now defined
+once (`LOADER.tips`), the local `tips` const is the only consumer, the initial text is guarded, and
+`startTipRotation()` returns early when the list is missing/empty — so a bad or absent tips list can never
+break the loader again. Verified on the production bundle: zero console errors, loader dismissed, menu shown.
+
+### Files changed in Round 6
+
+| file | change |
+|---|---|
+| `src/main.js` | build menu/multiplayer/touch before dismissal; 0.4 s cross-fade; 96/4 progress split; guarded tip rotation |
+| `src/game/Game.js` | `warmShaders()`; removed duplicate `prepareAuth()` await and `gunModels.loadRest()` |
+| `src/render/Renderer.js` | `debug.checkShaderErrors` gate |
+| `tools/qa/load_*.mjs` | new — stall/GL/poll/program probes plus cold/warm A/B and loader verification |

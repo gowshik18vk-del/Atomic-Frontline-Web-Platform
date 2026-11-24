@@ -80,9 +80,20 @@ export class Input {
   }
 
   lock() {
-    const p = this.element.requestPointerLock?.({ unadjustedMovement: true });
-    // Fall back when raw input isn't supported.
-    if (p && p.catch) p.catch(() => this.element.requestPointerLock());
+    let p = null;
+    try { p = this.element.requestPointerLock?.({ unadjustedMovement: true }); }
+    catch { return; } // no user gesture / document not eligible
+    // Fall back when raw input isn't supported. The retry can also be rejected (e.g. an embedded/iframe document
+    // where pointer lock is not allowed); swallow it so it never surfaces as an uncaught promise rejection.
+    // Keyboard movement does not depend on pointer lock, so the match stays playable.
+    if (p && p.catch) {
+      p.catch(() => {
+        try {
+          const retry = this.element.requestPointerLock?.();
+          if (retry && retry.catch) retry.catch(() => {});
+        } catch { /* pointer lock unavailable in this document */ }
+      });
+    }
   }
 
   unlock() { document.exitPointerLock?.(); }

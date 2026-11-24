@@ -30,6 +30,19 @@ export const BR_LANDMARKS = [
   { name: 'MOUNTAIN RIDGE', x: -10, z: 20, icon: '⛰️' },
 ];
 
+export const ASHFALL_LANDMARKS = [
+  { name: 'CIVIC CENTER', x: 110, z: -88, icon: '🏙️' },
+  { name: 'TRANSIT EXCHANGE', x: 110, z: -18, icon: '🚇' },
+  { name: 'MEMORIAL HOSPITAL', x: 48, z: -86, icon: '✚' },
+  { name: 'EAST MARKET', x: 181, z: -82, icon: '▦' },
+  { name: 'FREIGHT TERMINAL', x: 190, z: -14, icon: '⚙' },
+  { name: 'OLD TOWN', x: 55, z: 8, icon: '⌂' },
+  { name: 'POWER SUBSTATION', x: 54, z: 78, icon: '⚡' },
+  { name: 'RIVERFRONT', x: 189, z: 81, icon: '≈' },
+  { name: 'WEST RESIDENCES', x: 25, z: 75, icon: '⌂' },
+  { name: 'OVERPASS', x: 110, z: 76, icon: '↗' },
+];
+
 /**
  * Prop catalogue (Poly Haven CC0, optimised to .glb w/ webp textures). Each prop becomes one InstancedMesh per
  * material part, so ~40 draw calls cover hundreds of placed props. `pick` keeps only nodes whose name matches.
@@ -84,17 +97,19 @@ export class Level {
     this.mats = materials;
     this.name = 'Atomic Frontline: Depot';
     this.group = new THREE.Group();
-    this.mapGroups = { dockyard: new THREE.Group(), airdrop: new THREE.Group() };
+    this.mapGroups = { dockyard: new THREE.Group(), airdrop: new THREE.Group(), ashfall: new THREE.Group() };
     this.mapGroups.dockyard.name = 'Map_Dockyard';
     this.mapGroups.airdrop.name = 'Map_AirdropWarzone';
-    this.group.add(this.mapGroups.dockyard, this.mapGroups.airdrop);
+    this.mapGroups.ashfall.name = 'Map_AshfallCity';
+    this.group.add(this.mapGroups.dockyard, this.mapGroups.airdrop, this.mapGroups.ashfall);
     this.mapGroups.airdrop.visible = false;
+    this.mapGroups.ashfall.visible = false;
     this.activeMap = 'dockyard';
     this.game.physics.mapKey = this.activeMap;
     this.batches = new Map(); // material -> map name -> { geos: [{g, cast}] }
     this.navGeos = [];
     this.minimapShapes = [];
-    this.spawns = { 0: [], 1: [], ffa: [], airdrop: { 0: [], 1: [], ffa: [] } };
+    this.spawns = { 0: [], 1: [], ffa: [], airdrop: { 0: [], 1: [], ffa: [] }, ashfall: { 0: [], 1: [], ffa: [] } };
     this.patrolPoints = [];
     this.dynamicProps = [];
     this.interiorLights = [];
@@ -110,17 +125,18 @@ export class Level {
     // `finalize()` reads material flags while merging geometry; reject missing registry keys
     // at the point of insertion so an invalid batch cannot fail later on `.transparent`.
     if (!m || m.isMaterial !== true) throw new Error(`Level batch received invalid material: ${m?.name || String(m)} (${this.activeMap})`);
-    if (!this.batches.has(m)) this.batches.set(m, { dockyard: [], airdrop: [] });
+    if (!this.batches.has(m)) this.batches.set(m, { dockyard: [], airdrop: [], ashfall: [] });
     this.batches.get(m)[this.activeMap].push({ g, cast });
   }
 
   setMap(mapKey = 'dockyard') {
-    const selected = mapKey === 'airdrop' ? 'airdrop' : 'dockyard';
+    const selected = ['airdrop', 'ashfall'].includes(mapKey) ? mapKey : 'dockyard';
+    this.activeMap = selected;
     this.game.physics.setActiveMap(selected);
     for (const [key, group] of Object.entries(this.mapGroups)) group.visible = key === selected;
     if (this.game.renderer.scene.fog) {
-      this.game.renderer.scene.fog.color.set(selected === 'airdrop' ? 0xbca06e : 0x40444a);
-      this.game.renderer.scene.fog.density = selected === 'airdrop' ? 0.0022 : 0.0031;
+      this.game.renderer.scene.fog.color.set(selected === 'ashfall' ? 0x77716c : selected === 'airdrop' ? 0xbca06e : 0x40444a);
+      this.game.renderer.scene.fog.density = selected === 'ashfall' ? 0.0028 : selected === 'airdrop' ? 0.0022 : 0.0031;
     }
   }
 
@@ -636,7 +652,7 @@ export class Level {
     // a ~30% meshopt LOD once they are small on screen. Visual LOD switch distance: distance*tan(fov/2) > 28
     // (≈ 24 m at hip FOV, much further through a scope).
     const cam = this.game.renderer.camera;
-    this.propBatches = [];
+    this.propBatches ||= [];
     for (const [k, list] of Object.entries(this.propInst)) {
       const p = this.props[k];
       if (!p || !list.length) continue;
@@ -692,8 +708,8 @@ export class Level {
             return batchedOBS(...a);
           };
         }
-        this.mapGroups.dockyard.add(bm);
-        this.propBatches.push(bm);
+        this.mapGroups[this.activeMap].add(bm);
+        if (this.activeMap === 'dockyard') this.propBatches.push(bm);
         this.mats.applyUnify(part.mat, 'prop');
       }
     }
@@ -748,9 +764,81 @@ export class Level {
     this.activeMap = 'airdrop';
     this.game.physics.mapKey = this.activeMap;
     this.buildAirdropWarzone();
+    this.activeMap = 'ashfall';
+    this.game.physics.mapKey = this.activeMap;
+    this.buildAshfallCity();
     this.activeMap = 'dockyard';
     this.game.physics.mapKey = this.activeMap;
     this.finalize();
+  }
+
+  buildAshfallCity() {
+    const mat = (key, color, roughness = 0.9, metalness = 0.05) => {
+      const m = new THREE.MeshStandardMaterial({ color, roughness, metalness });
+      m.name = key; this.mats.mats[key] = m; this.mats.surfaceOf.set(m, metalness > 0.35 ? 'metal' : 'concrete');
+    };
+    mat('ashfallFacade', 0x91877c, 0.92);
+    mat('ashfallBrick', 0x765d50, 0.94);
+    mat('ashfallGlass', 0x263840, 0.24, 0.72);
+    mat('ashfallSteel', 0x4a4a46, 0.78, 0.68);
+    mat('ashfallRoof', 0x504c47, 0.94);
+
+    this.box('ashfallRubble', 110, -0.1, 0, 340, 0.2, 320, { uv: 22, map: false, nav: false, surface: 'dirt' });
+    // Asphalt spine, cross streets, and short side roads establish readable routes between districts.
+    for (const [x, z, w, d] of [[110, 0, 17, 286], [110, 0, 282, 17], [48, 0, 10, 220], [178, 0, 10, 220], [110, -88, 180, 9], [110, 82, 190, 10], [110, -36, 130, 8], [110, 42, 130, 8]]) {
+      this.box('asphalt', x, 0.015, z, w, 0.03, d, { uv: 10, collide: false, map: false, nav: false });
+    }
+    // Broken curb strips and distinct rubble scars make the district edges legible without adding extra draw calls.
+    for (const [x, z, w, d] of [[30, -90, 28, 22], [183, -88, 27, 22], [50, 8, 24, 30], [183, -10, 33, 24], [52, 79, 25, 22], [191, 82, 28, 23], [110, -145, 42, 20], [108, 136, 46, 20]]) {
+      this.box('ashfallRubble', x, 0.012, z, w, 0.024, d, { uv: 2.5, collide: false, map: false, nav: false });
+    }
+
+    const building = (x, z, w, d, h, facade = 'ashfallFacade', floors = Math.max(2, Math.floor(h / 3.6))) => {
+      this.box(facade, x, h / 2, z, w, h, d, { uv: 4, surface: 'concrete' });
+      this.box('ashfallRoof', x, h + 0.22, z, w + 0.5, 0.44, d + 0.5, { uv: 2 });
+      const paneH = 1.15, gap = 2.8;
+      for (let floor = 0; floor < floors; floor++) {
+        const y = 1.2 + floor * Math.max(2.8, (h - 1.2) / floors);
+        if (y + paneH > h - 0.25) continue;
+        for (let xx = -w / 2 + 2; xx < w / 2 - 1; xx += gap) {
+          this.box('ashfallGlass', x + xx, y, z - d / 2 - 0.015, 1.2, paneH, 0.06, { collide: false, nav: false, map: false });
+          this.box('ashfallGlass', x + xx, y, z + d / 2 + 0.015, 1.2, paneH, 0.06, { collide: false, nav: false, map: false });
+        }
+      }
+    };
+    const block = (cx, cz, layout, facade = 'ashfallFacade') => {
+      for (const [dx, dz, w, d, h, f] of layout) building(cx + dx, cz + dz, w, d, h, f || facade);
+    };
+
+    // Ten named combat districts. Building footprints also feed minimap, navmesh and Rapier cover collision.
+    block(110, -88, [[-21, -5, 18, 22, 27], [19, -5, 20, 21, 34], [-19, 23, 21, 17, 18, 'ashfallBrick'], [20, 23, 17, 18, 23]], 'ashfallFacade'); // Civic Center
+    block(110, -18, [[-24, 0, 22, 34, 14], [20, 0, 24, 33, 12], [0, -18, 22, 13, 8, 'ashfallBrick']], 'ashfallSteel'); // Transit Exchange
+    block(48, -86, [[-17, -4, 25, 30, 18], [15, -5, 20, 26, 14], [-1, 24, 27, 16, 9]], 'ashfallFacade'); // Hospital
+    block(181, -82, [[-19, -6, 21, 20, 12, 'ashfallBrick'], [7, -6, 23, 20, 11], [-7, 19, 35, 13, 8, 'ashfallSteel']], 'ashfallBrick'); // East Market
+    block(190, -14, [[-19, 0, 25, 29, 16, 'ashfallSteel'], [13, 0, 23, 30, 13, 'ashfallBrick'], [-1, -22, 15, 15, 21]], 'ashfallSteel'); // Freight Terminal
+    block(55, 8, [[-18, -2, 17, 18, 10, 'ashfallBrick'], [7, -3, 18, 19, 12], [-5, 22, 31, 15, 8, 'ashfallBrick']], 'ashfallBrick'); // Old Town
+    block(54, 78, [[-14, -5, 22, 26, 10, 'ashfallSteel'], [16, -7, 15, 16, 14], [1, 21, 28, 16, 8]], 'ashfallSteel'); // Substation
+    block(189, 81, [[-15, -7, 25, 19, 11, 'ashfallBrick'], [16, -6, 22, 21, 9], [1, 19, 35, 16, 13]], 'ashfallFacade'); // Riverfront
+    block(25, 75, [[-15, -6, 18, 18, 8, 'ashfallBrick'], [11, -7, 20, 19, 10], [-2, 18, 27, 14, 7]], 'ashfallBrick'); // West Residences
+    // Overpass: raised slab, supports and broken parapets; physical cover remains low enough to vault around.
+    this.box('ashfallSteel', 110, 5.7, 78, 102, 0.8, 10, { surface: 'metal' });
+    for (const x of [65, 91, 129, 155]) this.box('ashfallFacade', x, 2.6, 78, 2.4, 5.2, 3.2);
+    for (const x of [72, 148]) this.box('ashfallSteel', x, 6.35, 78, 15, 0.35, 0.45, { collide: false, map: false, nav: false });
+
+    // Cover clusters keep the streets playable; the authored 3D props are all already downloaded, CC0, and instanced.
+    for (const [x, z, rot] of [[79, -48, 0.2], [142, -48, -0.1], [82, 13, 0], [145, 12, 0.1], [91, 103, 0], [159, 101, 0.2], [33, -37, -0.2], [204, 40, 0]]) {
+      this.box('concreteDark', x, 0.58, z, 6.5, 1.16, 0.8, { rot, surface: 'concrete' });
+    }
+    const team = this.spawns.ashfall;
+    const face = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
+    for (let i = 0; i < 4; i++) {
+      const north = V(80 + i * 20, 0, -128), south = V(80 + i * 20, 0, 128);
+      team[0].push({ pos: north, yaw: face(north, V(110, 0, 0)) });
+      team[1].push({ pos: south, yaw: face(south, V(110, 0, 0)) });
+    }
+    for (const [x, z] of [[110, 0], [75, -50], [145, -50], [50, -42], [180, -42], [51, 18], [180, 20], [37, 74], [70, 93], [175, 65], [207, 96], [95, 116], [128, -130], [48, 132], [195, 128], [33, -130]]) {
+      const pos = V(x, 0, z); team.ffa.push({ pos, yaw: face(pos, V(110, 0, 0)) });
+    }
   }
 
   buildAirdropWarzone() {
@@ -1856,6 +1944,25 @@ export class Level {
     this.finalizeProps();
   }
 
+  placeAshfallProps() {
+    const original = this.propInst;
+    this.propInst = Object.fromEntries(Object.keys(PROPS).map((key) => [key, []]));
+    this.activeMap = 'ashfall';
+    this.game.physics.mapKey = 'ashfall';
+    const P = (key, x, z, rot = 0, options = {}) => this.prop(key, x, z, rot, options);
+    // Authored CC0 assets: collision-safe street furniture, damaged vehicles, debris and military supply props.
+    for (const [x, z, r] of [[68, -56, 0.25], [154, -37, -0.35], [80, 34, 0.1], [169, 108, 1.1], [43, 112, -0.6]]) P('car', x, z, r, { scale: 1.12 });
+    for (const [x, z, r] of [[73, -44, 0], [146, -45, 0.2], [38, 0, -0.3], [194, 15, 0.4], [76, 95, 0.1], [168, 65, -0.2]]) P('barrier', x, z, r, { scale: 0.9 });
+    for (const [x, z] of [[67, -31], [157, -53], [37, 38], [203, 56], [40, 99], [198, 112]]) P('trashCan', x, z, rand(0, 6), { scale: 0.9 });
+    for (const [x, z] of [[94, -61], [125, -66], [62, 53], [178, 48], [103, 107], [118, 118]]) P('barrel2', x, z, rand(0, 6), { scale: 0.9 });
+    for (const [x, z] of [[84, -100], [150, -96], [37, -73], [212, -71], [51, 98], [182, 101], [104, 60], [134, 60]]) P('woodCrate', x, z, rand(-0.2, 0.2), { scale: 0.9 });
+    for (const [x, z] of [[102, -44], [117, -42], [60, 30], [174, 31], [95, 94], [133, 100]]) P('trashbag', x, z, rand(0, 6), { scale: 1.1, collide: false, nav: false });
+    this.finalizeProps();
+    this.propInst = original;
+    this.activeMap = 'dockyard';
+    this.game.physics.mapKey = 'dockyard';
+  }
+
   defineSpawns() {
     // Team spawns sit behind the blast-wall screens (buildSpawnScreens): face the nearest exit gap, not the wall.
     const face = (p, gx, gaps) => { const gz = gaps.reduce((a, b) => (Math.abs(b - p.z) < Math.abs(a - p.z) ? b : a)); return Math.atan2(-(gx - p.x), -(gz - p.z)); };
@@ -1875,7 +1982,7 @@ export class Level {
 
   finalize() {
     const scene = this.game.renderer.scene;
-    for (const [mat, mapBatches] of this.batches) for (const mapKey of ['dockyard', 'airdrop']) {
+    for (const [mat, mapBatches] of this.batches) for (const mapKey of ['dockyard', 'airdrop', 'ashfall']) {
       const geos = mapBatches[mapKey];
       if (!geos.length) continue;
       const castG = geos.filter((x) => x.cast !== false).map((x) => x.g);

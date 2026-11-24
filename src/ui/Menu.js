@@ -6,7 +6,7 @@ import { runBenchmark } from '../render/Benchmark.js';
 import { auth, AVATARS, checkNicknameAvailable, createPlayerProfile, createPlayerProfileSafe, endSession, firebaseConfigured, firebaseCredentialError, loadPlayerProfile, prepareAuth, saveLoginTime, savePlayerProgress, savePlayerSettings, startProviderSignIn, watchAuth } from '../auth/firebase.js';
 import { applyWeaponSkin, EVENT_SKINS, Progression, SPIN_COST } from '../game/Progression.js';
 import { EconomyService, FriendsService, PresenceService, RoomService, SquadService } from '../services/firebaseServices.js';
-import { LOBBY_CONFIG } from '../config/lobby.js';
+import { LOBBY_CONFIG, isBattleRoyaleMap } from '../config/lobby.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -494,7 +494,7 @@ export class Menu {
   action(act) {
     const g = this.game;
     if (act === 'quickmatch' || act === 'start') {
-      const mode = g.selectedMap === 'airdrop' ? 'ffa' : 'tdm';
+      const mode = isBattleRoyaleMap(g.selectedMap) ? 'ffa' : 'tdm';
       this.close();
       g.startMatch(mode, g.selectedMap);
       if (!g.input.touchActive) g.input.lock();
@@ -657,7 +657,7 @@ export class Menu {
 
   homeHtml() {
     const g = this.game;
-    const curMap = g.selectedMap || 'airdrop';
+    const curMap = g.selectedMap || 'ashfall';
     const friends = this.cloudFriends || [];
     const online = new Set(friends.filter((friend) => this.presenceByUid?.[friend.uid]?.state === 'online').map((friend) => friend.uid));
     const career = this.s.career;
@@ -789,15 +789,19 @@ export class Menu {
       <footer class="ff-bottom-command">
         <div class="ff-mode-selector">
           <div class="ff-mode-banner">
-            <span class="ff-mode-icon">${curMap === 'airdrop' ? '🪂' : '🎖️'}</span>
+            <span class="ff-mode-icon">${isBattleRoyaleMap(curMap) ? '🪂' : '🎖️'}</span>
             <div class="ff-mode-info">
               <span class="ff-mode-type">${modeName}</span>
               <strong class="ff-mode-title">${mapName}</strong>
             </div>
           </div>
           <div class="ff-map-buttons">
-            <button type="button" class="ff-map-btn ${curMap === 'airdrop' ? 'active' : ''}" data-choose-map="airdrop" ${canChooseMap ? '' : 'disabled'}>
+            <button type="button" class="ff-map-btn ${curMap === 'ashfall' ? 'active' : ''}" data-choose-map="ashfall" ${canChooseMap ? '' : 'disabled'}>
               <span>BATTLE ROYALE</span>
+              <small>ASHFALL CITY · NEW</small>
+            </button>
+            <button type="button" class="ff-map-btn ${curMap === 'airdrop' ? 'active' : ''}" data-choose-map="airdrop" ${canChooseMap ? '' : 'disabled'}>
+              <span>LEGACY WARZONE</span>
               <small>AIRDROP WARZONE (340m)</small>
             </button>
             <button type="button" class="ff-map-btn ${curMap === 'dockyard' ? 'active' : ''}" data-choose-map="dockyard" ${canChooseMap ? '' : 'disabled'}>
@@ -900,10 +904,10 @@ export class Menu {
     </div>
     <div class="card friends-list-card"><h3>SQUAD CONTROL</h3>
       ${this.pendingSquadCode ? `<p>Squad link detected: ${esc(this.pendingSquadCode)}</p><button type="button" data-join-shared>JOIN LINKED SQUAD</button>` : ''}
-      ${this.squadState ? `<p>MODE: ${esc(this.squadState.mode)} · MAP: ${esc(this.squadState.map)} · HOST: ${esc(this.squadState.hostUid === this.authUser?.uid ? 'YOU' : 'SQUAD LEADER')}</p>${this.squadState.hostUid === this.authUser?.uid ? `<div class="search-player-bar"><select id="squadMode"><option value="br-solo">Battle Royale · Solo</option><option value="br-duo">Battle Royale · Duo</option><option value="br-squad">Battle Royale · Squad</option><option value="strike-squad">Strike Squad · 4v4</option></select><select id="squadMap"><option value="airdrop">Airdrop Warzone</option><option value="dockyard">Dockyard Harbor</option></select><button type="button" data-squad-mode>UPDATE MODE</button></div>` : ''}<div class="friends-grid">${Object.entries(this.squadState.members || {}).map(([uid, member]) => `<div class="friend-row"><b>${uid === this.authUser?.uid ? 'YOU' : esc(member.displayName || 'SQUADMATE')}</b><span>${member.ready ? 'READY' : 'NOT READY'} ${uid === this.squadState.hostUid ? ' · HOST' : ''}</span>${this.squadState.hostUid === this.authUser?.uid && uid !== this.authUser?.uid ? `<button data-kick-member="${esc(uid)}">REMOVE</button>` : ''}</div>`).join('')}</div><button type="button" data-squad-share>SHARE SQUAD LINK</button><button type="button" data-squad-ready="${this.squadState.members?.[this.authUser?.uid]?.ready ? 'false' : 'true'}">${this.squadState.members?.[this.authUser?.uid]?.ready ? 'NOT READY' : 'READY UP'}</button><button type="button" data-squad-leave>LEAVE SQUAD</button>` : `<p>No active squad.</p><button type="button" data-squad-create>CREATE SQUAD</button><div class="search-player-bar"><input id="squadCode" placeholder="SQUAD CODE"><button type="button" data-squad-join>JOIN</button></div>`}
+      ${this.squadState ? `<p>MODE: ${esc(this.squadState.mode)} · MAP: ${esc(this.squadState.map)} · HOST: ${esc(this.squadState.hostUid === this.authUser?.uid ? 'YOU' : 'SQUAD LEADER')}</p>${this.squadState.hostUid === this.authUser?.uid ? `<div class="search-player-bar"><select id="squadMode"><option value="br-solo">Battle Royale · Solo</option><option value="br-duo">Battle Royale · Duo</option><option value="br-squad">Battle Royale · Squad</option><option value="strike-squad">Strike Squad · 4v4</option></select><select id="squadMap"><option value="ashfall">Ashfall City</option><option value="airdrop">Airdrop Warzone</option><option value="dockyard">Dockyard Harbor</option></select><button type="button" data-squad-mode>UPDATE MODE</button></div>` : ''}<div class="friends-grid">${Object.entries(this.squadState.members || {}).map(([uid, member]) => `<div class="friend-row"><b>${uid === this.authUser?.uid ? 'YOU' : esc(member.displayName || 'SQUADMATE')}</b><span>${member.ready ? 'READY' : 'NOT READY'} ${uid === this.squadState.hostUid ? ' · HOST' : ''}</span>${this.squadState.hostUid === this.authUser?.uid && uid !== this.authUser?.uid ? `<button data-kick-member="${esc(uid)}">REMOVE</button>` : ''}</div>`).join('')}</div><button type="button" data-squad-share>SHARE SQUAD LINK</button><button type="button" data-squad-ready="${this.squadState.members?.[this.authUser?.uid]?.ready ? 'false' : 'true'}">${this.squadState.members?.[this.authUser?.uid]?.ready ? 'NOT READY' : 'READY UP'}</button><button type="button" data-squad-leave>LEAVE SQUAD</button>` : `<p>No active squad.</p><button type="button" data-squad-create>CREATE SQUAD</button><div class="search-player-bar"><input id="squadCode" placeholder="SQUAD CODE"><button type="button" data-squad-join>JOIN</button></div>`}
       ${this.socialNotice ? `<p role="status">${esc(this.socialNotice)}</p>` : ''}
     </div>
-    <div class="card friends-list-card"><h3>PRIVATE MATCH</h3><p>One Room Pass per UTC day. Private room setup and password checks use Firebase Functions; live room roster/combat sync is not available yet.</p><label>Mode <select id="roomMode"><option value="br-squad">Battle Royale</option><option value="strike-squad">Strike Squad</option></select></label><label>Map <select id="roomMap"><option value="airdrop">Airdrop Warzone</option><option value="dockyard">Dockyard Harbor</option></select></label><label>Team size <select id="roomTeamSize"><option>1</option><option>2</option><option selected>4</option></select></label><label>Max players <input id="roomMaxPlayers" type="number" min="2" max="32" value="16"></label><label>Spectator slots <input id="roomSpectators" type="number" min="0" max="8" value="2"></label><label>Movement speed <input id="roomSpeed" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>HP <input id="roomHp" type="number" min="100" max="300" step="25" value="200"></label><label>Jump height <input id="roomJump" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>Password (optional) <input id="roomPassword" maxlength="32"></label><button type="button" data-room-create>CREATE PRIVATE MATCH</button><button type="button" data-buy-room-pass>BUY ROOM PASS · 5,000 GOLD</button>${this.createdRoomCode ? `<p>ROOM CODE: <b>${esc(this.createdRoomCode)}</b> <button type="button" data-share-room>SHARE CODE</button></p>` : ''}<div class="search-player-bar"><input id="roomCode" placeholder="ROOM CODE"><input id="roomJoinPassword" placeholder="PASSWORD"><button type="button" data-room-join>JOIN</button></div>
+    <div class="card friends-list-card"><h3>PRIVATE MATCH</h3><p>One Room Pass per UTC day. Private room setup and password checks use Firebase Functions; live room roster/combat sync is not available yet.</p><label>Mode <select id="roomMode"><option value="br-squad">Battle Royale</option><option value="strike-squad">Strike Squad</option></select></label><label>Map <select id="roomMap"><option value="ashfall">Ashfall City</option><option value="airdrop">Airdrop Warzone</option><option value="dockyard">Dockyard Harbor</option></select></label><label>Team size <select id="roomTeamSize"><option>1</option><option>2</option><option selected>4</option></select></label><label>Max players <input id="roomMaxPlayers" type="number" min="2" max="32" value="16"></label><label>Spectator slots <input id="roomSpectators" type="number" min="0" max="8" value="2"></label><label>Movement speed <input id="roomSpeed" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>HP <input id="roomHp" type="number" min="100" max="300" step="25" value="200"></label><label>Jump height <input id="roomJump" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>Password (optional) <input id="roomPassword" maxlength="32"></label><button type="button" data-room-create>CREATE PRIVATE MATCH</button><button type="button" data-buy-room-pass>BUY ROOM PASS · 5,000 GOLD</button>${this.createdRoomCode ? `<p>ROOM CODE: <b>${esc(this.createdRoomCode)}</b> <button type="button" data-share-room>SHARE CODE</button></p>` : ''}<div class="search-player-bar"><input id="roomCode" placeholder="ROOM CODE"><input id="roomJoinPassword" placeholder="PASSWORD"><button type="button" data-room-join>JOIN</button></div>
     </div>`;
   }
 
@@ -955,7 +959,7 @@ export class Menu {
     const op1 = lb?.operatorName || 'OPERATOR';
     const op2 = lb?.squadmateName || 'OPEN SQUAD SLOT';
     const isMic = lb?.micActive ?? false;
-    const mapName = this.game.selectedMap === 'airdrop' ? 'MAP 02: AIRDROP WARZONE (PARACHUTE DROP)' : 'MAP 01: DOCKYARD HARBOR (GROUND)';
+    const mapName = this.game.selectedMap === 'ashfall' ? 'MAP 03: ASHFALL CITY (PARACHUTE DROP)' : this.game.selectedMap === 'airdrop' ? 'MAP 02: AIRDROP WARZONE (PARACHUTE DROP)' : 'MAP 01: DOCKYARD HARBOR (GROUND)';
     return `<div class="card lobby-main-card">
       <div class="lobby-card-head">
         <h3>3D SQUAD LOBBY // SQUAD ALPHA</h3>
@@ -1029,6 +1033,7 @@ export class Menu {
       ${c('Gunshots & foley', 'The Free Firearm Sound Library — CC0')}
       ${c('Impacts, footsteps, UI & explosion sounds', 'Kenney (Impact, Interface, Sci-Fi Sounds) — CC0')}
       ${c('Textures, props, HDRI, decals', 'ambientCG & Poly Haven — CC0')}
+      ${c('Ashfall City rubble surface', 'Rubble 1K by Amal Kumar · Poly Haven · CC0')}
       ${c('Upscaling', 'AMD FidelityFX FSR 1 (EASU/RCAS) — MIT')}
       ${c('Fonts', 'Rajdhani, Barlow Condensed — SIL OFL')}
       ${c('Full list', 'See README.md › Credits & licences')}
@@ -1167,15 +1172,15 @@ export class Menu {
         g.selectedMap = mapKey;
         m.querySelectorAll('[data-choose-map]').forEach((b) => b.classList.toggle('active', b.dataset.chooseMap === mapKey));
         const title = m.querySelector('.ff-mode-title');
-        if (title) title.textContent = mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR';
+        if (title) title.textContent = LOBBY_CONFIG.maps.find((map) => map.id === mapKey)?.name || 'DOCKYARD HARBOR';
         const type = m.querySelector('.ff-mode-type');
         if (type) type.textContent = LOBBY_CONFIG.maps.find((map) => map.id === mapKey)?.type || 'BATTLE ROYALE';
         const icon = m.querySelector('.ff-mode-icon');
-        if (icon) icon.textContent = mapKey === 'airdrop' ? '🪂' : '🎖️';
+        if (icon) icon.textContent = isBattleRoyaleMap(mapKey) ? '🪂' : '🎖️';
         const pill = m.querySelector('.active-map-pill');
-        if (pill) pill.textContent = `CURRENT: ${mapKey === 'airdrop' ? 'AIRDROP WARZONE' : 'DOCKYARD HARBOR'}`;
+        if (pill) pill.textContent = `CURRENT: ${LOBBY_CONFIG.maps.find((map) => map.id === mapKey)?.name || 'DOCKYARD HARBOR'}`;
         if (this.squadState && this.squadState.hostUid === this.authUser?.uid) {
-          const mode = mapKey === 'airdrop' ? (this.squadState.mode.startsWith('br-') ? this.squadState.mode : 'br-squad') : 'strike-squad';
+          const mode = isBattleRoyaleMap(mapKey) ? (this.squadState.mode.startsWith('br-') ? this.squadState.mode : 'br-squad') : 'strike-squad';
           try { await SquadService.setMode(mode, mapKey); }
           catch (error) { this.socialNotice = error.message || 'COULD NOT UPDATE SQUAD MAP'; this.renderPage(); }
         }

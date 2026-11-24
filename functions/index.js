@@ -8,7 +8,7 @@ const db = admin.firestore();
 const rtdb = admin.database();
 const FieldValue = admin.firestore.FieldValue;
 const MODES = new Set(['br-solo', 'br-duo', 'br-squad', 'strike-squad']);
-const MAPS = new Set(['airdrop', 'dockyard']);
+const MAPS = new Set(['airdrop', 'dockyard', 'ashfall']);
 const fail = (code, message) => { throw new HttpsError(code, message); };
 function uidOf(req) { if (!req.auth) fail('unauthenticated', 'Sign in required.'); return req.auth.uid; }
 function clean(v, max = 32) { return String(v || '').trim().slice(0, max); }

@@ -25,7 +25,7 @@ import { Ballistics, applySpread } from './Ballistics.js';
 import { Bot } from './bots/Bot.js';
 import { CharacterTemplate } from './bots/Character.js';
 import { Navigation } from './bots/Navigation.js';
-import { Match } from './Match.js';
+import { Match, resolveModeKey } from './Match.js';
 import { HUD } from '../ui/HUD.js';
 import { DEG, clamp, rand } from '../core/MathUtil.js';
 import { AimRecoil } from './weapons/Recoil.js';
@@ -36,6 +36,7 @@ import { CinematicOverview } from './CinematicOverview.js';
 import { Inventory } from './Inventory.js';
 import { SpawnManager } from './SpawnManager.js';
 import { ZoneCircle } from './ZoneCircle.js';
+import { isBattleRoyaleMap } from '../config/lobby.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
 // Grenades are short-lived and visually identical: share the sphere/material so throwing one never creates GPU
@@ -132,6 +133,7 @@ export class Game {
     await new Promise((r) => setTimeout(r, 0));
     this.level.build();
     this.level.placeProps();
+    this.level.placeAshfallProps();
     this.level.setupEnvironment(hdr);
     consolidateStaticShadows(this.level.group); // perf: ~70 static shadow draws -> a handful
     this.shadowCache.light = this.level.sun; this.shadowCache.invalidate();
@@ -393,6 +395,8 @@ export class Game {
 
   // ------------------------------------------------------------------ match
   startMatch(modeKey, mapKey) {
+    // Normalise squad/BR lobby keys (strike-squad, br-*) before they reach the rule table or the wave manager.
+    const mode = resolveModeKey(modeKey);
     this.input.clear();
     if (mapKey) this.selectedMap = mapKey;
     this.level.setMap(this.selectedMap);
@@ -404,12 +408,12 @@ export class Game {
     this.lobby?.show(false);
     this.lootDrops?.reset();
     this.inventorySystem?.reset();
-    this.match.start(modeKey);
+    this.match.start(mode);
     // Wave progression belongs to the Warzone (airdrop) map only. Running it in classic modes corrupted them:
     // a 1v1 Duel turned into 1v7 after the first kill, and Dockyard TDM counted friendly bots as "hostiles".
-    if (this.selectedMap === 'airdrop') this.spawnManager?.startMatch(modeKey);
+    if (isBattleRoyaleMap(this.selectedMap)) this.spawnManager?.startMatch(mode);
     else this.spawnManager?.reset();
-    if (this.selectedMap === 'airdrop') {
+    if (isBattleRoyaleMap(this.selectedMap)) {
       this.zoneCircle?.start(new THREE.Vector2(110, 0));
     } else {
       this.zoneCircle?.stop();
@@ -420,7 +424,7 @@ export class Game {
   }
 
   spawnPlayer() {
-    const deploying = this.selectedMap === 'airdrop' && !this.airdrop?.active;
+    const deploying = isBattleRoyaleMap(this.selectedMap) && !this.airdrop?.active;
     if (deploying) this.airdrop?.startDrop();
     else {
       const sp = this.match.pickSpawn(this.player);

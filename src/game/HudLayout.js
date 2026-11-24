@@ -242,10 +242,12 @@ export class HudLayoutManager {
    * @param {object} opts
    * @param {object} opts.settings shared settings object (holds hudScale etc.)
    * @param {function} opts.onApply called with the layout whenever it changes
+   * @param {function} opts.onChange called after every committed change (used by the editor to refresh)
    */
-  constructor({ settings, onApply } = {}) {
+  constructor({ settings, onApply, onChange } = {}) {
     this.settings = settings;
     this.onApply = onApply;
+    this.onChange = onChange;
     this.layout = createDefaultLayout();
     this._undo = [];
     this._redo = [];
@@ -427,6 +429,7 @@ export class HudLayoutManager {
   commit() {
     this.layout.updatedAt = Date.now();
     this.onApply?.(this.layout);
+    this.onChange?.(this.layout);
     this.saveLocal();
     this.scheduleCloud();
   }

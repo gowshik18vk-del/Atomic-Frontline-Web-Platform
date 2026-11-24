@@ -1,0 +1,505 @@
+{
+  "timestamp": "2026-11-24T06:36:59.639Z",
+  "visualResults": [
+    {
+      "mode": "ffa",
+      "weapon": "m4",
+      "shots": 7,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 0,
+        "casings": 7,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 86,
+      "tris": 124720,
+      "memJS": {
+        "geometries": 378,
+        "textures": 322
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "p226",
+      "shots": 10,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 0,
+        "casings": 3,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 88,
+      "tris": 81182,
+      "memJS": {
+        "geometries": 395,
+        "textures": 331
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "mp5",
+      "shots": 8,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 0,
+        "casings": 8,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 88,
+      "tris": 130349,
+      "memJS": {
+        "geometries": 412,
+        "textures": 345
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "m1911",
+      "shots": 11,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 0,
+        "casings": 3,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 93,
+      "tris": 89337,
+      "memJS": {
+        "geometries": 412,
+        "textures": 345
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "rpk",
+      "shots": 5,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 0,
+        "casings": 5,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 149,
+      "tris": 216620,
+      "memJS": {
+        "geometries": 462,
+        "textures": 381
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "p226",
+      "shots": 8,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 0,
+        "casings": 3,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 155,
+      "tris": 245516,
+      "memJS": {
+        "geometries": 465,
+        "textures": 382
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "m24",
+      "shots": 2,
+      "fx": {
+        "tracers": 2,
+        "particles": 30,
+        "decals": 7,
+        "casings": 2,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 159,
+      "tris": 292547,
+      "memJS": {
+        "geometries": 467,
+        "textures": 384
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "m1911",
+      "shots": 5,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 7,
+        "casings": 3,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 160,
+      "tris": 249581,
+      "memJS": {
+        "geometries": 467,
+        "textures": 384
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "awm",
+      "shots": 2,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 7,
+        "casings": 2,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 99,
+      "tris": 205541,
+      "memJS": {
+        "geometries": 468,
+        "textures": 386
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "p226",
+      "shots": 5,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 10,
+        "casings": 3,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 104,
+      "tris": 163011,
+      "memJS": {
+        "geometries": 468,
+        "textures": 386
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "m870",
+      "shots": 2,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 12,
+        "casings": 2,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 102,
+      "tris": 224583,
+      "memJS": {
+        "geometries": 469,
+        "textures": 388
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "m1911",
+      "shots": 5,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 15,
+        "casings": 3,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 104,
+      "tris": 179683,
+      "memJS": {
+        "geometries": 469,
+        "textures": 388
+      }
+    },
+    {
+      "mode": "strike-squad",
+      "weapon": "m4",
+      "shots": 7,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 17,
+        "casings": 2,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 107,
+      "tris": 181771,
+      "memJS": {
+        "geometries": 469,
+        "textures": 388
+      }
+    },
+    {
+      "mode": "strike-squad",
+      "weapon": "p226",
+      "shots": 10,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 20,
+        "casings": 3,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 106,
+      "tris": 181813,
+      "memJS": {
+        "geometries": 469,
+        "textures": 388
+      }
+    },
+    {
+      "mode": "strike-squad",
+      "weapon": "mp5",
+      "shots": 12,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 22,
+        "casings": 2,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 110,
+      "tris": 180171,
+      "memJS": {
+        "geometries": 471,
+        "textures": 388
+      }
+    },
+    {
+      "mode": "strike-squad",
+      "weapon": "m1911",
+      "shots": 15,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 25,
+        "casings": 3,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 104,
+      "tris": 181619,
+      "memJS": {
+        "geometries": 471,
+        "textures": 388
+      }
+    },
+    {
+      "mode": "strike-squad",
+      "weapon": "rpk",
+      "shots": 17,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 27,
+        "casings": 2,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 106,
+      "tris": 182005,
+      "memJS": {
+        "geometries": 471,
+        "textures": 388
+      }
+    },
+    {
+      "mode": "strike-squad",
+      "weapon": "p226",
+      "shots": 17,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 27,
+        "casings": 0,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 95,
+      "tris": 107215,
+      "memJS": {
+        "geometries": 471,
+        "textures": 388
+      }
+    },
+    {
+      "mode": "strike-squad",
+      "weapon": "m24",
+      "shots": 20,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 30,
+        "casings": 3,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 97,
+      "tris": 107525,
+      "memJS": {
+        "geometries": 471,
+        "textures": 388
+      }
+    },
+    {
+      "mode": "strike-squad",
+      "weapon": "m1911",
+      "shots": 23,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 33,
+        "casings": 3,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 94,
+      "tris": 107597,
+      "memJS": {
+        "geometries": 471,
+        "textures": 388
+      }
+    },
+    {
+      "mode": "strike-squad",
+      "weapon": "awm",
+      "shots": 26,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 36,
+        "casings": 3,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 94,
+      "tris": 107565,
+      "memJS": {
+        "geometries": 471,
+        "textures": 388
+      }
+    },
+    {
+      "mode": "strike-squad",
+      "weapon": "p226",
+      "shots": 29,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 39,
+        "casings": 4,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 93,
+      "tris": 107643,
+      "memJS": {
+        "geometries": 471,
+        "textures": 388
+      }
+    },
+    {
+      "mode": "strike-squad",
+      "weapon": "m870",
+      "shots": 32,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 42,
+        "casings": 3,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 94,
+      "tris": 107793,
+      "memJS": {
+        "geometries": 471,
+        "textures": 388
+      }
+    },
+    {
+      "mode": "strike-squad",
+      "weapon": "m1911",
+      "shots": 32,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 42,
+        "casings": 0,
+        "lights": 4,
+        "quality": "High"
+      },
+      "draws": 94,
+      "tris": 107791,
+      "memJS": {
+        "geometries": 471,
+        "textures": 388
+      }
+    }
+  ],
+  "fpsResults": [
+    {
+      "quality": "Low",
+      "avgFps": 0,
+      "minFps": 0,
+      "maxDraws": 253,
+      "passed": false
+    },
+    {
+      "quality": "Medium",
+      "avgFps": 0,
+      "minFps": 0,
+      "maxDraws": 245,
+      "passed": false
+    },
+    {
+      "quality": "High",
+      "avgFps": 0,
+      "minFps": 0,
+      "maxDraws": 190,
+      "passed": false
+    },
+    {
+      "quality": "Ultra",
+      "avgFps": 0,
+      "minFps": 0,
+      "maxDraws": 258,
+      "passed": false
+    }
+  ],
+  "memoryCheck": {
+    "duration": 30,
+    "start": {
+      "geometries": 549,
+      "textures": 655
+    },
+    "end": {
+      "geometries": 552,
+      "textures": 670
+    },
+    "flat": false
+  },
+  "consoleErrors": [],
+  "overallPass": false
+}

@@ -28,6 +28,9 @@ import { CharacterTemplate } from './bots/Character.js';
 import { Navigation } from './bots/Navigation.js';
 import { Match, resolveModeKey } from './Match.js';
 import { HUD } from '../ui/HUD.js';
+import { VirtualCursor } from '../ui/VirtualCursor.js';
+import { HudLayoutManager } from './HudLayout.js';
+import { HudLayoutApplier } from './HudLayoutApplier.js';
 import { DEG, clamp, rand } from '../core/MathUtil.js';
 import { AimRecoil } from './weapons/Recoil.js';
 import { Airdrop } from './Airdrop.js';
@@ -172,6 +175,24 @@ export class Game {
     this.botOcclusion = new BotOcclusion(this);
     this.hud = new HUD(this);
     this.hud.show(false);
+    // ---------------------------------------------------------------- in-match cursor + custom HUD
+    // The virtual cursor keeps pointer lock (so camera look never breaks) while still allowing HUD clicks.
+    this.virtualCursor = new VirtualCursor({ element: this.canvas, settings: s });
+    this.hudLayout = new HudLayoutManager({
+      settings: s,
+      onApply: (layout) => this.hudLayoutApplier?.apply(layout),
+    });
+    this.hudLayoutApplier = new HudLayoutApplier(this.hud.root);
+    this.hudLayout.loadLocal();
+    this.hudLayoutApplier.apply(this.hudLayout.layout);
+    // Wire the summon key + mode from the persisted settings.
+    this.input.setCursorMode(s.cursorMode === 'toggle' ? 'toggle' : 'hold');
+    this.input.setCursorKey(s.cursorKey || 'AltLeft');
+    this.input.onCursorChange = (active) => {
+      if (active) this.virtualCursor.show(); else this.virtualCursor.hide();
+      // While the cursor is up the camera and the trigger must not respond.
+      if (active) this._cursorLookGuard = true; else this._cursorLookGuard = false;
+    };
     this.match = new Match(this);
     this.airdrop = new Airdrop(this);
     this.lobby = new Lobby(this);
@@ -422,6 +443,18 @@ export class Game {
     this.started = true;
     this.paused = false;
     this.hud.show(true);
+    this._maybeShowCursorHint();
+  }
+
+  /** Show the "hold ALT for cursor" hint during the first few matches only. */
+  _maybeShowCursorHint() {
+    try {
+      const count = Number(localStorage.getItem('atomicfrontline.cursorHintCount') || 0);
+      if (count >= 3) return;
+      localStorage.setItem('atomicfrontline.cursorHintCount', String(count + 1));
+    } catch { /* storage unavailable — show the hint anyway */ }
+    const label = (this.settings.cursorKey || 'AltLeft').replace(/Left$|Right$/, '').toUpperCase();
+    this.hud.showCursorHint(label === 'ALT' ? 'ALT' : label, 5000);
   }
 
   spawnPlayer() {
@@ -551,6 +584,11 @@ export class Game {
   onSuppressed(amt) {
     this.fpcam.addTrauma(0.05 * amt);
     this.renderer.setDamage(0.05 * amt);
+  }
+
+  onWhiz(amt, side = 0) {
+    if (this.settings?.fxNearMiss === false) return;
+    this.hud.whiz(side, amt);
   }
 
   onActorKilled(victim, killer, info) {
@@ -815,6 +853,9 @@ export class Game {
     const live = !this.paused && this.started;
     this.multiplayer?.update(dt);
     const m = inp.consumeMouse();
+    // While the in-match cursor is summoned, camera look and shooting are paused so the player can click
+    // HUD elements without the view swinging around or a shot going off.
+    const cursorUp = this.virtualCursor?.active === true;
 
     if (live) {
       this.match.update(dt);
@@ -824,7 +865,7 @@ export class Game {
         const zoomK = w.adsT > 0 ? Math.tan((this.renderer.camera.fov * DEG) / 2) / Math.tan((this.fpcam.vfov(s.fov, this.renderer.camera.aspect) * DEG) / 2) : 1;
         const sens = s.sensitivity * (1 + (zoomK * s.adsSensMult - 1) * w.adsT);
         const pitchBefore = p.pitch, yawBefore = p.yaw;
-        p.look(m.x, s.invertY ? -m.y : m.y, sens);
+        if (!cursorUp) p.look(m.x, s.invertY ? -m.y : m.y, sens);
         // Player pulling against recoil reduces the part that would settle back by itself.
         this.aimRecoil.look(p.pitch - pitchBefore, p.yaw - yawBefore);
 
@@ -837,7 +878,6 @@ export class Game {
           p.yaw += Math.cos(this.time * 0.9) * amp * dt * 2.2;
           p.pitch += Math.sin(this.time * 1.7) * amp * dt * 2.2;
         }
-
         // Movement command.
         const cmd = {
           moveX: (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0),
@@ -898,7 +938,9 @@ export class Game {
         const winput = {
           // Block fire AND aim while holstering: the old weapon is put in the cancellable 'equip' state, so holding
           // fire/aim would otherwise flip it back to idle and shoot / ADS from a gun that is being lowered.
-          fire: inp.is('fire'), firePressed: inp.justPressed('fire'), aim: cmd.aim && !p.mantle && !this.viewmodel.holstering,
+          // The virtual cursor also blocks both, so clicking a HUD button never fires the weapon.
+          fire: !cursorUp && inp.is('fire'), firePressed: !cursorUp && inp.justPressed('fire'),
+          aim: !cursorUp && cmd.aim && !p.mantle && !this.viewmodel.holstering,
           sprinting: p.sprinting || !!p.mantle, reloadPressed: inp.justPressed('reload'), mantling: !!p.mantle,
           canFire: !p.mantle && p.spawnProtect <= 1.3 && !this.viewmodel.holstering,
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
@@ -953,7 +995,7 @@ export class Game {
       this.fpcam.update(dt, p, this.currentWeapon);
       this.renderer.camera.updateMatrixWorld();
       this.viewmodel.holder.visible = p.alive && this.started;
-      this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: m, fpcam: this.fpcam });
+      this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: cursorUp ? { x: 0, y: 0, wheel: 0 } : m, fpcam: this.fpcam });
     }
     this.audio.updateListener(this.renderer.camera);
     this.effects.update(dt, this.renderer.camera);

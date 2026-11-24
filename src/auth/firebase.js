@@ -1,4 +1,5 @@
 import { initializeApp, getApps } from 'firebase/app';
+import { getDatabase, connectDatabaseEmulator } from 'firebase/database';
 import {
   FacebookAuthProvider,
   GoogleAuthProvider,
@@ -39,9 +40,11 @@ const app = firebaseConfigured ? (getApps()[0] || initializeApp(firebaseConfig))
 export const auth = app ? getAuth(app) : null;
 export const db = app ? getFirestore(app) : null;
 export const firebaseApp = app;
+export const rtdb = app ? getDatabase(app, env.VITE_FIREBASE_DATABASE_URL || undefined) : null;
 if (app && import.meta.env.VITE_USE_FIREBASE_EMULATORS === 'true') {
   connectAuthEmulator(auth, import.meta.env.VITE_AUTH_EMULATOR_URL || 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  connectDatabaseEmulator(rtdb, '127.0.0.1', 9000);
 }
 
 export const AVATARS = [

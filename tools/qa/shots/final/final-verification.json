@@ -1,0 +1,263 @@
+{
+  "timestamp": "2026-11-24T06:55:44.187Z",
+  "visualResults": [
+    {
+      "mode": "ffa",
+      "weapon": "m4",
+      "shots": 7,
+      "fx": {
+        "tracers": 0,
+        "particles": 2,
+        "decals": 0,
+        "casings": 7,
+        "lights": 3,
+        "quality": "High"
+      },
+      "draws": 88,
+      "tris": 124744,
+      "memJS": {
+        "geometries": 190,
+        "textures": 303
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "p226",
+      "shots": 10,
+      "fx": {
+        "tracers": 0,
+        "particles": 4,
+        "decals": 3,
+        "casings": 10,
+        "lights": 3,
+        "quality": "High"
+      },
+      "draws": 100,
+      "tris": 89323,
+      "memJS": {
+        "geometries": 207,
+        "textures": 312
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "m4",
+      "shots": 12,
+      "fx": {
+        "tracers": 0,
+        "particles": 4,
+        "decals": 12,
+        "casings": 2,
+        "lights": 3,
+        "quality": "High"
+      },
+      "draws": 101,
+      "tris": 89425,
+      "memJS": {
+        "geometries": 207,
+        "textures": 312
+      }
+    },
+    {
+      "mode": "ffa",
+      "weapon": "p226",
+      "shots": 15,
+      "fx": {
+        "tracers": 0,
+        "particles": 15,
+        "decals": 17,
+        "casings": 3,
+        "lights": 3,
+        "quality": "High"
+      },
+      "draws": 96,
+      "tris": 83750,
+      "memJS": {
+        "geometries": 208,
+        "textures": 312
+      }
+    },
+    {
+      "mode": "tdm",
+      "weapon": "m4",
+      "shots": 7,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 24,
+        "casings": 7,
+        "lights": 3,
+        "quality": "High"
+      },
+      "draws": 195,
+      "tris": 424822,
+      "memJS": {
+        "geometries": 242,
+        "textures": 403
+      }
+    },
+    {
+      "mode": "tdm",
+      "weapon": "p226",
+      "shots": 10,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 27,
+        "casings": 3,
+        "lights": 3,
+        "quality": "High"
+      },
+      "draws": 223,
+      "tris": 417093,
+      "memJS": {
+        "geometries": 291,
+        "textures": 434
+      }
+    },
+    {
+      "mode": "tdm",
+      "weapon": "m4",
+      "cls": "Assault Rifle",
+      "shots": 8,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 47,
+        "casings": 2,
+        "lights": 3,
+        "quality": "High"
+      },
+      "draws": 213,
+      "tris": 391180,
+      "memJS": {
+        "geometries": 295,
+        "textures": 454
+      }
+    },
+    {
+      "mode": "tdm",
+      "weapon": "mp5",
+      "cls": "SMG",
+      "shots": 8,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 55,
+        "casings": 2,
+        "lights": 3,
+        "quality": "High"
+      },
+      "draws": 235,
+      "tris": 355180,
+      "memJS": {
+        "geometries": 298,
+        "textures": 464
+      }
+    },
+    {
+      "mode": "tdm",
+      "weapon": "rpk",
+      "cls": "LMG",
+      "shots": 8,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 63,
+        "casings": 2,
+        "lights": 3,
+        "quality": "High"
+      },
+      "draws": 217,
+      "tris": 397089,
+      "memJS": {
+        "geometries": 306,
+        "textures": 482
+      }
+    },
+    {
+      "mode": "tdm",
+      "weapon": "m24",
+      "cls": "Marksman Rifle",
+      "shots": 3,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 66,
+        "casings": 2,
+        "lights": 3,
+        "quality": "High"
+      },
+      "draws": 206,
+      "tris": 386558,
+      "memJS": {
+        "geometries": 307,
+        "textures": 488
+      }
+    },
+    {
+      "mode": "tdm",
+      "weapon": "awm",
+      "cls": "Sniper Rifle",
+      "shots": 3,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 69,
+        "casings": 2,
+        "lights": 3,
+        "quality": "High"
+      },
+      "draws": 218,
+      "tris": 387071,
+      "memJS": {
+        "geometries": 310,
+        "textures": 506
+      }
+    },
+    {
+      "mode": "tdm",
+      "weapon": "m870",
+      "cls": "Shotgun",
+      "shots": 4,
+      "fx": {
+        "tracers": 0,
+        "particles": 0,
+        "decals": 73,
+        "casings": 2,
+        "lights": 3,
+        "quality": "High"
+      },
+      "draws": 206,
+      "tris": 387632,
+      "memJS": {
+        "geometries": 311,
+        "textures": 521
+      }
+    }
+  ],
+  "consoleErrors": [
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "model failed models/fp/ak47.glb TypeError: Failed to fetch\n    at Os.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:26867)\n    at uf.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:4220:106990)\n    at http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:25675\n    at new Promise (<anonymous>",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "model failed models/fp/scarl.glb TypeError: Failed to fetch\n    at Os.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:26867)\n    at uf.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:4220:106990)\n    at http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:25675\n    at new Promise (<anonymous",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "model failed models/fp/mp5a5.glb TypeError: Failed to fetch\n    at Os.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:26867)\n    at uf.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:4220:106990)\n    at http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:25675\n    at new Promise (<anonymous",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "model failed models/fp/vss.glb TypeError: Failed to fetch\n    at Os.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:26867)\n    at uf.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:4220:106990)\n    at http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:25675\n    at new Promise (<anonymous>)",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "model failed models/fp/m24.glb TypeError: Failed to fetch\n    at Os.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:26867)\n    at uf.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:4220:106990)\n    at http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:25675\n    at new Promise (<anonymous>)",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "model failed models/fp/awm.glb TypeError: Failed to fetch\n    at Os.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:26867)\n    at uf.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:4220:106990)\n    at http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:25675\n    at new Promise (<anonymous>)",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "model failed models/fp/shotgun.glb TypeError: Failed to fetch\n    at Os.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:26867)\n    at uf.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:4220:106990)\n    at http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:25675\n    at new Promise (<anonymo",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "model failed models/fp/m1911.glb TypeError: Failed to fetch\n    at Os.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:26867)\n    at uf.load (http://127.0.0.1:5173/assets/three-DLNGpLlC.js:4220:106990)\n    at http://127.0.0.1:5173/assets/three-DLNGpLlC.js:5:25675\n    at new Promise (<anonymous",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "Failed to load resource: net::ERR_CONNECTION_REFUSED"
+  ],
+  "zeroErrors": false,
+  "fxWorking": true
+}

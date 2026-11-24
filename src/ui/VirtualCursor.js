@@ -86,6 +86,8 @@ export class VirtualCursor {
 
     this._onMouseDown = (e) => {
       if (!this.active || this.fallback) return;
+      // Synthetic events we dispatched ourselves must not re-enter the handler (that would recurse).
+      if (e.__vcSynthetic) return;
       // Only the primary button drives the virtual cursor; the right button is reserved for the game.
       if (e.button !== 0) return;
       this.pressed = true;
@@ -98,6 +100,7 @@ export class VirtualCursor {
 
     this._onMouseUp = (e) => {
       if (!this.active || this.fallback) return;
+      if (e.__vcSynthetic) return;
       if (e.button !== 0) return;
       this.pressed = false;
       const target = this._hitTest();
@@ -115,6 +118,7 @@ export class VirtualCursor {
 
     this._onWheel = (e) => {
       if (!this.active || this.fallback) return;
+      if (e.__vcSynthetic) return;
       const target = this._hitTest();
       if (!target) return;
       e.preventDefault();
@@ -248,16 +252,27 @@ export class VirtualCursor {
     };
     // Pointer events first so pointerover/pointerdown listeners (used by the HUD editor) see them.
     if (type === 'mousedown') {
-      target.dispatchEvent(new PointerEvent('pointerdown', { ...base, pointerId: 1, pointerType: 'mouse', isPrimary: true, pressure: 0.5 }));
+      const ev = new PointerEvent('pointerdown', { ...base, pointerId: 1, pointerType: 'mouse', isPrimary: true, pressure: 0.5 });
+      ev.__vcSynthetic = true;
+      target.dispatchEvent(ev);
     } else if (type === 'mouseup') {
-      target.dispatchEvent(new PointerEvent('pointerup', { ...base, pointerId: 1, pointerType: 'mouse', isPrimary: true, pressure: 0 }));
+      const ev = new PointerEvent('pointerup', { ...base, pointerId: 1, pointerType: 'mouse', isPrimary: true, pressure: 0 });
+      ev.__vcSynthetic = true;
+      target.dispatchEvent(ev);
     } else if (type === 'wheel') {
-      target.dispatchEvent(new WheelEvent('wheel', { ...base, deltaX: 0, deltaZ: 0 }));
+      const ev = new WheelEvent('wheel', { ...base, deltaX: 0, deltaZ: 0 });
+      ev.__vcSynthetic = true;
+      target.dispatchEvent(ev);
       return;
     }
-    target.dispatchEvent(new MouseEvent(type, base));
+    const ev = new MouseEvent(type, base);
+    // The marker stops the document-level capture listener from re-entering this module.
+    ev.__vcSynthetic = true;
+    target.dispatchEvent(ev);
     if (type === 'mousedown') {
-      target.dispatchEvent(new PointerEvent('pointerup', { ...base, buttons: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true }));
+      const up = new PointerEvent('pointerup', { ...base, buttons: 0, pointerId: 1, pointerType: 'mouse', isPrimary: true });
+      up.__vcSynthetic = true;
+      target.dispatchEvent(up);
     }
   }
 

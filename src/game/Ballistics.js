@@ -171,6 +171,9 @@ export class Ballistics {
       b.whizzed = true;
       const pos = origin.clone().addScaledVector(dir, t);
       this.game.audio.whiz(pos);
+      const dx = pos.x - p.head.x, dz = pos.z - p.head.z;
+      const side = dx * Math.cos(p.yaw) - dz * Math.sin(p.yaw);
+      this.game.onWhiz?.(1 - dist / 2.2, side);
       this.game.onSuppressed?.(1 - dist / 2.2);
     }
     // Bots get suppressed too.

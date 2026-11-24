@@ -541,14 +541,14 @@ export class Effects {
     this.smokeTex = smokeAtlas();
     this.glow = glowTex();
 
-    this.smoke = new ParticleSystem(scene, { max: 900, texture: this.smokeTex, atlas: 4, lit: true });
-    this.dust = new ParticleSystem(scene, { max: 900, texture: this.smokeTex, atlas: 4, lit: true });
-    this.sparks = new ParticleSystem(scene, { max: 800, texture: this.glow, blending: THREE.AdditiveBlending, stretch: true });
+    this.smoke = new ParticleSystem(scene, { max: 600, texture: this.smokeTex, atlas: 4, lit: true });
+    this.dust = new ParticleSystem(scene, { max: 600, texture: this.smokeTex, atlas: 4, lit: true });
+    this.sparks = new ParticleSystem(scene, { max: 500, texture: this.glow, blending: THREE.AdditiveBlending, stretch: true });
     this.flashes = new ParticleSystem(scene, { max: 96, texture: muzzleFlashAtlas(), atlas: 2, blending: THREE.AdditiveBlending });
-    this.debris = new ParticleSystem(scene, { max: 500, texture: this.glow, lit: true });
-    this.blood = new ParticleSystem(scene, { max: 200, texture: this.smokeTex, atlas: 4 });
-    this.fire = new ParticleSystem(scene, { max: 400, texture: this.smokeTex, atlas: 4, blending: THREE.AdditiveBlending });
-    this.heat = new ParticleSystem(scene, { max: 120, texture: this.smokeTex, atlas: 4, blending: THREE.AdditiveBlending });
+    this.debris = new ParticleSystem(scene, { max: 300, texture: this.glow, lit: true });
+    this.blood = new ParticleSystem(scene, { max: 100, texture: this.smokeTex, atlas: 4 });
+    this.fire = new ParticleSystem(scene, { max: 250, texture: this.smokeTex, atlas: 4, blending: THREE.AdditiveBlending });
+    this.heat = new ParticleSystem(scene, { max: 80, texture: this.smokeTex, atlas: 4, blending: THREE.AdditiveBlending });
 
     // Tracers: one instanced ribbon pool, one shader, hard cap 320.
     this.tracerTex = tracerTex();
@@ -561,19 +561,19 @@ export class Effects {
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, roughness: rough, metalness: metal,
     });
     this.decals = {
-      concrete: new DecalPool(scene, decalMat(holeC), 220, [0.07, 0.11], 2),
-      metal: new DecalPool(scene, decalMat(holeM, 0.4, 0.8), 120, [0.04, 0.06], 2),
-      wood: new DecalPool(scene, decalMat(holeW), 120, [0.05, 0.08], 2),
+      concrete: new DecalPool(scene, decalMat(holeC), 150, [0.07, 0.11], 2),
+      metal: new DecalPool(scene, decalMat(holeM, 0.4, 0.8), 80, [0.04, 0.06], 2),
+      wood: new DecalPool(scene, decalMat(holeW), 80, [0.05, 0.08], 2),
       blood: new DecalPool(scene, new THREE.MeshStandardMaterial({
         map: bloodTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 0.3,
       }), 0, [0.4, 0.9]),
       scorch: new DecalPool(scene, new THREE.MeshStandardMaterial({
         map: scorchTex(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, roughness: 1,
-      }), 20, [2.5, 3.5]),
+      }), 15, [2.5, 3.5]),
     };
     // The blood decal pool is disabled (0) but the class clamps to at least one instance; keep it empty/drawn zero.
     this.decals.blood.mesh.count = 0;
-    this.shells = new ShellPool(scene, game.physics, game.audio, 140);
+    this.shells = new ShellPool(scene, game.physics, game.audio, 100);
 
     // Pool of point lights for muzzle flashes / explosions (fixed count to avoid shader recompiles).
     this.lights = [];
@@ -589,6 +589,7 @@ export class Effects {
     this.q = fxQuality(game.settings);
     this.particleScale = 1;
     this.smokeScale = 1;
+    this.intensity = 1;
     this.applySettings();
   }
 
@@ -598,6 +599,7 @@ export class Effects {
     const q = this.q = fxQuality(s);
     this.particleScale = q.particles;
     this.smokeScale = q.smoke;
+    this.intensity = Math.max(0, Math.min(1.5, s.fxIntensity ?? 1));
     this.activeLights = Math.min(this.lights.length, q.lights);
     this.tracers?.setMax(q.tracers);
     const n = q.decals;
@@ -759,14 +761,14 @@ export class Effects {
     if (surface === 'flesh') {
       // Stylised, age-appropriate hit puff (no blood): a warm kinetic flash + neutral dust.
       this.flashes.spawn({ x: p.x, y: p.y, z: p.z, life: 0.05, size0: 0.16, size1: 0.04, color: [2.6, 2.1, 1.4] });
-      for (let i = 0; i < Math.max(1, Math.round(4 * ps)); i++) {
+      for (let i = 0; i < Math.max(1, Math.round(2 * ps)); i++) {
         this.sparks.spawn({
           x: p.x, y: p.y, z: p.z,
           vx: (dir?.x ?? 0) * rand(1, 3) + rand(-1, 1), vy: rand(0, 2), vz: (dir?.z ?? 0) * rand(1, 3) + rand(-1, 1),
           life: rand(0.18, 0.35), size0: 0.012, alpha: 0.9, color: [2.2, 1.8, 1.1], gravity: 2, drag: 3,
         });
       }
-      for (let i = 0; i < Math.max(1, Math.round(3 * ps)); i++) {
+      for (let i = 0; i < Math.max(1, Math.round(2 * ps)); i++) {
         this.dust.spawn({
           x: p.x, y: p.y, z: p.z, vx: rand(-0.4, 0.4), vy: rand(0, 0.6), vz: rand(-0.4, 0.4),
           life: rand(0.3, 0.55), size0: 0.05, size1: 0.28, alpha: 0.22, color: [0.72, 0.7, 0.66], drag: 4,
@@ -778,7 +780,7 @@ export class Effects {
     const decal = this.decals[surface] || this.decals.concrete;
     if (surface === 'glass') {
       decal.add(p, n, 0.05);
-      for (let i = 0; i < Math.max(2, Math.round(9 * ps)); i++) {
+      for (let i = 0; i < Math.max(2, Math.round(5 * ps)); i++) {
         this.debris.spawn({
           x: p.x, y: p.y, z: p.z, vx: refl.x * rand(1, 3) + rand(-1.4, 1.4), vy: rand(0.2, 2.4), vz: refl.z * rand(1, 3) + rand(-1.4, 1.4),
           life: rand(0.5, 1.1), size0: rand(0.01, 0.02), alpha: 0.9, color: [0.82, 0.9, 0.94], gravity: 9.8, drag: 0.5, collide: this._floorAt(p),
@@ -789,7 +791,7 @@ export class Effects {
     } else if (surface === 'dirt') this.decals.concrete.add(p, n, 0.05);
 
     const floor = n.y > 0.7 ? p.y + 0.01 : this._floorAt(p);
-    const puffs = Math.max(1, Math.round(C.puffs * ps));
+    const puffs = Math.max(1, Math.round(C.puffs * ps * 0.6));
     for (let i = 0; i < puffs; i++) {
       const s = rand(0.6, 2.4) * C.puffSpeed;
       this.dust.spawn({
@@ -799,17 +801,17 @@ export class Effects {
       });
     }
     if (surface === 'dirt' || surface === 'foliage') {
-      for (let i = 0; i < Math.max(1, Math.round(3 * ps)); i++) this.dust.spawn({ x: p.x, y: p.y + 0.02, z: p.z, vx: rand(-0.4, 0.4), vy: rand(2, 4), vz: rand(-0.4, 0.4), life: rand(0.5, 0.9), size0: 0.06, size1: 0.35, alpha: 0.5, color: C.color, drag: 3, gravity: 5 });
+      for (let i = 0; i < Math.max(1, Math.round(2 * ps)); i++) this.dust.spawn({ x: p.x, y: p.y + 0.02, z: p.z, vx: rand(-0.4, 0.4), vy: rand(2, 4), vz: rand(-0.4, 0.4), life: rand(0.5, 0.9), size0: 0.06, size1: 0.35, alpha: 0.5, color: C.color, drag: 3, gravity: 5 });
     }
     if (surface === 'water') {
-      for (let i = 0; i < Math.max(2, Math.round(10 * ps)); i++) {
+      for (let i = 0; i < Math.max(2, Math.round(6 * ps)); i++) {
         this.dust.spawn({
           x: p.x, y: p.y, z: p.z, vx: rand(-1.2, 1.2), vy: rand(1.8, 4.5), vz: rand(-1.2, 1.2),
           life: rand(0.35, 0.7), size0: 0.05, size1: 0.22, alpha: 0.55, color: [0.7, 0.8, 0.86], drag: 2.5, gravity: 9.8,
         });
       }
     }
-    const chips = Math.max(0, Math.round(C.chips * ps));
+    const chips = Math.max(0, Math.round(C.chips * ps * 0.6));
     for (let i = 0; i < chips; i++) {
       const s = rand(1.5, 4.5);
       this.debris.spawn({
@@ -818,7 +820,7 @@ export class Effects {
         life: rand(0.6, 1.3), size0: rand(0.01, 0.022) * C.chipSize, alpha: 1, color: C.chip, gravity: 9.8, drag: 0.6, collide: floor,
       });
     }
-    const sparkBase = surface === 'metal' ? 8 + ((Math.random() * 6) | 0) : (surface === 'concrete' || surface === 'brick') && Math.random() < 0.3 ? 3 : 0;
+    const sparkBase = surface === 'metal' ? 5 + ((Math.random() * 4) | 0) : (surface === 'concrete' || surface === 'brick') && Math.random() < 0.2 ? 2 : 0;
     const sparks = Math.round(sparkBase * ps);
     for (let i = 0; i < sparks; i++) {
       const s = rand(3, 10);

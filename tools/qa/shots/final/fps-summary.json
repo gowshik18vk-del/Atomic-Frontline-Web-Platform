@@ -1,0 +1,39 @@
+{
+  "timestamp": "2026-11-24T06:49:36.948Z",
+  "fpsResults": [
+    {
+      "quality": "Low",
+      "avgFps": 22.7,
+      "minFps": 14,
+      "maxDraws": 410,
+      "passed": false,
+      "frameCount": 27
+    },
+    {
+      "quality": "Medium",
+      "avgFps": 19.1,
+      "minFps": 6,
+      "maxDraws": 250,
+      "passed": false,
+      "frameCount": 22
+    },
+    {
+      "quality": "High",
+      "avgFps": 22,
+      "minFps": 13,
+      "maxDraws": 268,
+      "passed": false,
+      "frameCount": 29
+    },
+    {
+      "quality": "Ultra",
+      "avgFps": 13.4,
+      "minFps": 2,
+      "maxDraws": 233,
+      "passed": false,
+      "frameCount": 22
+    }
+  ],
+  "consoleErrors": [],
+  "overallPass": false
+}

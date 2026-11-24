@@ -89,6 +89,17 @@ service cloud.firestore {
         && request.resource.data.displayName.size() >= 3
         && request.resource.data.displayName.size() <= 20
         && request.resource.data.avatar in ['recon', 'vanguard', 'phantom', 'sentinel'];
+
+      // Custom HUD layouts. Only the owner may read or write them; the payload is a plain map so a
+      // malformed document can never execute anything (the client validates it again on load).
+      match /hudLayouts/{layoutId} {
+        allow read: if signedIn() && request.auth.uid == uid;
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['layout', 'version', 'updatedAt'])
+          && request.resource.data.layout is map
+          && request.resource.data.version is number;
+        allow delete: if signedIn() && request.auth.uid == uid;
+      }
     }
 
     match /friends/{uid}/list/{friendUid} {

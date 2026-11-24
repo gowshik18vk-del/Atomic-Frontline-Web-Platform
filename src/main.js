@@ -3,10 +3,13 @@ import '@fontsource/rajdhani/600.css';
 import '@fontsource/rajdhani/700.css';
 import '@fontsource/barlow-condensed/600.css';
 import './ui/hud.css';
+import './ui/hud_editor.css';
 import { Game } from './game/Game.js';
 import { Multiplayer } from './game/Multiplayer.js';
 import { Menu, loadSettings, saveSettings } from './ui/Menu.js';
 import { TouchControls } from './ui/TouchControls.js';
+import { HudEditor } from './ui/HudEditor.js';
+import { HudLayoutService } from './services/hudLayoutService.js';
 import pkg from '../package.json';
 
 const settings = loadSettings();
@@ -250,6 +253,13 @@ async function boot() {
   game.touchControls = new TouchControls(game);
   const menu = new Menu(game);
   game.menu = menu;
+
+  // Custom HUD editor. It runs with the normal OS cursor and restores the match state on close.
+  const hudEditor = new HudEditor({ game, manager: game.hudLayout });
+  game.hudEditor = hudEditor;
+  // Cloud sync for layouts (only active when the player is signed in).
+  game.hudLayout.attachCloud(HudLayoutService, null);
+
   menu.open(false);
   game.perf?.mark('menu ready');
 
@@ -313,6 +323,14 @@ async function boot() {
     }
   };
 
+  // The virtual cursor only exists while the pointer is locked and the match is live; if the browser
+  // refuses to keep the lock (or the player exits it), the cursor falls back to the real OS arrow.
+  game.input.onCursorChange = (active, reason) => {
+    if (!active) { game.virtualCursor?.hide(); return; }
+    if (reason === 'blur' || reason === 'hidden') { game.virtualCursor?.hide(); return; }
+    game.virtualCursor?.show();
+  };
+
   canvas.addEventListener('click', () => {
     if (game.input.touchActive) return;
     if (game.started) {
@@ -320,6 +338,53 @@ async function boot() {
       if (!game.input.locked) game.input.lock();
     }
   });
+
+  // The HUD editor closes back into the match (or the lobby). Pointer lock is re-requested on the next
+  // user gesture, because browsers refuse an immediate re-lock without one.
+  hudEditor.onClose = () => {
+    if (game.started) {
+      game.paused = false;
+      if (!game.input.locked && !game.input.touchActive) {
+        // The browser may refuse an immediate re-lock (it needs a fresh user gesture), so the HUD shows
+        // a "click to resume" prompt until the player clicks.
+        game.hud?.setResumePrompt(true);
+      }
+    } else {
+      menu.open(false);
+    }
+  };
+
+  // "Click to resume": shown when the browser refused to re-acquire pointer lock without a fresh gesture.
+  const resumeOnClick = () => {
+    if (!game.hud?.root.querySelector('#resumePrompt')) return;
+    if (game.hud.root.querySelector('#resumePrompt').style.display !== 'block') return;
+    game.hud.setResumePrompt(false);
+    if (game.started) { game.paused = false; if (!game.input.locked) game.input.lock(); }
+  };
+  document.addEventListener('mousedown', resumeOnClick, true);
+
+  // Esc opens the pause menu with the normal OS cursor. The browser also exits pointer lock on Esc, which
+  // fires `onLockChange`; this explicit handler makes the behaviour deterministic (and works even when the
+  // virtual cursor is active, where the lock is still held).
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (game.hudEditor?.open) { game.hudEditor.hide(); return; }
+    if (game.virtualCursor?.active) {
+      // Esc dismisses the summoned cursor first; a second Esc opens the pause menu.
+      game.input.dismissCursor();
+      return;
+    }
+    if (!game.started) return;
+    if (menu.isOpen) {
+      // The pause menu is already up: Esc resumes the match.
+      if (game.paused) { menu.close(); game.paused = false; if (!game.input.locked && !game.input.touchActive) game.input.lock(); }
+      return;
+    }
+    game.paused = true;
+    game.input.dismissCursor();
+    game.input.unlock();
+    menu.open(true);
+  }, true);
 
   addEventListener('beforeunload', () => saveSettings(settings));
 

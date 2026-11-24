@@ -89,10 +89,10 @@ export function fxFor(stats) {
 
 /** Quality budgets. `particles` multiplies every impact/ambient particle count. */
 export const FX_QUALITY = [
-  { name: 'Low', tracers: 96, particles: 0.45, decals: 48, casings: 20, lights: 2, smoke: 0.55, flashSprites: 1, lightScale: 0.6 },
-  { name: 'Medium', tracers: 180, particles: 0.72, decals: 80, casings: 40, lights: 3, smoke: 0.8, flashSprites: 2, lightScale: 0.85 },
-  { name: 'High', tracers: 300, particles: 1.0, decals: 120, casings: 80, lights: 4, smoke: 1.0, flashSprites: 2, lightScale: 1.0 },
-  { name: 'Ultra', tracers: 300, particles: 1.3, decals: 180, casings: 110, lights: 4, smoke: 1.25, flashSprites: 3, lightScale: 1.15 },
+  { name: 'Low', tracers: 96, particles: 0.35, decals: 48, casings: 20, lights: 2, smoke: 0.45, flashSprites: 1, lightScale: 0.5 },
+  { name: 'Medium', tracers: 180, particles: 0.55, decals: 80, casings: 40, lights: 3, smoke: 0.65, flashSprites: 2, lightScale: 0.75 },
+  { name: 'High', tracers: 240, particles: 0.75, decals: 100, casings: 60, lights: 3, smoke: 0.85, flashSprites: 2, lightScale: 0.9 },
+  { name: 'Ultra', tracers: 300, particles: 1.0, decals: 140, casings: 80, lights: 4, smoke: 1.1, flashSprites: 3, lightScale: 1.0 },
 ];
 
 export function fxQuality(settings) {

@@ -30,7 +30,11 @@ export class FPCamera {
     this.curve = [0, 0, 0, 0, 0, 0]; // dx, dy, dz, pitch, yaw, roll (camera space, already scaled)
   }
 
-  addTrauma(t) { this.trauma = Math.min(1, this.trauma + t); }
+  addTrauma(t) {
+    if (this.settings.fxShake === false) return;
+    const k = clamp(this.settings.fxIntensity ?? 1, 0, 1.6);
+    this.trauma = Math.min(1, this.trauma + t * k);
+  }
 
   addKick(pitch, yaw, roll) { this.kick.impulse(pitch, yaw, roll); }
 

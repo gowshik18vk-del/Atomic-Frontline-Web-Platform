@@ -5,7 +5,7 @@ import { DIFFICULTY } from '../game/bots/Bot.js';
 import { MEDALS, medalSvg } from './HUD.js';
 import { runBenchmark } from '../render/Benchmark.js';
 import { auth, AVATARS, checkNicknameAvailable, createPlayerProfile, createPlayerProfileSafe, endSession, firebaseConfigured, firebaseCredentialError, loadPlayerProfile, prepareAuth, saveLoginTime, savePlayerProgress, savePlayerSettings, startProviderSignIn, watchAuth } from '../auth/firebase.js';
-import { applyWeaponSkin, EVENT_SKINS, Progression, SPIN_COST } from '../game/Progression.js';
+import { applyWeaponSkin, EVENT_OUTFITS, EVENT_SKINS, Progression, SPIN_COST } from '../game/Progression.js';
 import { EconomyService, FriendsService, PresenceService, RoomService, SquadService } from '../services/firebaseServices.js';
 import { HudLayoutService } from '../services/hudLayoutService.js';
 import { LOBBY_CONFIG, isBattleRoyaleMap } from '../config/lobby.js';
@@ -107,6 +107,7 @@ export class Menu {
     this._squadUnsubscribe = null;
     this.socialNotice = '';
     this.activeDrawer = null; // 'squad' | 'friends' | 'mode' | null
+    this.eventsTab = 'draw';
     this.armoryTab = 'primary'; // 'primary' | 'secondary'
 
     this.el = h(`<div class="menu" id="menu">
@@ -305,6 +306,7 @@ export class Menu {
     this.authState = 'authenticated';
     this.authMessage = '';
     this.game.lobby?.setProfile(guestProfile);
+    this.game.lobby?.setOutfit(this.progression.data.equippedOutfit);
     this.game.multiplayer?.setIdentity('guest-token', guestProfile, 'guest');
     this.page = 'home';
     this.renderPage();
@@ -342,6 +344,8 @@ export class Menu {
     if (cloudProfile) {
       this.progression.data.ruby = Number(cloudProfile.ruby) || 0;
       this.progression.data.ownedSkins = Array.isArray(cloudProfile.ownedSkins) ? cloudProfile.ownedSkins : [];
+      this.progression.data.ownedOutfits = Array.isArray(cloudProfile.ownedOutfits) ? cloudProfile.ownedOutfits : [];
+      this.progression.data.equippedOutfit = this.progression.data.ownedOutfits.includes(cloudProfile.equippedOutfit) ? cloudProfile.equippedOutfit : null;
       this.progression.data.pity = Number(cloudProfile.pity) || 0;
       this.progression.data.lastFreeSpin = cloudProfile.lastFreeDraw || '';
       this.progression._save();
@@ -371,6 +375,7 @@ export class Menu {
       saveSettings(this.s);
     }
     this.game.lobby?.setProfile(normalized);
+    this.game.lobby?.setOutfit(this.progression.data.equippedOutfit);
     this.game.multiplayer?.setIdentity(this.authToken, normalized, 'firebase');
     this._startCloudSocial(user);
     if (user?.uid) {
@@ -459,6 +464,9 @@ export class Menu {
     this.el.classList.remove('on');
     this._stopGunPreview();
     this.game.lobby?.show(false);
+    if (this.game.level?.group) {
+      this.game.level.group.visible = true;
+    }
   }
   get isOpen() { return this.el.classList.contains('on'); }
 
@@ -487,6 +495,8 @@ export class Menu {
       this.game.hudEditor?.show();
     } else if (act === 'login') {
       this.page = 'login'; this.renderPage();
+    } else if (act === 'events-draw') {
+      this.page = 'events'; this.eventsFocus = 'draw'; this.renderPage();
     } else if (act === 'leave') {
       g.started = false; g.hud.show(false); g.match.state = 'idle';
       this.open(false, 'home');
@@ -504,8 +514,11 @@ export class Menu {
     this.el.classList.toggle('is-armory-screen', this.page === 'gunsmith');
     this.el.classList.toggle('is-auth-screen', this.page === 'login' || this.page === 'create-profile');
 
-    // CRITICAL: Ensure 3D lobby depot scene is ONLY visible during the home lobby
+    // CRITICAL: Ensure 3D lobby depot scene is ONLY visible during the home lobby, hiding map props
     this.game.lobby?.show(isHomeLobby);
+    if (this.game.level?.group) {
+      this.game.level.group.visible = !isHomeLobby;
+    }
 
     if (this.page !== 'gunsmith') this._stopGunPreview();
 
@@ -527,6 +540,10 @@ export class Menu {
       m.innerHTML = fn.call(this);
     }
     this.bindPage();
+    if (this.page === 'events' && this.eventsFocus === 'draw') {
+      this.eventsFocus = null;
+      requestAnimationFrame(() => this.main.querySelector('#event-draw')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    }
   }
 
   pauseHtml() {
@@ -734,6 +751,8 @@ export class Menu {
         <div class="ff-viewport-hint">${ICONS.rotate} <span>DRAG TO ROTATE OPERATOR</span></div>
       </div>
 
+      ${this._nightglassArrivalHtml()}
+
       <!-- LEFT NAVIGATION TILES (5-Button Stack Matching Reference) -->
       <nav class="ff-left-nav-stack" aria-label="Lobby Navigation">
         <button type="button" class="ff-nav-tile" data-act="events" title="Requisition Shop">
@@ -752,9 +771,9 @@ export class Menu {
           <span class="ff-tile-ico">${ICONS.trophy}</span>
           <span class="ff-tile-label">RANKED</span>
         </button>
-        <button type="button" class="ff-nav-tile" data-act="events" title="Lucky Royale Wheel">
+        <button type="button" class="ff-nav-tile" data-act="events-draw" title="Open the Nightglass field draw">
           <span class="ff-tile-ico">${ICONS.gift}</span>
-          <span class="ff-tile-label">LUCKY ROYALE</span>
+          <span class="ff-tile-label">FIELD DRAW</span>
         </button>
       </nav>
 
@@ -799,17 +818,6 @@ export class Menu {
         </div>
       </aside>
 
-      <!-- CENTER PODIUM CONTROLS (Over the Concentric Glowing Rings) -->
-      <div class="ff-podium-controls">
-        <div class="ff-podium-mode-pills">
-          <button type="button" class="ff-podium-pill ${partyMode === 'br' ? 'active' : ''}" data-party-mode="br">BATTLE ROYALE</button>
-          <button type="button" class="ff-podium-pill ${partyMode === 'tdm' ? 'active' : ''}" data-party-mode="tdm">STRIKE SQUAD</button>
-        </div>
-        <button type="button" class="ff-podium-start-btn" data-party-start-btn>
-          <strong>${isHost ? 'START' : (isReady ? 'READY' : 'PREPARING')}</strong>
-        </button>
-      </div>
-
       <!-- BOTTOM ACTION DOCK -->
       <footer class="ff-bottom-action-dock">
         <div class="ff-dock-comms">
@@ -822,6 +830,7 @@ export class Menu {
         </div>
 
         <div class="ff-dock-right-action">
+          <button type="button" class="ff-map-open-btn" data-toggle-modal="mode">${ICONS.map} <span>MODE &amp; MAP</span></button>
           <div class="ff-dock-mode-pills">
             <button type="button" class="ff-dock-mode-pill ${partyMode === 'br' ? 'active' : ''}" data-party-mode="br">BATTLE ROYALE</button>
             <button type="button" class="ff-dock-mode-pill ${partyMode === 'tdm' ? 'active' : ''}" data-party-mode="tdm">STRIKE SQUAD</button>
@@ -992,6 +1001,21 @@ export class Menu {
         </div>
       </div>
     </section>`;
+  }
+
+  _nightglassArrivalHtml() {
+    let shouldShow = false;
+    try {
+      shouldShow = !sessionStorage.getItem('af.nightglass.arrival.seen');
+      if (shouldShow) sessionStorage.setItem('af.nightglass.arrival.seen', '1');
+    } catch { shouldShow = false; }
+    if (!shouldShow) return '';
+    return `<aside class="nightglass-arrival" role="status" aria-label="New Operation Nightglass event">
+      <div class="arrival-mark">${ICONS.gift}</div>
+      <div class="arrival-copy"><small>NEW FIELD EVENT · LIMITED REQUISITION</small><strong>OPERATION NIGHTGLASS</strong><span>Ironveil KR-47 · Nightglass Recon kit · daily free draw</span></div>
+      <button type="button" class="arrival-open" data-act="events-draw">VIEW EVENT</button>
+      <button type="button" class="arrival-dismiss" data-dismiss-nightglass aria-label="Dismiss event banner">${ICONS.close}</button>
+    </aside>`;
   }
 
   gunsmithHtml() {
@@ -1187,24 +1211,36 @@ export class Menu {
     const trackDay = today ? (d.loginStreak || 1) : (d.loginStreak ? (d.loginStreak % 7) + 1 : 1);
     const skins = Object.values(EVENT_SKINS).map((skin) => {
       const owned = d.ownedSkins.includes(skin.id), equipped = d.equippedSkins[skin.weapon] === skin.id;
-      const loginDay = skin.id === 'redline_ak' ? 1 : 7;
-      return `<article class="operation-skin" style="--skin-accent:${skin.color}"><div class="skin-mark">◆</div><div class="skin-copy"><small>${skin.rarity} ARMORY ISSUE · ${esc(skin.weaponName)}</small><h3>${esc(skin.name)}</h3><p>${esc(skin.perk)}</p></div><button type="button" data-equip-skin="${skin.id}" ${!owned || equipped || loadoutLocked ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : loadoutLocked ? 'LOADOUT LOCKED' : owned ? 'EQUIP' : `DAY ${loginDay} LOGIN REWARD`}</button></article>`;
+      const source = skin.id === 'redline_ak' ? 'DAY 1 LOGIN REWARD' : skin.id === 'longwatch_awm' ? 'DAY 7 LOGIN REWARD' : 'FIELD DRAW REWARD';
+      return `<article class="operation-skin" style="--skin-accent:${skin.color}"><div class="skin-mark">◆</div><div class="skin-copy"><small>${skin.rarity} ARMORY ISSUE · ${esc(skin.weaponName)}</small><h3>${esc(skin.name)}</h3><p>${esc(skin.perk)}</p></div><button type="button" data-equip-skin="${skin.id}" ${!owned || equipped || loadoutLocked ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : loadoutLocked ? 'LOADOUT LOCKED' : owned ? 'EQUIP' : source}</button></article>`;
+    }).join('');
+    const outfits = Object.values(EVENT_OUTFITS).map((outfit) => {
+      const owned = d.ownedOutfits.includes(outfit.id), equipped = d.equippedOutfit === outfit.id;
+      return `<article class="operation-skin outfit-reward" style="--skin-accent:${outfit.color}"><div class="skin-mark">⬡</div><div class="skin-copy"><small>${outfit.rarity} OPERATOR KIT · COSTUME</small><h3>${esc(outfit.name)}</h3><p>${esc(outfit.perk)}</p></div><button type="button" data-equip-outfit="${outfit.id}" ${!owned || equipped ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : owned ? 'EQUIP' : 'FIELD DRAW REWARD'}</button></article>`;
     }).join('');
     const freeSpin = p.canFreeSpin();
     return `<section class="operations-page">
       <div class="screen-back-bar">
         <button type="button" class="armory-back-btn" data-act="home">${ICONS.back} <span>LOBBY</span></button>
-        <h2>OPERATION REDLINE & LUCKY SPIN</h2>
+        <h2>FIELD OPERATIONS</h2>
       </div>
-      <header class="operations-head"><div><small>ATOMIC FRONTLINE · FIELD PROGRAM</small><h1>OPERATION <b>REDLINE</b></h1><p>Earn 15 Ruby per offline elimination, +5 for a headshot, up to 300 daily. Maintain your login streak and draw from the armory.</p></div><div class="operations-balance"><small>RUBY BALANCE</small><b>◆ ${formatCurrency(d.ruby)}</b></div></header>
+      <header class="operations-head"><div><small>ATOMIC FRONTLINE · CURRENT FIELD EVENT</small><h1>OPERATION <b>NIGHTGLASS</b></h1><p>Earn Ruby in offline combat, keep your requisition streak, and draw for the Nightglass Recon kit or Ironveil KR-47.</p></div><div class="operations-balance"><small>RUBY BALANCE</small><b>◆ ${formatCurrency(d.ruby)}</b></div></header>
+      <nav class="event-section-tabs" aria-label="Field operations sections">
+        <button type="button" class="${this.eventsTab === 'draw' ? 'active' : ''}" data-event-tab="draw">FIELD DRAW</button><button type="button" class="${this.eventsTab === 'trials' ? 'active' : ''}" data-event-tab="trials">WEAPON TRIALS</button><button type="button" class="${this.eventsTab === 'operations' ? 'active' : ''}" data-event-tab="operations">OPERATIONS</button><button type="button" class="${this.eventsTab === 'store' ? 'active' : ''}" data-event-tab="store">RUBY STORE <small>PREVIEW</small></button>
+      </nav>
+      <section class="nightglass-feature" aria-label="Operation Nightglass event">
+        <div class="nightglass-copy"><span class="nightglass-label"><i></i> ACTIVE FIELD EVENT</span><h2>NIGHTGLASS <b>DEPLOYMENT</b></h2><p>Recover the new Ironveil weapon finish and Nightglass Recon uniform from the earned-currency draw. No paid spins or premium currency.</p><button type="button" class="nightglass-cta" data-act="events-draw">OPEN FIELD DRAW ${ICONS.play}</button></div>
+        <div class="nightglass-reward-preview"><div><small>POWER FINISH</small><b>IRONVEIL · KR-47</b><span>4% faster reload cycle</span></div><div><small>OPERATOR KIT</small><b>NIGHTGLASS RECON</b><span>Slate uniform · cosmetic</span></div></div>
+      </section>
       <div class="operations-grid">
-        <section class="card operation-track"><div class="operation-title"><div><small>RECURRING FIELD PROGRAM</small><h2>LOGIN REQUISITION</h2></div><span>${d.loginStreak} DAY STREAK</span></div><p class="operation-note">Rewards are issued once per UTC day when you sign in. Keep a seven-day streak to receive both weapon skins.</p><div class="login-reward-track">${rewards.map((reward, i) => {
+        <section class="card operation-track" id="event-requisition"><div class="operation-title"><div><small>RECURRING FIELD PROGRAM</small><h2>LOGIN REQUISITION</h2></div><span>${d.loginStreak} DAY STREAK</span></div><p class="operation-note">Rewards are issued once per UTC day when you sign in. Keep a seven-day streak to receive both weapon skins.</p><div class="login-reward-track">${rewards.map((reward, i) => {
           const day = i + 1, complete = today && day <= d.loginStreak, active = day === trackDay;
           return `<div class="login-reward ${complete ? 'complete' : ''} ${active ? 'current' : ''}"><small>DAY ${day}</small><b>${day === 1 || day === 7 ? '◇' : '◆'}</b><span>${esc(reward)}</span><i>${complete ? 'ISSUED' : active && today ? 'TODAY · ISSUED' : 'LOCKED'}</i></div>`;
         }).join('')}</div><div class="login-reward-status">${today ? 'TODAY’S REQUISITION HAS BEEN ISSUED.' : 'SIGN IN TO START OR CONTINUE YOUR STREAK.'}</div></section>
-        <section class="card operation-spin"><div class="operation-title"><div><small>ARMORY DRAW · EARNED CURRENCY ONLY</small><h2>SUPPLY SPIN</h2></div><span>◆ ${SPIN_COST} / DRAW</span></div><div class="spin-display"><div class="spin-emblem">AF</div><div><b>REDLINE ARMORY</b><small>Two field-tested weapon finishes · tactical sidegrades</small></div></div><div class="spin-odds"><span>50% <b>+50 Ruby</b></span><span>30% <b>+125 Ruby</b></span><span>15% <b>+250 Ruby</b></span><span>2% <b>KR-47 skin</b></span><span>2% <b>WM-338 skin</b></span><span>1% <b>+1,000 Ruby</b></span></div><div class="spin-guarantee">A weapon skin is guaranteed within 10 draws. Duplicate skins convert to 500 Ruby.</div>${this.eventNotice ? `<div class="spin-result" role="status">${esc(this.eventNotice)}</div>` : ''}<div class="spin-actions"><button type="button" class="operation-button secondary" data-event-spin="free" ${!freeSpin ? 'disabled' : ''}>${freeSpin ? 'DAILY FREE DRAW' : 'FREE DRAW USED'}</button><button type="button" class="operation-button" data-event-spin="ruby" ${d.ruby < SPIN_COST ? 'disabled' : ''}>DRAW · ${SPIN_COST} RUBY</button></div></section>
+        <section class="card operation-spin" id="event-draw"><div class="operation-title"><div><small>NIGHTGLASS EVENT · EARNED CURRENCY ONLY</small><h2>FIELD DRAW</h2></div><span>◆ ${SPIN_COST} / DRAW</span></div><div class="spin-display"><div class="event-wheel" aria-hidden="true"><span>AF</span></div><div><b>NIGHTGLASS ARMORY</b><small>Weapon finishes and a complete operator uniform</small></div></div><div class="spin-odds"><span>50% <b>+50 Ruby</b></span><span>30% <b>+125 Ruby</b></span><span>15% <b>+250 Ruby</b></span><span>1.5% <b>Redline · KR-47</b></span><span>1.5% <b>Longwatch · WM-338</b></span><span>1.5% <b>Ironveil · KR-47</b></span><span>0.3% <b>Nightglass Recon kit</b></span><span>0.2% <b>+1,000 Ruby</b></span></div><div class="spin-guarantee">A new event item is guaranteed within 10 draws. Duplicate items convert to 500 Ruby.</div>${this.eventNotice ? `<div class="spin-result" role="status">${esc(this.eventNotice)}</div>` : ''}<div class="spin-actions"><button type="button" class="operation-button secondary" data-event-spin="free" ${!freeSpin ? 'disabled' : ''}>${freeSpin ? 'DAILY FREE DRAW' : 'FREE DRAW USED'}</button><button type="button" class="operation-button" data-event-spin="ruby" ${d.ruby < SPIN_COST ? 'disabled' : ''}>DRAW · ${SPIN_COST} RUBY</button></div></section>
       </div>
-      <section class="card operation-armory"><div class="operation-title"><div><small>OWNED ITEMS · GUNSMITH</small><h2>FIELD SKINS</h2></div><span>${d.ownedSkins.length} / ${Object.keys(EVENT_SKINS).length} UNLOCKED</span></div><div class="operation-skins">${skins}</div><p class="operation-fairplay">Skin bonuses apply in offline matches only. Online Ruby payouts stay disabled until match results can be verified.</p></section>
+      <section class="card operation-armory" id="event-armory"><div class="operation-title"><div><small>REWARDS · GUNSMITH</small><h2>WEAPON TRIALS & FIELD ITEMS</h2></div><span>${d.ownedSkins.length + d.ownedOutfits.length} / ${Object.keys(EVENT_SKINS).length + Object.keys(EVENT_OUTFITS).length} UNLOCKED</span></div><p class="operation-note">Complete the login requisition and test new weapon finishes. Item powers remain small offline sidegrades.</p><div class="operation-skins">${skins}${outfits}</div><p class="operation-fairplay">The Nightglass uniform is cosmetic; online weapon bonuses remain disabled.</p></section>
+      <section class="card ruby-store-preview" id="ruby-store"><div class="operation-title"><div><small>PROPOSED PRICING · PREVIEW ONLY</small><h2>RUBY RESERVE</h2></div><span>PAYMENTS NOT CONNECTED</span></div><p class="operation-note">Example INR prices for review. No purchase will be made from this screen.</p><div class="ruby-packs"><article><small>FIELD PACK</small><b>100 RUBY</b><span>₹19 · proposed</span><button type="button" disabled>PREVIEW</button></article><article><small>OPERATIVE PACK</small><b>500 RUBY</b><span>₹79 · proposed</span><button type="button" disabled>PREVIEW</button></article><article><small>MISSION PACK</small><b>1,200 RUBY</b><span>₹149 · proposed</span><button type="button" disabled>PREVIEW</button></article><article><small>COMMAND PACK</small><b>3,000 RUBY</b><span>₹299 · proposed</span><button type="button" disabled>PREVIEW</button></article></div><div class="membership-proposals"><article><small>7-DAY REQUISITION · PROPOSAL</small><b>WEEKLY MEMBERSHIP</b><span>₹49 · 25 Ruby claimed each day · 175 total</span><button type="button" disabled>PREVIEW ONLY</button></article><article><small>30-DAY REQUISITION · PROPOSAL</small><b>MONTHLY MEMBERSHIP</b><span>₹149 · 30 Ruby claimed each day · 900 total</span><button type="button" disabled>PREVIEW ONLY</button></article></div><p class="operation-fairplay">Proposed Ruby values and prices are for approval only. Membership claims do not roll over; no auto-renewal is proposed.</p></section>
     </section>`;
   }
 
@@ -1322,6 +1358,14 @@ export class Menu {
 
   bindPage() {
     const m = this.main, s = this.s, g = this.game;
+
+    m.querySelectorAll('[data-dismiss-nightglass]').forEach((button) => button.addEventListener('click', () => button.closest('.nightglass-arrival')?.remove()));
+    m.querySelectorAll('[data-event-tab]').forEach((button) => button.addEventListener('click', () => {
+      const section = { draw: '#event-draw', trials: '#event-armory', operations: '#event-requisition', store: '#ruby-store' }[button.dataset.eventTab];
+      this.eventsTab = button.dataset.eventTab;
+      m.querySelectorAll('[data-event-tab]').forEach((tab) => tab.classList.toggle('active', tab === button));
+      m.querySelector(section)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    }));
 
     if (this.page === 'gunsmith') {
       this._mountGunPreview(this.gsWeapon || s.loadout.primary);
@@ -1595,6 +1639,8 @@ export class Menu {
             result = await EconomyService.draw(useFree);
             this.progression.data.ruby = Number(result.ruby) || 0;
             this.progression.data.ownedSkins = result.ownedSkins || [];
+            this.progression.data.ownedOutfits = result.ownedOutfits || [];
+            this.progression.data.equippedOutfit = result.equippedOutfit || null;
             this.progression.data.pity = Number(result.pity) || 0;
             this.progression.data.lastFreeSpin = result.lastFreeDraw || '';
             this.progression._save();
@@ -1605,7 +1651,10 @@ export class Menu {
           const prize = result.prize;
           this.eventNotice = prize.type === 'skin'
             ? `${EVENT_SKINS[prize.id]?.name || 'FIELD SKIN'} UNLOCKED · WALLET ◆ ${formatCurrency(this.progression.data.ruby)}`
-            : `DRAW COMPLETE · +${prize.amount} RUBY · WALLET ◆ ${formatCurrency(this.progression.data.ruby)}`;
+            : prize.type === 'outfit'
+              ? `${EVENT_OUTFITS[prize.id]?.name || 'OPERATOR KIT'} UNLOCKED · WALLET ◆ ${formatCurrency(this.progression.data.ruby)}`
+              : `DRAW COMPLETE · +${prize.amount} RUBY · WALLET ◆ ${formatCurrency(this.progression.data.ruby)}`;
+          if (prize.type === 'outfit') this.game.lobby?.setOutfit(this.progression.data.equippedOutfit);
           g.audio?.ui('streak');
         }
         if (this.page === 'events') this.renderPage();
@@ -1616,6 +1665,14 @@ export class Menu {
       if (!this.progression.equipSkin(button.dataset.equipSkin)) return;
       g.applyLoadoutChange?.();
       this.eventNotice = `${EVENT_SKINS[button.dataset.equipSkin]?.name || 'FIELD SKIN'} EQUIPPED`;
+      g.audio?.ui('click');
+      this.renderPage();
+    }));
+
+    m.querySelectorAll('[data-equip-outfit]').forEach((button) => button.addEventListener('click', () => {
+      if (!this.progression.equipOutfit(button.dataset.equipOutfit)) return;
+      g.lobby?.setOutfit(this.progression.data.equippedOutfit);
+      this.eventNotice = `${EVENT_OUTFITS[button.dataset.equipOutfit]?.name || 'OPERATOR KIT'} EQUIPPED`;
       g.audio?.ui('click');
       this.renderPage();
     }));

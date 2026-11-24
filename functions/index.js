@@ -144,21 +144,22 @@ exports.createPrivateMatch = onCall(async (req) => {
 exports.joinPrivateMatch = onCall(async(req)=>{const uid=uidOf(req),code=clean(req.data?.code,8).toUpperCase(),password=String(req.data?.password||'').slice(0,32),ref=db.doc(`rooms/${code}`);await player(uid);let result;await db.runTransaction(async(tx)=>{const s=await tx.get(ref);if(!s.exists||s.data().expiresAt<Date.now())fail('not-found','Room not found or expired.');const d=s.data();let valid=d.passwordHash===null&&!password;if(d.passwordHash&&password){const [salt,hash]=d.passwordHash.split(':');if(salt&&hash){const actual=scryptSync(password,salt,32),expected=Buffer.from(hash,'hex');valid=actual.length===expected.length&&timingSafeEqual(actual,expected);}}if(!valid)fail('permission-denied','Incorrect room password.');const players={...d.players};if(!players[uid]&&Object.keys(players).length>=d.maxPlayers)fail('resource-exhausted','Room is full.');players[uid]={team:Object.keys(players).length%d.teamSize+1,ready:false};tx.update(ref,{players});result={code,mode:d.mode,map:d.map,players};});return result;});
 
 exports.atomicDraw = onCall(async(req) => {
-  const uid=uidOf(req), free=req.data?.free===true, ref=db.doc(`users/${uid}`), skins=['redline_ak','longwatch_awm'];
+  const uid=uidOf(req), free=req.data?.free===true, ref=db.doc(`users/${uid}`), skins=['redline_ak','longwatch_awm','ironveil_ak'], outfits=['nightglass_recon'];
   let result;
   await db.runTransaction(async(tx)=>{
     const snap=await tx.get(ref);if(!snap.exists)fail('failed-precondition','Complete your profile first.');const d=snap.data(),today=new Date().toISOString().slice(0,10);
     if(free&&d.lastFreeDraw===today)fail('failed-precondition','Your daily free draw has already been used.');
     if(!free&&(d.ruby||0)<250)fail('failed-precondition','You need 250 Ruby for a draw.');
-    const owned=d.ownedSkins||[], pity=d.pity||0; let prize;
-    if(pity>=9){const available=skins.filter((x)=>!owned.includes(x));prize={type:'skin',id:available.length?available[crypto.randomInt(available.length)]:skins[crypto.randomInt(skins.length)]};}
-    else {const n=crypto.randomInt(100);prize=n<50?{type:'ruby',amount:50}:n<80?{type:'ruby',amount:125}:n<95?{type:'ruby',amount:250}:n<97?{type:'skin',id:skins[0]}:n<99?{type:'skin',id:skins[1]}:{type:'ruby',amount:1000};}
-    let ruby=(d.ruby||0)-(free?0:250), nextOwned=[...owned], converted=false;
+    const owned=d.ownedSkins||[], ownedOutfits=d.ownedOutfits||[], pity=d.pity||0; let prize;
+    if(pity>=9){const available=[...skins.filter((x)=>!owned.includes(x)).map((id)=>({type:'skin',id})),...outfits.filter((x)=>!ownedOutfits.includes(x)).map((id)=>({type:'outfit',id}))], pool=available.length?available:[...skins.map((id)=>({type:'skin',id})),...outfits.map((id)=>({type:'outfit',id}))];prize=pool[crypto.randomInt(pool.length)];}
+    else {const n=crypto.randomInt(1000);prize=n<500?{type:'ruby',amount:50}:n<800?{type:'ruby',amount:125}:n<950?{type:'ruby',amount:250}:n<965?{type:'skin',id:skins[0]}:n<980?{type:'skin',id:skins[1]}:n<995?{type:'skin',id:skins[2]}:n<998?{type:'outfit',id:outfits[0]}:{type:'ruby',amount:1000};}
+    let ruby=(d.ruby||0)-(free?0:250), nextOwned=[...owned], nextOutfits=[...ownedOutfits], nextEquippedOutfit=d.equippedOutfit||null, converted=false;
     if(prize.type==='skin'){if(nextOwned.includes(prize.id)){ruby+=500;prize={type:'ruby',amount:500,duplicate:prize.id};converted=true;}else nextOwned.push(prize.id);}
-    else ruby+=prize.amount;
-    const nextPity=converted||prize.type==='skin'?0:Math.min(9,pity+1);
-    tx.update(ref,{ruby,ownedSkins:nextOwned,pity:nextPity,lastFreeDraw:free?today:(d.lastFreeDraw||'')});
-    result={prize,ruby,ownedSkins:nextOwned,pity:nextPity,lastFreeDraw:free?today:(d.lastFreeDraw||'')};
+    if(prize.type==='outfit'){if(nextOutfits.includes(prize.id)){ruby+=500;prize={type:'ruby',amount:500,duplicate:prize.id};converted=true;}else {nextOutfits.push(prize.id);nextEquippedOutfit ||= prize.id;}}
+    if(prize.type==='ruby') ruby+=prize.amount;
+    const nextPity=converted||['skin','outfit'].includes(prize.type)?0:Math.min(9,pity+1);
+    tx.update(ref,{ruby,ownedSkins:nextOwned,ownedOutfits:nextOutfits,equippedOutfit:nextEquippedOutfit,pity:nextPity,lastFreeDraw:free?today:(d.lastFreeDraw||'')});
+    result={prize,ruby,ownedSkins:nextOwned,ownedOutfits:nextOutfits,equippedOutfit:nextEquippedOutfit,pity:nextPity,lastFreeDraw:free?today:(d.lastFreeDraw||'')};
   });return result;
 });
 

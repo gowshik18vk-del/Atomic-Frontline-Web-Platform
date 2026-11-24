@@ -1,7 +1,24 @@
 import * as THREE from 'three';
 import { clamp, damp } from '../core/MathUtil.js';
-import { HeroOperative } from './HeroOperative.js';
 import { LobbyEnvironment } from './LobbyEnvironment.js';
+import { EVENT_OUTFITS } from './Progression.js';
+
+function applyLobbyOutfit(instance, outfitId) {
+  const outfit = EVENT_OUTFITS[outfitId];
+  if (!outfit || !instance?.root) return;
+  const tint = new THREE.Color(outfit.color);
+  instance.root.traverse((object) => {
+    if (!object.isMesh) return;
+    const recolor = (material) => {
+      if (!material?.color || !/(clothes|fabric|vest|armor|boot|helmet|gear|bag|pouch)/i.test(material.name || '')) return material;
+      const clone = material.clone();
+      clone.color = material.color.clone().lerp(tint, 0.34);
+      if (clone.roughness !== undefined) clone.roughness = Math.max(0.62, clone.roughness);
+      return clone;
+    };
+    object.material = Array.isArray(object.material) ? object.material.map(recolor) : recolor(object.material);
+  });
+}
 
 /**
  * Creates a high-resolution 3D overhead tactical nametag billboard for party members.
@@ -109,6 +126,7 @@ export class Lobby {
     this.charTemplate = null;
     this.gunModels = null;
     this.partyMembers = null;
+    this.outfitId = null;
 
     // 1. Build Military Hangar Environment & British Sports Car
     this.env = new LobbyEnvironment(this.group);
@@ -130,69 +148,76 @@ export class Lobby {
   }
 
   _buildPodium() {
-    // A. Hexagonal beveled industrial base
-    const baseGeo = new THREE.CylinderGeometry(3.05, 3.45, 0.42, 6);
+    // A. Stepped circular industrial platform (matches Free Fire lobby scale)
+    const baseGeo = new THREE.CylinderGeometry(1.36, 1.48, 0.14, 36);
     const baseMat = new THREE.MeshStandardMaterial({
-      color: 0x12161c,
-      roughness: 0.32,
+      color: 0x141820,
+      roughness: 0.28,
       metalness: 0.88,
     });
     this.base = new THREE.Mesh(baseGeo, baseMat);
-    this.base.position.set(0, -0.21, -2.4);
+    this.base.position.set(0, 0.07, -2.4);
     this.base.receiveShadow = true;
     this.group.add(this.base);
 
+    // Beveled outer metallic edge ring
+    const rimGeo = new THREE.CylinderGeometry(1.48, 1.55, 0.04, 36);
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0x242d38, roughness: 0.35, metalness: 0.85 });
+    const rim = new THREE.Mesh(rimGeo, rimMat);
+    rim.position.set(0, 0.02, -2.4);
+    this.group.add(rim);
+
     // B. Outer Glowing Neon Ring — Signal Gold (#ffc83d / #ffaa00)
-    const goldRingGeo = new THREE.RingGeometry(2.92, 3.06, 48);
+    const goldRingGeo = new THREE.RingGeometry(1.24, 1.34, 48);
     goldRingGeo.rotateX(-Math.PI / 2);
     const goldRingMat = new THREE.MeshBasicMaterial({
       color: 0xffc83d,
       side: THREE.DoubleSide,
     });
     const goldRing = new THREE.Mesh(goldRingGeo, goldRingMat);
-    goldRing.position.set(0, 0.015, -2.4);
+    goldRing.position.set(0, 0.142, -2.4);
     this.group.add(goldRing);
 
     // C. Inner Glowing Neon Ring — Tactical Cyan (#00e5ff)
-    const cyanRingGeo = new THREE.RingGeometry(2.15, 2.26, 48);
+    const cyanRingGeo = new THREE.RingGeometry(0.86, 0.94, 48);
     cyanRingGeo.rotateX(-Math.PI / 2);
     const cyanRingMat = new THREE.MeshBasicMaterial({
       color: 0x00e5ff,
       side: THREE.DoubleSide,
     });
     const cyanRing = new THREE.Mesh(cyanRingGeo, cyanRingMat);
-    cyanRing.position.set(0, 0.02, -2.4);
+    cyanRing.position.set(0, 0.144, -2.4);
     this.group.add(cyanRing);
 
     // D. Concentric Inner Tactical Directional Chevrons
     const chevronMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, side: THREE.DoubleSide });
-    const positions = [-1.35, -0.45, 0.45, 1.35];
+    const positions = [-0.48, -0.16, 0.16, 0.48];
     for (const x of positions) {
-      const chevron = new THREE.Mesh(new THREE.PlaneGeometry(0.065, 1.25), chevronMat);
+      const chevron = new THREE.Mesh(new THREE.PlaneGeometry(0.045, 0.55), chevronMat);
       chevron.rotation.x = -Math.PI / 2;
-      chevron.position.set(x, 0.025, -2.4);
+      chevron.position.set(x, 0.145, -2.4);
       this.group.add(chevron);
     }
 
     // E. Overhead Key Spotlight directly illuminating the player & pedestal
-    this.spot = new THREE.SpotLight(0xfff3d6, 4.4, 15, Math.PI / 3.4, 0.45, 1.2);
-    this.spot.position.set(0, 5.2, -0.9);
+    this.spot = new THREE.SpotLight(0xfff5dd, 4.2, 12, Math.PI / 3.6, 0.4, 1.2);
+    this.spot.position.set(0, 5.2, -1.0);
     this.spot.target = this.base;
     this.spot.castShadow = true;
     this.group.add(this.spot);
 
     // Atmospheric volumetric dust cone
-    const dustConeGeo = new THREE.CylinderGeometry(0.35, 3.2, 5.2, 24, 1, true);
+    const dustConeGeo = new THREE.CylinderGeometry(0.25, 1.55, 5.0, 24, 1, true);
     const dustConeMat = new THREE.MeshBasicMaterial({
       color: 0xffecd0,
       transparent: true,
-      opacity: 0.075,
+      opacity: 0.08,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
     });
     const dustCone = new THREE.Mesh(dustConeGeo, dustConeMat);
-    dustCone.position.set(0, 2.5, -1.65);
-    dustCone.rotation.x = -0.22;
+    dustCone.position.set(0, 2.5, -1.7);
+    dustCone.rotation.x = -0.16;
     this.group.add(dustCone);
 
     // F. Warm Rim Light from rear for edge definition
@@ -255,10 +280,10 @@ export class Lobby {
     // Slot 2 (Right flank): Angled slightly toward camera
     // Slot 3 (Far left wing): Angled inward
     const slotConfigs = [
-      { pos: new THREE.Vector3(0, 0, -2.4), yaw: Math.PI + 0.1, isLeader: true },
-      { pos: new THREE.Vector3(-1.25, 0, -2.35), yaw: Math.PI + 0.22, isLeader: false },
-      { pos: new THREE.Vector3(1.25, 0, -2.35), yaw: Math.PI - 0.22, isLeader: false },
-      { pos: new THREE.Vector3(-2.15, 0, -2.55), yaw: Math.PI + 0.32, isLeader: false },
+      { pos: new THREE.Vector3(0, 0.14, -2.4), yaw: Math.PI + 0.1, isLeader: true },
+      { pos: new THREE.Vector3(-1.3, 0.01, -2.45), yaw: Math.PI + 0.22, isLeader: false },
+      { pos: new THREE.Vector3(1.3, 0.01, -2.45), yaw: Math.PI - 0.22, isLeader: false },
+      { pos: new THREE.Vector3(-2.2, 0.01, -2.75), yaw: Math.PI + 0.32, isLeader: false },
     ];
 
     // Determine roster to display: real party members if connected, or host-only / capacity
@@ -283,7 +308,14 @@ export class Lobby {
       // Use soldier_tac (avatar 0) or alternative skin (avatar 1)
       const avatarIndex = member.avatar === 'sniper' || member.avatar === 1 ? 1 : 0;
       const instance = this.charTemplate.instance(avatarIndex);
-      HeroOperative.applyToCharacter(instance);
+      for (const band of [instance.lArmBand, instance.rArmBand]) {
+        if (!band?.material) continue;
+        band.material = band.material.clone();
+        band.material.color.set(0x84734d);
+        band.material.emissive?.set(0x382e1d);
+        band.material.emissiveIntensity = 0.035;
+      }
+      applyLobbyOutfit(instance, this.outfitId);
 
       instance.root.position.copy(cfg.pos);
       instance.root.rotation.y = cfg.yaw;
@@ -297,19 +329,21 @@ export class Lobby {
         alive: true,
         weapon: curWeapon,
         crouch: 0,
+        lobbyShowcase: true,
       };
 
-      instance.attachWeapon?.(dummy);
-
-      // Create overhead 3D tactical nametag billboard
-      const tag = createNametagSprite(
-        member.name || (cfg.isLeader ? this.operatorName : `OPERATOR 0${idx + 1}`),
-        member.level || 50,
-        member.ready ?? true,
-        member.isHost ?? cfg.isLeader
-      );
-      tag.position.set(cfg.pos.x, cfg.pos.y + 2.18, cfg.pos.z);
-      this.group.add(tag);
+      // Create overhead 3D tactical nametag billboard for squadmates (host/player is in top bar)
+      let tag = null;
+      if (idx > 0) {
+        tag = createNametagSprite(
+          member.name || `OPERATOR 0${idx + 1}`,
+          member.level || 50,
+          member.ready ?? true,
+          member.isHost ?? false
+        );
+        tag.position.set(cfg.pos.x, cfg.pos.y + 2.18, cfg.pos.z);
+        this.group.add(tag);
+      }
 
       this.characters.push({
         instance,
@@ -374,6 +408,11 @@ export class Lobby {
     this.setOperatorName(profile.name);
   }
 
+  setOutfit(outfitId = null) {
+    this.outfitId = EVENT_OUTFITS[outfitId] ? outfitId : null;
+    this._rebuildSquad();
+  }
+
   setSquadmate(name) {
     this.squadmateName = name;
   }
@@ -403,9 +442,11 @@ export class Lobby {
     // Update environment animations (holographic scanline oscillation, etc.)
     this.env?.update(dt);
 
-    // Smooth inertial drag rotation damping
+    // Smooth inertial drag rotation damping applied specifically to the central operator
     this.userRotation = damp(this.userRotation, this.userRotationTarget, 10, dt);
-    this.group.rotation.y = this.userRotation;
+    if (this.characters[0]?.instance?.root) {
+      this.characters[0].instance.root.rotation.y = this.characters[0].baseYaw + this.userRotation;
+    }
 
     // Read microphone volume
     if (this.micActive && this.analyser) {

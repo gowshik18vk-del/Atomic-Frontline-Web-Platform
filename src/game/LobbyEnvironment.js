@@ -33,46 +33,45 @@ export class LobbyEnvironment {
   }
 
   _buildHangar() {
-    // 1. Reflective Industrial Concrete Hangar Floor
-    const floorGeo = new THREE.PlaneGeometry(36, 36);
+    // 1. Reflective Industrial Concrete Hangar Floor (covers map terrain)
+    const floorGeo = new THREE.PlaneGeometry(44, 44);
     floorGeo.rotateX(-Math.PI / 2);
     const floorMat = new THREE.MeshStandardMaterial({
-      color: 0x10151c,
-      roughness: 0.28,
-      metalness: 0.75,
+      color: 0x11161d,
+      roughness: 0.22,
+      metalness: 0.82,
     });
     const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.position.set(0, -0.23, -4);
+    floor.position.set(0, 0.005, -4);
     floor.receiveShadow = true;
     this.root.add(floor);
 
     // Hazard parking / alignment stripes (Signal Gold & Black)
     const stripeMat = new THREE.MeshBasicMaterial({ color: 0xffb822, side: THREE.DoubleSide });
-    const darkStripeMat = new THREE.MeshBasicMaterial({ color: 0x181818, side: THREE.DoubleSide });
 
     // Center runway / podium perimeter caution lines
-    const stripeLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 10), stripeMat);
+    const stripeLeft = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 10), stripeMat);
     stripeLeft.rotation.x = -Math.PI / 2;
-    stripeLeft.position.set(-2.8, -0.22, -3.5);
+    stripeLeft.position.set(-1.8, 0.01, -3.5);
     this.root.add(stripeLeft);
 
-    const stripeRight = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 10), stripeMat);
+    const stripeRight = new THREE.Mesh(new THREE.PlaneGeometry(0.09, 10), stripeMat);
     stripeRight.rotation.x = -Math.PI / 2;
-    stripeRight.position.set(2.8, -0.22, -3.5);
+    stripeRight.position.set(1.8, 0.01, -3.5);
     this.root.add(stripeRight);
 
     // Diagonal hazard hashes on floor flanks
-    for (let i = -4; i <= 4; i += 1.6) {
-      const hash = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.9), stripeMat);
+    for (let i = -3.6; i <= 3.6; i += 1.4) {
+      const hash = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.65), stripeMat);
       hash.rotation.x = -Math.PI / 2;
       hash.rotation.z = Math.PI / 4;
-      hash.position.set(-3.2, -0.22, -3.5 + i);
+      hash.position.set(-2.05, 0.01, -3.5 + i);
       this.root.add(hash);
 
-      const hashR = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 0.9), stripeMat);
+      const hashR = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.65), stripeMat);
       hashR.rotation.x = -Math.PI / 2;
       hashR.rotation.z = -Math.PI / 4;
-      hashR.position.set(3.2, -0.22, -3.5 + i);
+      hashR.position.set(2.05, 0.01, -3.5 + i);
       this.root.add(hashR);
     }
 
@@ -148,66 +147,67 @@ export class LobbyEnvironment {
     // ---------------------------------------------------------------------------------------------
     const car = new THREE.Group();
     car.name = 'British_Luxury_Sports_Car';
-    // Parked on the left flank, angled naturally toward the camera and podium
-    car.position.set(-3.4, -0.22, -3.1);
-    car.rotation.y = 0.58; // ~33 degrees
+    // Parked prominently beside the player on the left flank (front 3/4 angle)
+    car.position.set(-2.45, 0.01, -3.85);
+    car.rotation.y = 0.42; // ~24 degrees angled toward player & camera
     this.root.add(car);
     this.carGroup = car;
 
-    // Materials
+    // Dedicated showcase spotlight highlighting British Racing Green metallic paint and diamond-cut rims
+    const carSpotlight = new THREE.SpotLight(0xfffaee, 4.5, 14, Math.PI / 3.2, 0.42, 1.2);
+    carSpotlight.position.set(-2.4, 4.8, -1.8);
+    carSpotlight.target = car;
+    this.root.add(carSpotlight);
+
+    // Materials - Rich vibrant Emerald British Racing Green with high specular shine
     const bodyPaintMat = new THREE.MeshStandardMaterial({
-      color: 0x092b1e, // Deep British Racing Green
-      roughness: 0.14,
-      metalness: 0.94,
+      color: 0x146845, // Rich British Racing Green
+      roughness: 0.24,
+      metalness: 0.52,
     });
 
     const carbonFiberMat = new THREE.MeshStandardMaterial({
-      color: 0x141416,
-      roughness: 0.25,
-      metalness: 0.8,
+      color: 0x181a1e,
+      roughness: 0.32,
+      metalness: 0.65,
     });
 
     const chromeMat = new THREE.MeshStandardMaterial({
-      color: 0xecf0f5,
-      roughness: 0.1,
-      metalness: 0.98,
+      color: 0xf5f8ff,
+      roughness: 0.12,
+      metalness: 0.75,
     });
 
     const glassMat = new THREE.MeshStandardMaterial({
-      color: 0x0a1218,
-      roughness: 0.06,
-      metalness: 0.92,
+      color: 0x122432,
+      roughness: 0.08,
+      metalness: 0.82,
       opacity: 0.88,
       transparent: true,
     });
 
     const tireMat = new THREE.MeshStandardMaterial({
-      color: 0x161616,
+      color: 0x1a1c20,
       roughness: 0.82,
       metalness: 0.15,
     });
 
     const alloyRimMat = new THREE.MeshStandardMaterial({
-      color: 0xd8dde4,
+      color: 0xf0f4f8,
       roughness: 0.18,
-      metalness: 0.96,
+      metalness: 0.82,
     });
 
-    const goldCaliperMat = new THREE.MeshStandardMaterial({
-      color: 0xffaa00,
-      roughness: 0.3,
-      metalness: 0.85,
-    });
-
+    const goldCaliperMat = new THREE.MeshBasicMaterial({ color: 0xffb800 });
     const brakeRotorMat = new THREE.MeshStandardMaterial({
-      color: 0x7a848f,
+      color: 0x8a949f,
       roughness: 0.28,
-      metalness: 0.9,
+      metalness: 0.75,
     });
 
-    const ledDrlMat = new THREE.MeshBasicMaterial({ color: 0x88f2ff });
+    const ledDrlMat = new THREE.MeshBasicMaterial({ color: 0x40f0ff });
     const headlightLensMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const taillightMat = new THREE.MeshBasicMaterial({ color: 0xff1522 });
+    const taillightMat = new THREE.MeshBasicMaterial({ color: 0xff1824 });
 
     // A. Main Sculpted Lower Chassis (Length: 4.6m, Width: 1.95m, Height: 0.42m)
     const lowerBodyGeo = new THREE.BoxGeometry(1.92, 0.42, 4.45);
@@ -430,13 +430,13 @@ export class LobbyEnvironment {
     const headlampMat = new THREE.MeshBasicMaterial({ color: 0xfff6cf });
 
     const apcConfigs = [
-      { x: -5.6, z: -6.4, yaw: 0.42 },
-      { x: 5.6, z: -6.4, yaw: -0.42 },
+      { x: -7.5, z: -9.0, yaw: 0.35 },
+      { x: 4.6, z: -5.4, yaw: -0.38 },
     ];
 
     for (const cfg of apcConfigs) {
       const apc = new THREE.Group();
-      apc.position.set(cfg.x, -0.22, cfg.z);
+      apc.position.set(cfg.x, 0.01, cfg.z);
       apc.rotation.y = cfg.yaw;
       this.root.add(apc);
 
@@ -499,7 +499,7 @@ export class LobbyEnvironment {
     // Semi-transparent glowing cyan terminal floating in the right midground as seen in reference.
     // ---------------------------------------------------------------------------------------------
     const holoGroup = new THREE.Group();
-    holoGroup.position.set(3.0, 1.55, -4.6);
+    holoGroup.position.set(2.4, 1.45, -3.8);
     holoGroup.rotation.y = -0.32; // Angled facing camera
     this.root.add(holoGroup);
 

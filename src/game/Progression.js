@@ -15,6 +15,17 @@ export const EVENT_SKINS = {
     id: 'longwatch_awm', weapon: 'awm', weaponName: 'WM-338 Apex', name: 'Longwatch', rarity: 'EPIC',
     perk: '6% faster aim-down-sight transition', color: '#72b6c7',
   },
+  ironveil_ak: {
+    id: 'ironveil_ak', weapon: 'ak', weaponName: 'KR-47', name: 'Ironveil', rarity: 'ELITE',
+    perk: '4% faster reload cycle', color: '#c49b55',
+  },
+};
+
+export const EVENT_OUTFITS = {
+  nightglass_recon: {
+    id: 'nightglass_recon', name: 'Nightglass Recon', rarity: 'ELITE',
+    perk: 'Original slate field uniform · cosmetic', color: '#71818a',
+  },
 };
 
 export function applyWeaponSkin(root, id) {
@@ -50,6 +61,8 @@ function freshState() {
     gold: 25000,
     ownedSkins: [],
     equippedSkins: {},
+    ownedOutfits: [],
+    equippedOutfit: null,
     loginStreak: 0,
     lastLogin: '',
     lastFreeSpin: '',
@@ -67,6 +80,8 @@ function cleanState(value) {
   state.ruby = Math.max(0, Math.floor(Number(value.ruby) || 0));
   state.gold = Math.max(0, Math.floor(Number(value.gold) !== undefined && !isNaN(Number(value.gold)) ? Number(value.gold) : 25000));
   state.ownedSkins = Array.isArray(value.ownedSkins) ? [...new Set(value.ownedSkins.filter((id) => EVENT_SKINS[id]))] : [];
+  state.ownedOutfits = Array.isArray(value.ownedOutfits) ? [...new Set(value.ownedOutfits.filter((id) => EVENT_OUTFITS[id]))] : [];
+  state.equippedOutfit = state.ownedOutfits.includes(value.equippedOutfit) ? value.equippedOutfit : null;
   state.equippedSkins = {};
   for (const skin of Object.values(EVENT_SKINS)) {
     if (state.ownedSkins.includes(skin.id) && value.equippedSkins?.[skin.weapon] === skin.id) state.equippedSkins[skin.weapon] = skin.id;
@@ -131,6 +146,15 @@ export class Progression {
     return { type: 'skin', id };
   }
 
+  _grantOutfit(id) {
+    const outfit = EVENT_OUTFITS[id];
+    if (!outfit) return this._grantRuby(250);
+    if (this.data.ownedOutfits.includes(id)) return this._grantRuby(500);
+    this.data.ownedOutfits.push(id);
+    if (!this.data.equippedOutfit) this.data.equippedOutfit = id;
+    return { type: 'outfit', id };
+  }
+
   _grantLoginReward(day) {
     if (day === 1) return this._grantSkin('redline_ak');
     if (day === 2) return this._grantRuby(100);
@@ -167,21 +191,26 @@ export class Progression {
     }
 
     const skinIds = Object.keys(EVENT_SKINS);
+    const outfitIds = Object.keys(EVENT_OUTFITS);
+    const rewardIds = [...skinIds.map((id) => ({ type: 'skin', id })), ...outfitIds.map((id) => ({ type: 'outfit', id }))];
     let prize;
     if (this.data.pity >= 9) {
-      const unowned = skinIds.filter((id) => !this.data.ownedSkins.includes(id));
-      prize = { type: 'skin', id: unowned.length ? unowned[Math.floor(random() * unowned.length)] : skinIds[Math.floor(random() * skinIds.length)] };
+      const unowned = rewardIds.filter(({ type, id }) => type === 'skin' ? !this.data.ownedSkins.includes(id) : !this.data.ownedOutfits.includes(id));
+      prize = unowned.length ? unowned[Math.floor(random() * unowned.length)] : rewardIds[Math.floor(random() * rewardIds.length)];
     } else {
       const roll = random() * 100;
       if (roll < 50) prize = this._grantRuby(50);
       else if (roll < 80) prize = this._grantRuby(125);
       else if (roll < 95) prize = this._grantRuby(250);
-      else if (roll < 97) prize = { type: 'skin', id: 'redline_ak' };
-      else if (roll < 99) prize = { type: 'skin', id: 'longwatch_awm' };
+      else if (roll < 96.5) prize = { type: 'skin', id: 'redline_ak' };
+      else if (roll < 98) prize = { type: 'skin', id: 'longwatch_awm' };
+      else if (roll < 99.5) prize = { type: 'skin', id: 'ironveil_ak' };
+      else if (roll < 99.8) prize = { type: 'outfit', id: 'nightglass_recon' };
       else prize = this._grantRuby(1000);
     }
     if (prize.type === 'skin') prize = this._grantSkin(prize.id);
-    this.data.pity = prize.type === 'skin' ? 0 : Math.min(9, this.data.pity + 1);
+    if (prize.type === 'outfit') prize = this._grantOutfit(prize.id);
+    this.data.pity = ['skin', 'outfit'].includes(prize.type) ? 0 : Math.min(9, this.data.pity + 1);
     this.data.totalSpins++;
     this._save();
     return { prize, ruby: this.data.ruby, pity: this.data.pity };
@@ -191,6 +220,13 @@ export class Progression {
     const skin = EVENT_SKINS[id];
     if (!skin || !this.data.ownedSkins.includes(id)) return false;
     this.data.equippedSkins[skin.weapon] = id;
+    this._save();
+    return true;
+  }
+
+  equipOutfit(id) {
+    if (!EVENT_OUTFITS[id] || !this.data.ownedOutfits.includes(id)) return false;
+    this.data.equippedOutfit = id;
     this._save();
     return true;
   }

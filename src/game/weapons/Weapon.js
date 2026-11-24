@@ -58,6 +58,9 @@ export class Weapon {
         this.stats.hRecoilMul *= 0.96;
       } else if (skin === 'longwatch_awm' && this.id === 'awm') {
         this.stats.ads *= 0.94;
+      } else if (skin === 'ironveil_ak' && this.id === 'ak') {
+        this.stats.tacReload *= 0.96;
+        this.stats.emptyReload *= 0.96;
       }
     }
     this.modeIndex ??= 0;

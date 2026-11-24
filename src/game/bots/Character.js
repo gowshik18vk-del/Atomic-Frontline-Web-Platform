@@ -601,6 +601,9 @@ export class Character {
 
     // ---- animation layers ----
     this.mixer = new THREE.AnimationMixer(model);
+    this.lobbyIdleAction = tpl.clips.get('idle') ? this.mixer.clipAction(tpl.clips.get('idle')) : null;
+    this.lobbyIdleAction?.play();
+    this.lobbyIdleAction?.setEffectiveWeight(0);
     this.lowerActions = {};
     for (const [k, c] of Object.entries(tpl.lower)) {
       const a = this.mixer.clipAction(c);
@@ -936,6 +939,12 @@ export class Character {
     const adt = Math.min(this._lodAcc, 0.25);
     this._lodAcc = 0;
     this._animate(adt, bot, sp);
+    if (bot.lobbyShowcase) {
+      // The authored full-body idle has a natural at-ease stance. Skip shooter IK and foot locking here.
+      this.root.updateMatrixWorld(true);
+      this._matrixFrame = -1;
+      return;
+    }
     this._afterPose(bot, true);
   }
 
@@ -1101,10 +1110,22 @@ export class Character {
     // (crouch upper pose glides like the lower layer)
     const ua = this.upperActions.aim, uc = this.upperActions.aimCrouch, lamU = 1 - Math.exp(-14 * dt);
     let wa = ua.getEffectiveWeight(), wc = uc.getEffectiveWeight();
-    wa += ((1 - c) * (1 - osw) - wa) * lamU; wc += (c * (1 - osw) - wc) * lamU;
-    const sU = (wa + wc) > 1e-4 ? (1 - osw) / (wa + wc) : 1;
-    ua.setEffectiveWeight(wa * sU); uc.setEffectiveWeight(wc * sU);
+    if (bot.lobbyShowcase) {
+      ua.setEffectiveWeight(0); uc.setEffectiveWeight(0);
+    } else {
+      wa += ((1 - c) * (1 - osw) - wa) * lamU; wc += (c * (1 - osw) - wc) * lamU;
+      const sU = (wa + wc) > 1e-4 ? (1 - osw) / (wa + wc) : 1;
+      ua.setEffectiveWeight(wa * sU); uc.setEffectiveWeight(wc * sU);
+    }
     this.hitAction.setEffectiveWeight(clamp(this.hitJerk, 0, 1) * 0.8);
+    if (bot.lobbyShowcase) {
+      for (const action of Object.values(this.lowerActions)) action.setEffectiveWeight(0);
+      for (const { a } of this.mocapActions) a.setEffectiveWeight(0);
+      for (const action of Object.values(this.upperActions)) action.setEffectiveWeight(0);
+      this.lobbyIdleAction?.setEffectiveWeight(1);
+    } else {
+      this.lobbyIdleAction?.setEffectiveWeight(0);
+    }
     this.mixer.update(dt);
     this._animated = true;
     this._animDt = dt;
@@ -1144,7 +1165,7 @@ export class Character {
     this._footLock(bot);
     const pitch = clamp(bot.pitch, -70 * DEG, 70 * DEG);
     const aimYaw = bot.yaw;
-    this.leanIn = damp(this.leanIn || 0, Character.LEAN_IN * (1 - clamp(this.speedS / 2, 0, 1)) * (1 - bot.crouch), 6, this._animDt || 0.016);
+    this.leanIn = damp(this.leanIn || 0, bot.lobbyShowcase ? 0 : Character.LEAN_IN * (1 - clamp(this.speedS / 2, 0, 1)) * (1 - bot.crouch), 6, this._animDt || 0.016);
     // Procedural rotations: each bone's own matrixWorld is refreshed in place as we go down the chain
     // (no subtree updates); the whole skeleton is refreshed once at the end.
     _v5.set(Math.cos(aimYaw), 0, -Math.sin(aimYaw)); // aim right axis (world) for pitching the chest
@@ -1203,7 +1224,7 @@ export class Character {
     }
     root.updateMatrixWorld(true);
     this._matrixFrame = this._frame;
-    this._placeWeapon(bot, pitch, aimYaw);
+    if (!bot.lobbyShowcase) this._placeWeapon(bot, pitch, aimYaw);
   }
 
   /** Rotate `bone` about its pivot by world rotation q (parent's matrixWorld must be current). */

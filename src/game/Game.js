@@ -433,7 +433,7 @@ export class Game {
     this.match.start(mode);
     // Wave progression belongs to the Warzone (airdrop) map only. Running it in classic modes corrupted them:
     // a 1v1 Duel turned into 1v7 after the first kill, and Dockyard TDM counted friendly bots as "hostiles".
-    if (isBattleRoyaleMap(this.selectedMap)) this.spawnManager?.startMatch(mode);
+    if (isBattleRoyaleMap(this.selectedMap)) this.spawnManager?.reset();
     else this.spawnManager?.reset();
     if (isBattleRoyaleMap(this.selectedMap)) {
       this.zoneCircle?.start(new THREE.Vector2(110, 0));
@@ -939,7 +939,7 @@ export class Game {
           // Block fire AND aim while holstering: the old weapon is put in the cancellable 'equip' state, so holding
           // fire/aim would otherwise flip it back to idle and shoot / ADS from a gun that is being lowered.
           // The virtual cursor also blocks both, so clicking a HUD button never fires the weapon.
-          fire: !cursorUp && inp.is('fire'), firePressed: !cursorUp && inp.justPressed('fire'),
+          fire: !cursorUp && !this.match.clashBuying && inp.is('fire'), firePressed: !cursorUp && !this.match.clashBuying && inp.justPressed('fire'),
           aim: !cursorUp && cmd.aim && !p.mantle && !this.viewmodel.holstering,
           sprinting: p.sprinting || !!p.mantle, reloadPressed: inp.justPressed('reload'), mantling: !!p.mantle,
           canFire: !p.mantle && p.spawnProtect <= 1.3 && !this.viewmodel.holstering,
@@ -956,7 +956,7 @@ export class Game {
         this.currentSpread = w.currentSpread(Math.hypot(p.velocity.x, p.velocity.z) / 4.6, !p.grounded, p.crouching);
       } else {
         this.respawnTimer -= dt;
-        if (this.respawnTimer <= 0 && (inp.justPressed('jump') || inp.justPressed('fire') || this.respawnTimer < -(Game.RESPAWN_AUTO - Game.RESPAWN_MIN))) this.spawnPlayer();
+        if (!this.mode.battleRoyale && !this.mode.clashSquad && this.respawnTimer <= 0 && (inp.justPressed('jump') || inp.justPressed('fire') || this.respawnTimer < -(Game.RESPAWN_AUTO - Game.RESPAWN_MIN))) this.spawnPlayer();
         // Death cam: look at killer.
         if (this.deathInfo?.killer && this.deathInfo.killer.alive) {
           const k = this.deathInfo.killer.head;

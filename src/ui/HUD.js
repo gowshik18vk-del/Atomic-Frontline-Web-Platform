@@ -92,10 +92,24 @@ export class HUD {
         <small>MOVE SLOWLY · SPRINTING CANCELS HEALING</small>
       </div>
       <div id="brStatus" class="br-status-box" style="display:none">
-        <div class="br-stat-pill"><span class="br-lbl">SURVIVORS</span><b id="brSurvivors">4</b></div>
-        <div class="br-stat-pill"><span class="br-lbl">WAVE</span><b id="brWave">01</b></div>
+        <div class="br-stat-pill"><span class="br-lbl">ALIVE</span><b id="brSurvivors">30</b></div>
+        <div class="br-stat-pill"><span class="br-lbl">ELIMINATED</span><b id="brWave">00</b></div>
         <div class="br-stat-pill zone" id="brZoneBox"><span class="br-lbl">SAFE ZONE</span><b id="brZoneTimer">0:45</b></div>
       </div>
+      <section id="clashShop" class="clash-buy-panel" aria-label="Clash Squad weapon shop" hidden>
+        <header><div><small>CLASH SQUAD · ROUND <b data-clash-round>1</b></small><h2>FIELD ARMORY</h2></div><div class="clash-credits"><span>ROUND CREDITS</span><b data-clash-credits>500</b></div></header>
+        <div class="clash-buy-grid">
+          <button type="button" data-clash-buy="m4">AR-7 RANGER <b>200</b></button>
+          <button type="button" data-clash-buy="ak">KR-47 REDLINE <b>250</b></button>
+          <button type="button" data-clash-buy="mp5">MP-5 <b>200</b></button>
+          <button type="button" data-clash-buy="m870">M870 BREACHER <b>220</b></button>
+          <button type="button" data-clash-buy="m24">M24 MARKSMAN <b>300</b></button>
+          <button type="button" data-clash-buy="awm">AWM LONGWATCH <b>400</b></button>
+          <button type="button" data-clash-buy="armor">ARMOR +50 <b>250</b></button>
+          <button type="button" data-clash-buy="medkit">FIELD MEDKIT <b>150</b></button>
+        </div>
+        <footer><span>COMBAT BEGINS IN <b data-clash-timer>18</b>s · MATCH <b data-clash-score>0 — 0</b></span><button type="button" data-clash-start>START ROUND</button></footer>
+      </section>
       <div id="stormAlert" class="storm-alert-overlay" style="display:none">
         <div class="sa-box"><span class="sa-icon">⚠️</span><span>OUTSIDE SAFE ZONE · RETURN IMMEDIATELY</span><b id="saDist">35M</b></div>
       </div>
@@ -174,6 +188,7 @@ export class HUD {
       qsMedkit: $('#qsMedkit', r), qsBandage: $('#qsBandage', r), qsArmor: $('#qsArmor', r),
       healingBar: $('#healingBar', r), hbFill: $('#healingBar .hb-fill', r), hbTime: $('#healingBar .hb-time', r), hbTitle: $('#healingBar .hb-title', r),
       brStatus: $('#brStatus', r), brSurvivors: $('#brSurvivors', r), brWave: $('#brWave', r), brZoneTimer: $('#brZoneTimer', r), brZoneBox: $('#brZoneBox', r),
+      clashShop: $('#clashShop', r),
       stormAlert: $('#stormAlert', r), saDist: $('#saDist', r),
       lootDrawer: $('#lootDrawer', r), ldItemsList: $('#ldItemsList', r), btnLootTakeAll: $('#btnLootTakeAll', r), btnLootClose: $('#btnLootClose', r),
       tacticalMapModal: $('#tacticalMapModal', r), tacticalMapCanvas: $('#tacticalMapCanvas', r), btnTacticalMapClose: $('#btnTacticalMapClose', r), btnToggleMap: $('#btnToggleMap', r),
@@ -222,6 +237,8 @@ export class HUD {
       e.stopPropagation();
       this._onLootAction?.('take_all');
     });
+    r.querySelectorAll('[data-clash-buy]').forEach((button) => button.addEventListener('click', () => this.game.match.buy(button.dataset.clashBuy)));
+    r.querySelector('[data-clash-start]')?.addEventListener('click', () => this.game.match.startClashFight());
     // Health bar ticks (every 25 hp).
     $('#health .ticks', r).innerHTML = '<i></i><i></i><i></i>';
     // Hitmarker arms.
@@ -642,7 +659,11 @@ export class HUD {
     // Score + timer.
     const mode = g.mode;
     let a, b;
-    if (mode.teams) {
+    if (mode.battleRoyale) {
+      a = g.actors.filter((actor) => actor.alive).length;
+      b = g.actors.filter((actor) => !actor.alive).length;
+      this._set(this.el.lblA, 'la', 'text', 'ALIVE'); this._set(this.el.lblB, 'lb', 'text', 'ELIMINATED');
+    } else if (mode.teams) {
       a = mode.score[p.team]; b = mode.score[1 - p.team];
       this._set(this.el.lblA, 'la', 'text', 'FRIENDLY'); this._set(this.el.lblB, 'lb', 'text', 'ENEMY');
     } else {
@@ -653,12 +674,13 @@ export class HUD {
     }
     this._set(this.el.scoreA, 'sa', 'text', String(a));
     this._set(this.el.scoreB, 'sb', 'text', String(b));
-    this._set(this.el.progA, 'pa', 'transform', `scaleX(${Math.min(1, a / mode.scoreLimit).toFixed(3)})`);
-    this._set(this.el.progB, 'pb', 'transform', `scaleX(${Math.min(1, b / mode.scoreLimit).toFixed(3)})`);
+    const scoreLimit = Math.max(1, mode.scoreLimit);
+    this._set(this.el.progA, 'pa', 'transform', `scaleX(${Math.min(1, a / scoreLimit).toFixed(3)})`);
+    this._set(this.el.progB, 'pb', 'transform', `scaleX(${Math.min(1, b / scoreLimit).toFixed(3)})`);
     const tl = Math.max(0, mode.timeLeft);
     this._set(this.el.timer, 'tm', 'text', `${Math.floor(tl / 60)}:${String(Math.floor(tl % 60)).padStart(2, '0')}`);
     this._set(this.el.timer, 'tc', 'color', tl < 60 ? 'var(--enemy)' : '');
-    this._set(this.el.goal, 'gl', 'text', `${mode.teams ? 'TDM' : 'FFA'} · ${mode.scoreLimit}`);
+    this._set(this.el.goal, 'gl', 'text', mode.battleRoyale ? `${mode.key.replace('br-', '').toUpperCase()} · 30 OPERATORS` : mode.clashSquad ? `ROUND ${mode.round || 1} · FIRST TO 4` : `${mode.teams ? 'TDM' : 'FFA'} · ${mode.scoreLimit}`);
 
     // Death screen.
     const dead = !p.alive && g.deathInfo;
@@ -837,6 +859,25 @@ export class HUD {
     this.el.brStatus.style.display = 'flex';
     if (this.el.brWave) this.el.brWave.textContent = String(wave).padStart(2, '0');
     if (this.el.brSurvivors) this.el.brSurvivors.textContent = String(remaining);
+  }
+
+  setBRStats(alive = 0, eliminated = 0) {
+    if (!this.el.brStatus) return;
+    if (alive == null) { this.el.brStatus.style.display = 'none'; return; }
+    this.el.brStatus.style.display = 'flex';
+    if (this.el.brSurvivors) this.el.brSurvivors.textContent = String(alive);
+    if (this.el.brWave) this.el.brWave.textContent = String(eliminated).padStart(2, '0');
+  }
+
+  setClashShop(active, credits = 0, seconds = 0, round = 1, score = [0, 0]) {
+    const shop = this.el.clashShop;
+    if (!shop) return;
+    shop.hidden = !active;
+    if (!active) return;
+    shop.querySelector('[data-clash-credits]').textContent = String(Math.max(0, Math.floor(credits)));
+    shop.querySelector('[data-clash-timer]').textContent = String(Math.max(0, Math.ceil(seconds)));
+    shop.querySelector('[data-clash-round]').textContent = String(round);
+    shop.querySelector('[data-clash-score]').textContent = `${score[0] || 0} — ${score[1] || 0}`;
   }
 
   setZoneState(zoneData) {

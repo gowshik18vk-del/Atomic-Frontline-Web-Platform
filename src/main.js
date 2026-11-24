@@ -333,19 +333,20 @@ async function boot() {
   game.finishStartup();
 
   game.onMatchEnd = (result) => {
+    const outcome = typeof result === 'string' ? result : result?.won || 'DEFEAT';
     game.paused = true;
     game.input.unlock();
     game.hud.banner(
-      result,
+      outcome,
       game.mode.teams ? `${game.mode.score[game.player.team]} — ${game.mode.score[1 - game.player.team]}` : '',
       4,
-      result === 'VICTORY' ? 'ally' : result === 'DEFEAT' ? 'enemy' : ''
+      outcome === 'VICTORY' ? 'ally' : outcome === 'DEFEAT' ? 'enemy' : ''
     );
-    game.audio.ui(result === 'VICTORY' ? 'streak' : 'medal');
+    game.audio.ui(outcome === 'VICTORY' ? 'streak' : 'medal');
     setTimeout(() => {
       game.started = false;
       game.hud.show(false);
-      menu.showEnd(result);
+      menu.showEnd(typeof result === 'string' ? { won: result } : result);
     }, 2500);
   };
 

@@ -473,7 +473,9 @@ export class Menu {
   action(act) {
     const g = this.game;
     if (act === 'quickmatch' || act === 'start') {
-      const mode = isBattleRoyaleMap(g.selectedMap) ? 'ffa' : 'tdm';
+      const mode = isBattleRoyaleMap(g.selectedMap)
+        ? `br-${g.lobby?.squadSize === 2 ? 'duo' : g.lobby?.squadSize === 4 ? 'squad' : 'solo'}`
+        : g.selectedMap === 'dockyard' ? 'strike-squad' : 'tdm';
       this.close();
       g.startMatch(mode, g.selectedMap);
       if (!g.input.touchActive) g.input.lock();
@@ -1934,9 +1936,11 @@ export class Menu {
   }
 
   showEnd(result) {
-    const victory = result.won ?? (result.placement === 1);
-    const kills = result.kills || 0;
-    const score = result.score || kills * 100;
+    // Match.end passes a structured result. Accept old string callers during hot reloads too.
+    const payload = typeof result === 'string' ? { won: result } : (result || {});
+    const victory = payload.won === 'VICTORY' || payload.won === true || payload.placement === 1;
+    const kills = payload.kills || 0;
+    const score = payload.score || kills * 100;
     const gained = this.progression.recordMatch({ kills, score, won: victory });
 
     const endCard = h(`<div class="match-end-overlay ${victory ? 'victory' : 'defeat'}">

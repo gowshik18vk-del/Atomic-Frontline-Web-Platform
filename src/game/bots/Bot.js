@@ -317,6 +317,11 @@ export class Bot {
       this.spareModel.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.game.materials?.applyIndoor?.(m); });
     }
     if (!this.alive) { this.model?.update(dt, this); return; }
+    if (this.game.mode.clashSquad && this.game.match.clashPhase !== 'live') {
+      this.velocity.set(0, 0, 0);
+      this.model?.update(dt, this);
+      return;
+    }
     if (this.spawnProtect > 0) this.spawnProtect -= dt;
     this.suppression = Math.max(0, this.suppression - dt * 0.4);
 

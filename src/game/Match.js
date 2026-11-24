@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { WEAPONS } from './weapons/WeaponDefs.js';
+import { Weapon } from './weapons/Weapon.js';
 import { isBattleRoyaleMap } from '../config/lobby.js';
 
 export const GUNGAME_TIERS = ['m4', 'ak', 'scar', 'mp5', 'm870', 'vss', 'm24', 'p226'];
@@ -9,6 +10,10 @@ export const MODES = {
   tdm: { key: 'tdm', name: 'TEAM DEATHMATCH', teams: true, scoreLimit: 50, time: 600, teamSize: 6 },
   ffa: { key: 'ffa', name: 'FREE FOR ALL', teams: false, scoreLimit: 25, time: 600, players: 8 },
   gungame: { key: 'gungame', name: 'GUN GAME · ARMS RACE', teams: false, scoreLimit: GUNGAME_TIERS.length, time: 600, players: 8 },
+  'br-solo': { key: 'br-solo', name: 'BATTLE ROYALE · SOLO', teams: true, battleRoyale: true, teamSize: 1, players: 30, scoreLimit: 0, time: 0 },
+  'br-duo': { key: 'br-duo', name: 'BATTLE ROYALE · DUO', teams: true, battleRoyale: true, teamSize: 2, players: 30, scoreLimit: 0, time: 0 },
+  'br-squad': { key: 'br-squad', name: 'BATTLE ROYALE · SQUAD', teams: true, battleRoyale: true, teamSize: 4, players: 30, scoreLimit: 0, time: 0 },
+  'strike-squad': { key: 'strike-squad', name: 'CLASH SQUAD · 4V4', teams: true, clashSquad: true, teamSize: 4, scoreLimit: 4, rounds: 7, wins: 4, buyPhaseSeconds: 18, startingCoins: 500, time: 600 },
 };
 
 /**
@@ -17,10 +22,6 @@ export const MODES = {
  * leaves the player paused with no spawn (the "cannot move in Clash Squad" crash).
  */
 const MODE_ALIASES = {
-  'strike-squad': 'tdm', // Clash Squad · 4v4 on Dockyard
-  'br-solo': 'ffa',
-  'br-duo': 'ffa',
-  'br-squad': 'ffa',
 };
 
 export function resolveModeKey(key) {
@@ -35,6 +36,10 @@ export class Match {
     this.lastKillTimes = new Map();
     this.combat = []; // recent kill sites { pos, t } — spawn selection keeps away from live fights
     this.streak = 0;
+    this.clashPhase = 'idle';
+    this.clashTimer = 0;
+    this.clashRound = 0;
+    this.clashCoins = 0;
   }
 
   start(key) {
@@ -43,15 +48,16 @@ export class Match {
     key = resolveModeKey(key);
     const g = this.game, def = MODES[key];
     const mode = g.mode;
-    Object.assign(mode, { key, name: def.name, teams: def.teams, scoreLimit: def.scoreLimit, timeLeft: def.time, score: [0, 0], friendlyFire: false });
+    Object.assign(mode, { ...def, key, name: def.name, teams: def.teams, scoreLimit: def.scoreLimit, timeLeft: def.time, score: [0, 0], friendlyFire: false });
     // Clear old bots.
     for (const b of g.bots) { g.renderer.scene.remove(b.model.root); if (b.spareModel) { g.renderer.scene.remove(b.spareModel.root); b.spareModel.weaponObj?.parent?.remove(b.spareModel.weaponObj); } b.model.weaponObj?.parent?.remove(b.model.weaponObj); if (b.agent) g.nav.removeAgent(b.agent); }
     g.bots.length = 0;
     g.actors.length = 0;
     g.actors.push(g.player);
-    g.player.team = g.multiplayer?.room ? (g.multiplayer.team ?? 0) : 0;
+    g.player.team = (def.battleRoyale || def.clashSquad) ? 0 : (g.multiplayer?.room ? (g.multiplayer.team ?? 0) : 0);
     g.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     g.matchRuby = 0;
+    g.hud.setBRStats?.(def.battleRoyale ? def.players : null, 0);
     // Recompute skin perks after matchmaking status is known; powers are offline-only.
     for (const weapon of g.inventory || []) weapon.setLoadout(weapon.loadout);
     const count = g.settings.botCount;
@@ -61,6 +67,26 @@ export class Match {
         const rival = g.addBot(1);
         if (rival) rival.name = g.lobby?.squadmateName || 'RIVAL OPERATOR';
       }
+    } else if (def.battleRoyale) {
+      // Bot-only BR: 30 combatants total, with the selected human team filled by bots.
+      // Remaining operators are grouped into complete teams where possible; the last squad may be short.
+      const teamSize = def.teamSize;
+      const assignments = [];
+      if (teamSize === 1) {
+        for (let i = 1; i < def.players; i++) assignments.push(i);
+      } else {
+        let team = 0, inTeam = 1;
+        while (assignments.length < def.players - 1) {
+          assignments.push(team);
+          inTeam++;
+          if (inTeam >= teamSize) { team++; inTeam = 0; }
+        }
+      }
+      for (const botTeam of assignments) g.addBot(botTeam);
+      g.hud.setBRStats?.(g.actors.length, 0);
+    } else if (def.clashSquad) {
+      for (let i = 0; i < 3; i++) g.addBot(0);
+      for (let i = 0; i < 4; i++) g.addBot(1);
     } else if (def.teams) {
       const per = Math.max(1, Math.min(8, count));
       for (let i = 0; i < per - 1; i++) g.addBot(0);
@@ -72,6 +98,12 @@ export class Match {
     g.spawnPlayer();
     if (def.key === 'gungame') g.equipGunGameWeapon?.(GUNGAME_TIERS[0]);
     this.state = 'live';
+    if (def.clashSquad) {
+      this.clashRound = 1;
+      this.clashCoins = def.startingCoins;
+      this.clashPhase = 'buy';
+      this.clashTimer = def.buyPhaseSeconds;
+    } else this.clashPhase = 'idle';
     this.streak = 0;
     this.firstBlood = false;
     this._warned = false;
@@ -83,12 +115,40 @@ export class Match {
     g.matchStats = g.constructor.freshStats();
     g.uavTime = 0;
     g.hud.reset?.();
-    g.hud.banner(def.name, def.teams ? `${g.bots.filter((b) => b.team === 1).length}v${g.bots.filter((b) => b.team === 1).length} · FIRST TO ${def.scoreLimit} KILLS` : `FIRST TO ${def.scoreLimit} KILLS · EVERY OPERATOR FOR THEMSELVES`, 3.5);
+    g.hud.banner(def.name, def.battleRoyale ? `30 OPERATORS · ${teamSizeLabel(def.teamSize)} · BOTS FILLING ALL OPEN SLOTS` : def.clashSquad ? '4V4 · ROUND 1 · BUY PHASE' : def.teams ? `${g.bots.filter((b) => b.team === 1).length}v${g.bots.filter((b) => b.team === 1).length} · FIRST TO ${def.scoreLimit} KILLS` : `FIRST TO ${def.scoreLimit} KILLS · EVERY OPERATOR FOR THEMSELVES`, 3.5);
+    if (def.clashSquad) g.hud.setClashShop?.(true, this.clashCoins, this.clashTimer, this.clashRound, mode.score);
   }
 
   update(dt) {
     if (this.state !== 'live') return;
     const g = this.game, mode = g.mode;
+    if (mode.battleRoyale) {
+      const alive = g.actors.filter((actor) => actor.alive);
+      const teamsAlive = new Set(alive.map((actor) => actor.team));
+      g.hud.setBRStats?.(alive.length, g.actors.length - alive.length);
+      if (teamsAlive.size <= 1) this.end(teamsAlive.has(g.player.team) ? 'VICTORY' : 'DEFEAT');
+      return;
+    }
+    if (mode.clashSquad) {
+      this.clashTimer -= dt;
+      if (this.clashPhase === 'buy') {
+        g.hud.setClashShop?.(true, this.clashCoins, this.clashTimer, this.clashRound, mode.score);
+        if (this.clashTimer <= 0) this._startClashFight();
+        return;
+      }
+      if (this.clashPhase === 'break') {
+        if (this.clashTimer <= 0) this._beginClashRound();
+        return;
+      }
+      if (this.clashPhase === 'live') {
+        if (this.clashTimer <= 0) {
+          const friendlies = g.actors.filter((actor) => actor.alive && actor.team === 0).length;
+          const enemies = g.actors.filter((actor) => actor.alive && actor.team === 1).length;
+          this._endClashRound(friendlies === enemies ? null : friendlies > enemies ? 0 : 1);
+        } else this._checkClashRound();
+      }
+      return;
+    }
     mode.timeLeft -= dt;
     // Prune recent kill sites here too: pickSpawn also prunes, but it is never called during a Warzone match after
     // the initial spawn, so without this the combat list grows unbounded for the whole match.
@@ -174,6 +234,7 @@ export class Match {
       // Assists.
       if (victim.damageLog) for (const [a, dmg] of victim.damageLog) if (a !== killer && dmg >= 30 && a.stats) { a.stats.assists++; a.stats.score += 25; if (a === g.player) hud.score('ASSIST', 25); }
       if (killer === g.player) {
+        if (mode.clashSquad) this.clashCoins += 100;
         if (!g.multiplayer?.room) {
           const ruby = g.progression?.awardKill(!!info.headshot) || 0;
           if (ruby) {
@@ -225,33 +286,122 @@ export class Match {
       } else {
         killer.stats.score += lines.reduce((t, l) => t + l[1], 0);
       }
-      if (mode.teams) mode.score[killer.team === 0 ? 0 : 1]++;
+    if (mode.teams && !mode.battleRoyale && !mode.clashSquad) mode.score[killer.team === 0 ? 0 : 1]++;
     } else {
       // Suicide / environment.
       victim.stats.score = Math.max(0, victim.stats.score - 50);
     }
     if (victim === g.player) { this.streak = 0; hud.streak(0); this.revengeTarget = killer && killer !== victim ? killer : null; }
     hud.killfeed(killer && killer !== victim ? killer : null, victim, weaponName, info.headshot, killer === g.player || victim === g.player, info.type);
+    if (mode.clashSquad) {
+      this._checkClashRound();
+      g.hud.setClashShop?.(this.clashPhase === 'buy', this.clashCoins, this.clashTimer, this.clashRound, mode.score);
+      return;
+    }
     // Score-limit warnings + victory check.
     const lim = mode.scoreLimit;
     if (mode.teams) {
       const mine = mode.score[g.player.team === 0 ? 0 : 1], theirs = mode.score[g.player.team === 0 ? 1 : 0];
       if (!this._warned && Math.max(mine, theirs) === lim - 5) { this._warned = true; hud.banner(mine > theirs ? 'WINNING' : 'LOSING', `${lim - Math.max(mine, theirs)} KILLS REMAIN`, 2, mine > theirs ? 'ally' : 'enemy'); }
     }
-    if (mode.teams && (mode.score[0] >= lim || mode.score[1] >= lim)) this.end();
+    if (mode.battleRoyale) {
+      const teamsAlive = new Set(g.actors.filter((actor) => actor.alive).map((actor) => actor.team));
+      g.hud.setBRStats?.(g.actors.filter((actor) => actor.alive).length, g.actors.filter((actor) => !actor.alive).length);
+      if (teamsAlive.size <= 1) this.end(teamsAlive.has(g.player.team) ? 'VICTORY' : 'DEFEAT');
+    } else if (mode.teams && (mode.score[0] >= lim || mode.score[1] >= lim)) this.end();
     if (!mode.teams && killer && killer.stats.kills >= lim) this.end();
   }
 
-  end() {
+  end(forcedResult = null) {
     if (this.state !== 'live') return;
     this.state = 'ended';
     const g = this.game, mode = g.mode;
     let won;
-    if (mode.teams) won = mode.score[g.player.team] > mode.score[1 - g.player.team] ? 'VICTORY' : mode.score[0] === mode.score[1] ? 'DRAW' : 'DEFEAT';
+    if (forcedResult) won = forcedResult;
+    else if (mode.battleRoyale) won = g.actors.filter((actor) => actor.alive && actor.team === g.player.team).length ? 'VICTORY' : 'DEFEAT';
+    else if (mode.teams) won = mode.score[g.player.team] > mode.score[1 - g.player.team] ? 'VICTORY' : mode.score[0] === mode.score[1] ? 'DRAW' : 'DEFEAT';
     else {
       const top = [...g.actors].sort((a, b) => b.stats.kills - a.stats.kills)[0];
       won = top === g.player ? 'VICTORY' : 'DEFEAT';
     }
-    g.onMatchEnd?.(won);
+    g.onMatchEnd?.({ won, kills: g.player.stats.kills, score: g.player.stats.score, placement: won === 'VICTORY' ? 1 : null, alive: g.actors.filter((actor) => actor.alive).length, eliminated: g.actors.filter((actor) => !actor.alive).length });
+  }
+
+  buy(item) {
+    const g = this.game, mode = g.mode;
+    if (!mode.clashSquad || this.clashPhase !== 'buy' || !g.player.alive) return false;
+    const prices = { m4: 200, ak: 250, mp5: 200, m870: 220, m24: 300, awm: 400, armor: 250, medkit: 150 };
+    const cost = prices[item];
+    if (!cost || this.clashCoins < cost) { g.hud.prompt('INSUFFICIENT ROUND CREDITS'); return false; }
+    if (item === 'armor' && g.player.armor >= 100) { g.hud.prompt('ARMOR IS ALREADY FULL'); return false; }
+    if (item === 'medkit' && g.inventorySystem.get('medkit') >= 4) { g.hud.prompt('MEDKIT CAPACITY REACHED'); return false; }
+    this.clashCoins -= cost;
+    if (item === 'armor') g.player.armor = Math.min(100, (g.player.armor || 0) + 50);
+    else if (item === 'medkit') g.inventorySystem.add('medkit', 1);
+    else {
+      const weapon = new Weapon(item, WEAPONS[item].defaults || {}, g.player);
+      g._wireWeapon(weapon);
+      weapon.refill();
+      g.inventory[0] = weapon;
+      if (g.slot === 0) {
+        g.currentWeapon = weapon;
+        g.player.weapon = weapon;
+        g.viewmodel.setWeapon(weapon);
+        weapon.equip();
+      }
+    }
+    g.hud.setClashShop(true, this.clashCoins, this.clashTimer, this.clashRound, mode.score);
+    return true;
+  }
+
+  get clashBuying() { return this.game.mode.clashSquad && this.clashPhase !== 'live'; }
+
+  startClashFight() {
+    if (this.game.mode.clashSquad && this.clashPhase === 'buy') this._startClashFight();
+  }
+
+  _startClashFight() {
+    this.clashPhase = 'live';
+    this.clashTimer = 90;
+    this.game.hud.setClashShop?.(false, this.clashCoins, this.clashTimer, this.clashRound, this.game.mode.score);
+    this.game.hud.banner(`ROUND ${this.clashRound}`, 'ENGAGE · ELIMINATE THE OPPOSING SQUAD', 2.4, 'enemy');
+  }
+
+  _checkClashRound() {
+    if (this.clashPhase !== 'live') return;
+    const alive = [0, 1].map((team) => this.game.actors.filter((actor) => actor.alive && actor.team === team).length);
+    if (alive[0] === 0 || alive[1] === 0) this._endClashRound(alive[0] === alive[1] ? null : alive[0] > alive[1] ? 0 : 1);
+  }
+
+  _endClashRound(winner) {
+    if (this.clashPhase !== 'live') return;
+    const g = this.game;
+    this.clashPhase = 'break';
+    this.clashTimer = 3;
+    if (winner != null) {
+      g.mode.score[winner]++;
+      this.clashCoins += winner === 0 ? 300 : 200;
+      g.hud.banner(winner === 0 ? 'ROUND WON' : 'ROUND LOST', `${g.mode.score[0]} — ${g.mode.score[1]} · ${this.clashCoins} CREDITS`, 2.7, winner === 0 ? 'ally' : 'enemy');
+    } else {
+      this.clashCoins += 200;
+      g.hud.banner('ROUND DRAW', `${g.mode.score[0]} — ${g.mode.score[1]}`, 2.7);
+    }
+    if (Math.max(...g.mode.score) >= 4) { this.end(); return; }
+    g.hud.setClashShop?.(false, this.clashCoins, this.clashTimer, this.clashRound, g.mode.score);
+  }
+
+  _beginClashRound() {
+    const g = this.game;
+    this.clashRound++;
+    for (const bot of g.bots) g.spawnBot(bot);
+    g.player.armor = 0;
+    g.spawnPlayer();
+    for (const weapon of g.inventory) weapon.refill();
+    this.clashPhase = 'buy';
+    this.clashTimer = g.mode.buyPhaseSeconds;
+    g.hud.setClashShop?.(true, this.clashCoins, this.clashTimer, this.clashRound, g.mode.score);
+    g.hud.banner(`ROUND ${this.clashRound}`, 'BUY PHASE · SELECT YOUR WEAPON', 2.2, 'ally');
   }
 }
+
+function teamSizeLabel(size) { return size === 1 ? 'SOLO' : size === 2 ? 'DUO' : 'SQUAD'; }

@@ -2356,6 +2356,35 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   .ruby-packs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .membership-proposals { grid-template-columns: 1fr; }
 }
+
+.clash-buy-panel {
+  position: fixed; z-index: 80; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(620px, calc(100vw - 28px)); padding: 20px; color: #edf0f2;
+  background: linear-gradient(145deg, rgba(18, 24, 29, .98), rgba(7, 10, 13, .98));
+  border: 1px solid rgba(220, 174, 79, .58); border-radius: 7px; box-shadow: 0 22px 70px #000b;
+  font-family: var(--font2, 'Rajdhani', sans-serif); pointer-events: auto;
+}
+.clash-buy-panel[hidden] { display: none; }
+.clash-buy-panel header, .clash-buy-panel footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.clash-buy-panel header small, .clash-credits span { color: #b9a879; font-size: 10px; letter-spacing: .14em; }
+.clash-buy-panel header h2 { margin: 3px 0 15px; font-size: 26px; letter-spacing: .12em; }
+.clash-credits { text-align: right; display: grid; gap: 3px; }
+.clash-credits b { color: #f0c65e; font-size: 25px; }
+.clash-buy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.clash-buy-grid button, .clash-buy-panel footer button {
+  min-height: 42px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  color: #e9ecee; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.13);
+  font: 700 12px/1.1 var(--font2, 'Rajdhani', sans-serif); letter-spacing: .06em; cursor: pointer;
+}
+.clash-buy-grid button b { color: #f0c65e; }
+.clash-buy-grid button:hover { border-color: #dcae4f; background: rgba(220,174,79,.12); }
+.clash-buy-panel footer { margin-top: 15px; color: #aeb5ba; font-size: 11px; }
+.clash-buy-panel footer button { color: #17130b; background: #dcae4f; border-color: #dcae4f; padding: 10px 14px; }
+@media (max-width: 520px) {
+  .clash-buy-panel { padding: 14px; }
+  .clash-buy-grid { gap: 6px; }
+  .clash-buy-grid button { font-size: 10px; }
+}
 @media(max-width:900px) { .operations-grid { grid-template-columns:1fr; } }
 @media(max-width:620px) { .operations-head { align-items:flex-start; flex-direction:column; } .operations-balance { min-width:0; width:100%; box-sizing:border-box; text-align:left; } .login-reward-track { grid-template-columns:repeat(7,88px); } .operation-skins { grid-template-columns:1fr; } .operation-title { align-items:flex-start; flex-direction:column; gap:5px; } .home-ruby { font-size:10px!important; } }
 

@@ -773,15 +773,12 @@ export class Level {
   }
 
   buildAshfallCity() {
-    const mat = (key, color, roughness = 0.9, metalness = 0.05) => {
-      const m = new THREE.MeshStandardMaterial({ color, roughness, metalness });
-      m.name = key; this.mats.mats[key] = m; this.mats.surfaceOf.set(m, metalness > 0.35 ? 'metal' : 'concrete');
-    };
-    mat('ashfallFacade', 0x91877c, 0.92);
-    mat('ashfallBrick', 0x765d50, 0.94);
-    mat('ashfallGlass', 0x263840, 0.24, 0.72);
-    mat('ashfallSteel', 0x4a4a46, 0.78, 0.68);
-    mat('ashfallRoof', 0x504c47, 0.94);
+    this.mats.mats.ashfallFacade = this.mats.get('facadeA');
+    this.mats.mats.ashfallFacadeAlt = this.mats.get('facadeB');
+    this.mats.mats.ashfallBrick = this.mats.get('brick');
+    this.mats.mats.ashfallGlass = this.mats.get('glass');
+    this.mats.mats.ashfallSteel = this.mats.get('metalDark');
+    this.mats.mats.ashfallRoof = this.mats.get('concreteDark');
 
     this.box('ashfallRubble', 110, -0.1, 0, 340, 0.2, 320, { uv: 22, map: false, nav: false, surface: 'dirt' });
     // Asphalt spine, cross streets, and short side roads establish readable routes between districts.
@@ -813,13 +810,24 @@ export class Level {
     // Ten named combat districts. Building footprints also feed minimap, navmesh and Rapier cover collision.
     block(110, -88, [[-21, -5, 18, 22, 27], [19, -5, 20, 21, 34], [-19, 23, 21, 17, 18, 'ashfallBrick'], [20, 23, 17, 18, 23]], 'ashfallFacade'); // Civic Center
     block(110, -18, [[-24, 0, 22, 34, 14], [20, 0, 24, 33, 12], [0, -18, 22, 13, 8, 'ashfallBrick']], 'ashfallSteel'); // Transit Exchange
-    block(48, -86, [[-17, -4, 25, 30, 18], [15, -5, 20, 26, 14], [-1, 24, 27, 16, 9]], 'ashfallFacade'); // Hospital
+    block(48, -86, [[-17, -4, 25, 30, 18], [15, -5, 20, 26, 14, 'ashfallFacadeAlt'], [-1, 24, 27, 16, 9]], 'ashfallFacade'); // Hospital
     block(181, -82, [[-19, -6, 21, 20, 12, 'ashfallBrick'], [7, -6, 23, 20, 11], [-7, 19, 35, 13, 8, 'ashfallSteel']], 'ashfallBrick'); // East Market
     block(190, -14, [[-19, 0, 25, 29, 16, 'ashfallSteel'], [13, 0, 23, 30, 13, 'ashfallBrick'], [-1, -22, 15, 15, 21]], 'ashfallSteel'); // Freight Terminal
     block(55, 8, [[-18, -2, 17, 18, 10, 'ashfallBrick'], [7, -3, 18, 19, 12], [-5, 22, 31, 15, 8, 'ashfallBrick']], 'ashfallBrick'); // Old Town
     block(54, 78, [[-14, -5, 22, 26, 10, 'ashfallSteel'], [16, -7, 15, 16, 14], [1, 21, 28, 16, 8]], 'ashfallSteel'); // Substation
-    block(189, 81, [[-15, -7, 25, 19, 11, 'ashfallBrick'], [16, -6, 22, 21, 9], [1, 19, 35, 16, 13]], 'ashfallFacade'); // Riverfront
+    block(189, 81, [[-15, -7, 25, 19, 11, 'ashfallBrick'], [16, -6, 22, 21, 9, 'ashfallFacadeAlt'], [1, 19, 35, 16, 13]], 'ashfallFacade'); // Riverfront
     block(25, 75, [[-15, -6, 18, 18, 8, 'ashfallBrick'], [11, -7, 20, 19, 10], [-2, 18, 27, 14, 7]], 'ashfallBrick'); // West Residences
+    // Secondary blocks stitch the named sectors into a continuous urban grid instead of isolated POI islands.
+    block(27, -128, [[-11, -4, 18, 20, 9, 'ashfallBrick'], [14, -5, 19, 19, 11], [0, 21, 30, 14, 8, 'ashfallBrick']], 'ashfallBrick');
+    block(75, -132, [[-12, -3, 20, 20, 13], [15, -5, 22, 20, 10, 'ashfallBrick'], [0, 21, 32, 15, 9]], 'ashfallFacade');
+    block(144, -132, [[-16, -2, 23, 20, 16], [13, -4, 19, 21, 12, 'ashfallBrick'], [0, 22, 34, 14, 9]], 'ashfallFacadeAlt');
+    block(226, -114, [[-12, -5, 20, 19, 12, 'ashfallBrick'], [15, -5, 23, 20, 14], [2, 20, 32, 15, 9]], 'ashfallFacade');
+    block(78, 44, [[-15, -4, 23, 20, 12, 'ashfallBrick'], [13, -6, 20, 20, 14], [0, 20, 34, 15, 9]], 'ashfallFacadeAlt');
+    block(148, 47, [[-14, -5, 22, 21, 13], [14, -5, 22, 19, 11, 'ashfallBrick'], [0, 21, 36, 15, 10]], 'ashfallFacade');
+    block(225, 31, [[-13, -5, 22, 20, 11, 'ashfallBrick'], [15, -5, 22, 19, 13], [1, 20, 34, 15, 8]], 'ashfallFacadeAlt');
+    block(76, 131, [[-14, -4, 23, 19, 10, 'ashfallBrick'], [15, -5, 22, 20, 12], [0, 20, 34, 14, 8]], 'ashfallFacade');
+    block(146, 132, [[-14, -4, 22, 20, 13], [15, -5, 23, 20, 11, 'ashfallBrick'], [0, 21, 35, 15, 9]], 'ashfallFacadeAlt');
+    block(222, 128, [[-13, -4, 22, 20, 10, 'ashfallBrick'], [15, -5, 23, 20, 12], [1, 20, 34, 15, 8]], 'ashfallFacade');
     // Overpass: raised slab, supports and broken parapets; physical cover remains low enough to vault around.
     this.box('ashfallSteel', 110, 5.7, 78, 102, 0.8, 10, { surface: 'metal' });
     for (const x of [65, 91, 129, 155]) this.box('ashfallFacade', x, 2.6, 78, 2.4, 5.2, 3.2);

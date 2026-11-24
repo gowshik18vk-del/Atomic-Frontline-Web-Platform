@@ -30,13 +30,13 @@ if (!hasMapChooser) {
   await page.locator('[data-act-guest="play"]').click();
   await page.waitForSelector('[data-choose-map="ashfall"]', { timeout: 15000 });
 }
-await page.locator('[data-choose-map="ashfall"]').click();
+await page.locator('[data-choose-map="ashfall"]').evaluate((button) => button.click());
 lobby = await page.evaluate(() => ({
   selectedMap: window.__game.selectedMap,
   label: document.querySelector('.ff-mode-title')?.textContent,
   mapButtons: [...document.querySelectorAll('[data-choose-map]')].map((b) => `${b.dataset.chooseMap}:${b.textContent.trim().replace(/\s+/g, ' ')}`),
 }));
-await page.locator('.ff-start-btn').click();
+await page.locator('.ff-start-btn').evaluate((button) => button.click());
 await page.waitForFunction(() => window.__game?.started, null, { timeout: 30000 });
 
 const started = await page.evaluate(() => {
@@ -51,6 +51,11 @@ const started = await page.evaluate(() => {
     colliderCount: g.physics.nColliders,
     ashfallMeshes: g.level.mapGroups.ashfall.children.length,
     ashfallProps: g.level.mapGroups.ashfall.children.filter((o) => o.isBatchedMesh).length,
+    collisionProbe: (() => {
+      const origin = new g.player.position.constructor(38, 1.5, -50);
+      const hit = g.physics.raycast(origin, new g.player.position.constructor(0, 0, -1), 50);
+      return hit ? { hit: true, distance: Number(hit.distance.toFixed(2)), surface: hit.data.surface } : { hit: false };
+    })(),
     webgl: g.renderer.renderer.capabilities.isWebGL2,
   };
 });
@@ -60,7 +65,7 @@ const positions = [
   ['transit-exchange', 110, -45, 0],
   ['civic-center', 110, -51, 0],
   ['memorial-hospital', 48, -52, Math.PI / 2],
-  ['freight-terminal', 190, -48, -Math.PI / 2],
+  ['freight-terminal', 177, -43, 0],
   ['overpass-riverfront', 153, 41, Math.PI],
 ];
 for (const [name, x, z, yaw] of positions) {

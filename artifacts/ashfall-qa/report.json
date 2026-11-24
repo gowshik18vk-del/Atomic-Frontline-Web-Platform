@@ -1,63 +1,72 @@
 {
   "url": "http://127.0.0.1:5173/",
   "lobby": {
-    "selectedMap": "dockyard",
-    "mapButtons": [],
-    "authView": "SQUAD LOBBY // TWO OPERATORS READY\n🎙️\nVOICE COMMS READY\nSLOT 01 · YOU\nGUEST_902\nCOMMANDER ★\nSLOT 02 · SQUADMATE\nOPEN SQUAD SLOT\nCAPTAIN ★\n🌐\nMULTIPLAYER & COMMS\nATOMIC\nFRONTLINE\nTACTICAL OPERATIONS NETWORK\n PLAYER ACCESS · SECURE SESSION\nD"
+    "selectedMap": "ashfall",
+    "label": "ASHFALL CITY",
+    "mapButtons": [
+      "ashfall:BATTLE ROYALE ASHFALL CITY · NEW",
+      "airdrop:LEGACY WARZONE AIRDROP WARZONE (340m)",
+      "dockyard:STRIKE SQUAD DOCKYARD HARBOR (TDM)"
+    ]
   },
   "started": {
     "selectedMap": "ashfall",
-    "activeMap": "dockyard",
+    "activeMap": "ashfall",
     "mapGroupVisible": true,
     "brSpawns": {
       "red": 4,
       "blue": 4,
       "ffa": 16
     },
-    "colliderCount": 1470,
-    "ashfallMeshes": 19,
+    "colliderCount": 1530,
+    "ashfallMeshes": 20,
     "ashfallProps": 6,
+    "collisionProbe": {
+      "hit": true,
+      "distance": 4,
+      "surface": "concrete"
+    },
     "webgl": true
   },
   "metrics": {
-    "fps180": 45,
+    "fps180": 38,
     "renderer": {
-      "calls": 121,
-      "triangles": 175762
+      "calls": 100,
+      "triangles": 209290
     },
     "memory": {
-      "usedJSHeapSize": 224633924,
-      "totalJSHeapSize": 253117400
+      "usedJSHeapSize": 230915453,
+      "totalJSHeapSize": 261807217
     },
-    "activeMap": "dockyard",
+    "activeMap": "ashfall",
     "playerPosition": [
-      152.9983418076274,
-      0.01328589428885607,
-      40.999426576199326
+      152.99835261760745,
+      -0.01076088473200798,
+      40.99947547970805
     ]
   },
   "errors": [],
   "warnings": [
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
-    "[.WebGL-0x4824032aaa00] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow)."
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).",
+    "[.WebGL-0x2e9c001d5400] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow)."
   ],
   "screenshots": [
     "transit-exchange.png",

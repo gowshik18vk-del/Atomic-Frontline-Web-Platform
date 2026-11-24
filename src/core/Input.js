@@ -30,6 +30,10 @@ export const DEFAULT_BINDINGS = {
   aim: ['Mouse2'],
 };
 
+/** Default summon key for the in-match virtual cursor. Left Alt is used because it is not bound to any
+ *  browser menu on desktop Chrome/Edge/Firefox and does not steal focus from the canvas. */
+export const DEFAULT_CURSOR_KEY = 'AltLeft';
+
 export class Input {
   constructor(element) {
     this.element = element;
@@ -45,15 +49,55 @@ export class Input {
     this.touchActive = false;
     this.onLockChange = null;
 
+    // ---------------------------------------------------------------- cursor summon
+    // 'hold'   : the key must be held down for the cursor to be visible.
+    // 'toggle' : a press flips the cursor on/off.
+    this.cursorMode = 'hold';
+    this.cursorKey = DEFAULT_CURSOR_KEY;
+    /** True while the in-match virtual cursor is summoned (either by hold or toggle). */
+    this.cursorActive = false;
+    /** Set when the cursor was toggled ON and must stay until toggled OFF. */
+    this._cursorToggled = false;
+    /** Set while the summon key is physically held down (hold mode). */
+    this._cursorHeld = false;
+    /** Fired when the cursor visibility changes: (active, reason). */
+    this.onCursorChange = null;
+    /** Fired when the summon key is pressed in toggle mode (for UI feedback). */
+    this.onCursorToggle = null;
+
     // Capture before menu/UI handlers so focused controls cannot swallow gameplay keys.
     addEventListener('keydown', (e) => {
       // Only hijack Tab/Space during gameplay (pointer locked). In menus Tab must keep normal focus navigation;
       // the old code blocked Tab globally, breaking keyboard access to the UI.
       if (this.locked && (e.code === 'Tab' || e.code === 'Space')) e.preventDefault();
+      // The cursor summon key must never reach the OS/browser (Alt can focus the browser menu bar and Space can
+      // scroll), so it is swallowed whenever it is pressed.
+      if (e.code === this.cursorKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat) return;
+        this._cursorHeld = true;
+        if (this.cursorMode === 'toggle') {
+          this._cursorToggled = !this._cursorToggled;
+          this._applyCursorState('toggle');
+          this.onCursorToggle?.(this._cursorToggled);
+        } else {
+          this._applyCursorState('hold');
+        }
+        this._press(e.code);
+        return;
+      }
       if (!this.enabled || e.repeat) return;
       this._press(e.code);
     }, { capture: true });
-    addEventListener('keyup', (e) => this._release(e.code));
+    addEventListener('keyup', (e) => {
+      if (e.code === this.cursorKey) {
+        e.preventDefault();
+        this._cursorHeld = false;
+        if (this.cursorMode === 'hold') this._applyCursorState('hold');
+      }
+      this._release(e.code);
+    }, { capture: true });
     element.addEventListener('mousedown', (e) => {
       if (!this.enabled) return;
       // Keep trigger input responsive when pointer lock is denied or still being acquired.
@@ -76,7 +120,51 @@ export class Input {
     });
     addEventListener('blur', () => {
       if (!this.touchActive) this.clear();
+      // Losing focus (alt-tab, task switch, another window) must never leave the cursor summoned or keys stuck.
+      this._cursorHeld = false;
+      this._cursorToggled = false;
+      this._applyCursorState('blur');
     });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (!this.touchActive) this.clear();
+        this._cursorHeld = false;
+        this._cursorToggled = false;
+        this._applyCursorState('hidden');
+      }
+    });
+    // A fullscreen change re-creates the pointer-lock target in some browsers; reset transient state so the
+    // match never resumes with a spinning camera or a stuck mouse button.
+    document.addEventListener('fullscreenchange', () => {
+      if (!this.touchActive) this.clear();
+      this._cursorHeld = false;
+      if (this.cursorMode === 'hold') this._applyCursorState('fullscreen');
+    });
+  }
+
+  /** Configure the cursor summon behaviour from persisted settings. */
+  setCursorMode(mode) { this.cursorMode = mode === 'toggle' ? 'toggle' : 'hold'; }
+  setCursorKey(code) {
+    if (!code) return;
+    // Releasing the old key first avoids a stuck cursor when the binding changes mid-match.
+    this._cursorHeld = false;
+    this.cursorKey = code;
+    if (this.cursorMode === 'hold') this._applyCursorState('rebind');
+  }
+
+  /** Recompute the effective cursor state from the current mode + key state. */
+  _applyCursorState(reason) {
+    const active = this.cursorMode === 'toggle' ? this._cursorToggled : this._cursorHeld;
+    if (active === this.cursorActive) return;
+    this.cursorActive = active;
+    this.onCursorChange?.(active, reason);
+  }
+
+  /** Force the cursor off (match ended, menu opened, editor closed…). */
+  dismissCursor() {
+    this._cursorHeld = false;
+    this._cursorToggled = false;
+    this._applyCursorState('dismiss');
   }
 
   lock() {
@@ -100,7 +188,6 @@ export class Input {
 
   press(code) { this._press(code); }
   release(code) { this._release(code); }
-
   _press(code) {
     if (!this.down.has(code)) this.pressed.add(code);
     this.down.add(code);

@@ -159,6 +159,8 @@ export class HUD {
         </button>
       </div>
       <div id="fps"></div>
+      <div id="whiz"></div>
+      <div id="fxDebug" hidden></div>
     </div>`);
     document.body.appendChild(this.root);
     const r = this.root;
@@ -179,6 +181,7 @@ export class HUD {
       scoreA: $('#score .a .num', r), scoreB: $('#score .b .num', r), lblA: $('#score .a .lbl', r), lblB: $('#score .b .lbl', r),
       progA: $('#score .a .prog i', r), progB: $('#score .b .prog i', r), timer: $('#score .timer', r), goal: $('#score .goal', r),
       sb: $('#scoreboard', r), death: $('#death', r), fps: $('#fps', r),
+      whiz: $('#whiz', r), fxDebug: $('#fxDebug', r),
       compass: $('#compass .strip', r), pings: $('#compass .pings', r), hdg: $('#compass .hdg', r),
       minimap: $('#minimap canvas', r), mmWrap: $('#minimap', r), north: $('#minimap .north', r),
       tally: $('#tally', r), tallyTotal: $('#tally .total', r), tallyLines: $('#tally .lines', r), tallyName: $('#tally .name', r),

@@ -49,6 +49,18 @@ export class CinematicOverview {
         duration: 16,
       },
       {
+        id: 'ashfall',
+        name: 'ASHFALL CITY // SECTOR 03',
+        sub: 'URBAN BATTLESPACE · CIVIC CENTER TO RIVERFRONT',
+        coord: 'ASHFALL OPERATIONS GRID · 340 × 320 M',
+        drone: 'RECON DRONE FALCON-02',
+        desc: 'Dense post-conflict city blocks, transit corridors, damaged high-rises, a raised overpass, and rubble-strewn streets across ten named districts.',
+        startPos: new THREE.Vector3(242, 38, 150),
+        endPos: new THREE.Vector3(76, 25, -64),
+        lookTarget: new THREE.Vector3(110, 8, 0),
+        duration: 20,
+      },
+      {
         id: 'courtyard',
         name: 'COMBAT COURTYARD // BARRICADE ALLEY',
         sub: 'CLOSE-QUARTERS CHOKEPOINT · PENETRATION BALLISTICS',
@@ -81,6 +93,7 @@ export class CinematicOverview {
     this.time = 0;
     this.currentSector = Math.max(0, Math.min(this.sectors.length - 1, sectorIdx));
     this.dossierOpen = false;
+    this._activateSectorMap();
 
     // Close menu & hide weapons
     if (this.game.menu?.isOpen) this.game.menu.close();
@@ -111,8 +124,14 @@ export class CinematicOverview {
     const total = this.sectors.length;
     this.currentSector = ((idx % total) + total) % total;
     this.time = 0;
+    this._activateSectorMap();
     this.game.audio?.ui('hover');
     this._updateTelemetryText();
+  }
+
+  _activateSectorMap() {
+    const id = this.sectors[this.currentSector]?.id;
+    this.game.level?.setMap(id === 'ashfall' || id === 'airdrop' ? id : 'dockyard');
   }
 
   toggleDossier() {

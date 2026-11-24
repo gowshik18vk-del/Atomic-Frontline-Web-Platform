@@ -19,6 +19,7 @@ import { Player } from './Player.js';
 import { FPCamera } from './FPCamera.js';
 import { Weapon } from './weapons/Weapon.js';
 import { WEAPONS } from './weapons/WeaponDefs.js';
+import { fxFor } from '../config/WeaponFx.js';
 import { GunModels } from './weapons/GunModels.js';
 import { ViewModel } from './weapons/ViewModel.js';
 import { Ballistics, applySpread } from './Ballistics.js';
@@ -528,11 +529,7 @@ export class Game {
       } else if (!sameFrame) this.audio.ui(info.headshot ? 'headshot' : 'hit');
     }
     if (this.audio.has('imp_flesh') && info.point && info.point.distanceTo(this.player.position) < 30) this.audio.play('imp_flesh', { pos: info.point, volume: 0.35 });
-    // Blood decal on wall behind.
-    if (info.point && info.dir && Math.random() < 0.5) {
-      const hit = this.physics.raycast(info.point, info.dir, 3, G.WORLD);
-      if (hit) this.effects.decals.blood.add(hit.point, hit.normal);
-    }
+    // Age-appropriate hit feedback: no blood decals. Surface dust and the HUD hit marker carry the read.
   }
 
   /** Clear a HUD prompt after a delay. Centralises the "show a message, auto-clear it" pattern so every
@@ -703,6 +700,7 @@ export class Game {
   _ejectShell(big = false, delay = 0) {
     const vm = this.viewmodel;
     if (!vm.rig) return;
+    if (this.settings?.fxCasings === false) return;
     const go = () => {
       const p = vm.worldPoint(vm.rig.eject);
       if (!p) return;
@@ -717,6 +715,7 @@ export class Game {
 
   _playerFire(shot) {
     const w = this.currentWeapon, s = w.stats, p = this.player;
+    const fx = fxFor(s);
     this.matchStats.shots++;
     const cam = this.renderer.camera;
     const origin = cam.position.clone();
@@ -728,9 +727,14 @@ export class Game {
     const moveF = Math.hypot(p.velocity.x, p.velocity.z) / 4.6;
     const spread = shot.spread ?? w.currentSpread(moveF, !p.grounded, p.crouching);
     const muzzleW = this.viewmodel.worldPoint(this.viewmodel.rig.muzzle) || origin;
+    const tracerEvery = Math.max(1, fx.tracerEvery | 0);
     for (let i = 0; i < shot.pellets; i++) {
       const d = applySpread(fwd, shot.pellets > 1 ? s.pelletSpread * (1 - w.adsT * 0.25) : spread);
-      this.ballistics.fire(p, origin, d, s, { tracer: shot.pellets > 1 ? i < 2 : (w.shotIndex % 3 === 1), pellet: shot.pellets > 1, tracerFrom: muzzleW });
+      // Every pellet of a shotgun, every round for precision guns, every Nth round for automatics.
+      const tracer = shot.pellets > 1 || w.shotIndex % tracerEvery === 0;
+      this.ballistics.fire(p, origin, d, s, {
+        tracer, pellet: shot.pellets > 1, tracerFrom: muzzleW, fx, friendly: true,
+      });
     }
     // True recoil: eased into the aim by AimRecoil (stance/ADS/attachments already applied in Weapon._fire).
     this.aimRecoil.add(shot.pitch, shot.yaw);
@@ -748,14 +752,14 @@ export class Game {
       if (sup) this.audio.gunshot({ ...s.sound, volume: 0.55 }, null);
       else this.audio.gunshot({ ...s.sound, volume: 0.58, body: (s.sound?.body ?? 1) * 1.15, mech: 0.75 }, null);
     } else this.audio.gunshot(s.sound, null);
-    // World muzzle light (lights up the surroundings).
-    if (!s.suppressed) this.effects.flashLight(muzzleW.clone().addScaledVector(fwd, 0.3), 18, 0.05);
+    // World muzzle flash + light (the first-person star is owned by ViewModel.onFire).
+    this.effects.muzzleFlash(muzzleW, fwd, s.pellets > 1 ? 1.4 : 1, s.suppressed, fx);
     if (!s.tube && !(s.modes[0] === 'bolt')) this._ejectShell(false, 0.012);
     p.lastFiredTime = this.time;
     this.player.lastFiredTime = this.time;
     this.alertBots(p, s.suppressed ? 18 : 80);
-    // Muzzle smoke after sustained fire.
-    if (w.shotIndex > 6 && Math.random() < 0.3) this.effects.smoke.spawn({ x: muzzleW.x, y: muzzleW.y, z: muzzleW.z, vy: 0.4, life: 1.5, size0: 0.05, size1: 0.35, alpha: 0.1, drag: 2, color: [0.9, 0.9, 0.9] });
+    // Lingering barrel smoke / heat haze after sustained fire.
+    this.effects.barrelHeat(muzzleW, fwd, w.shotIndex, fx);
   }
 
   _meleeHit() {

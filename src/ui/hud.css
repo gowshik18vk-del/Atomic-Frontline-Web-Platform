@@ -1396,7 +1396,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 /* =====================================================================================
    MAP CARDS & SOCIAL
    ===================================================================================== */
-.map-select-main, .operator-login-card, .duel-action-card, .lobby-main-card, .op-profile-card, .search-players-card, .friends-list-card {
+.map-select-main, .operator-login-card, .duel-action-card, .lobby-main-card, .op-profile-card, .friends-list-card {
   background: rgba(14, 18, 22, 0.88);
   border: 1px solid rgba(255, 200, 61, 0.28);
   padding: 16px 20px;
@@ -1513,7 +1513,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   letter-spacing: 0.14em;
   color: var(--dim);
 }
-.input-callsign, .input-search-player {
+.input-callsign {
   flex: 1;
   background: #090e12;
   border: 1px solid rgba(255, 255, 255, 0.2);
@@ -1522,7 +1522,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   font: 700 13px var(--font);
   border-radius: 3px;
 }
-.btn-login-save, .btn-search-player {
+.btn-login-save {
   padding: 10px 16px;
   background: linear-gradient(100deg, #ffc83d, #d49a24);
   border: 1px solid #ffe28a;
@@ -1533,7 +1533,7 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   border-radius: 3px;
   transition: all 0.15s;
 }
-.btn-login-save:hover, .btn-search-player:hover {
+.btn-login-save:hover {
   transform: translateY(-1px);
   filter: brightness(1.1);
 }
@@ -1603,37 +1603,6 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   display: flex;
   gap: 10px;
   margin-top: 10px;
-}
-.search-results-list {
-  margin-top: 10px;
-  padding: 10px;
-  background: rgba(0, 0, 0, 0.4);
-  border-radius: 3px;
-}
-.search-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-}
-.s-meta strong {
-  display: block;
-  font: 700 14px var(--font);
-  color: #fff;
-}
-.s-meta span {
-  display: block;
-  font: 500 10px var(--font);
-  color: var(--dim);
-}
-.btn-add-op {
-  padding: 6px 12px;
-  background: #2a382e;
-  border: 1px solid #4ade80;
-  color: #4ade80;
-  font: 700 11px var(--font);
-  cursor: pointer;
-  border-radius: 3px;
 }
 .friends-head {
   display: flex;
@@ -2756,17 +2725,6 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   max-width: 320px;
   line-height: 1.4;
   margin: 0;
-}
-
-.search-loading {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 18px;
-  font: 700 11px var(--font);
-  letter-spacing: 0.12em;
-  color: #ffd152;
 }
 
 /* ==========================================================================
@@ -3959,9 +3917,6 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   .ff-nav-txt { font-size: 9px; }
 }
 
-.matchmaking-overlay { position:fixed; inset:0; z-index:500; display:grid; place-items:center; padding:max(20px,env(safe-area-inset-top)) 18px max(20px,env(safe-area-inset-bottom)); background:rgba(3,6,8,.88); backdrop-filter:blur(8px); }
-.matchmaking-overlay .card { width:min(100%,520px); padding:28px; border:1px solid rgba(239,189,70,.5); background:linear-gradient(145deg,#161c1e,#090c0e); color:#e8e5dc; }
-.matchmaking-overlay h2 { color:#efbd46; letter-spacing:.08em; }
-.matchmaking-overlay button,.progression-toast button { min-height:44px; margin:8px 6px 0 0; padding:0 16px; border:1px solid #dca844; background:#171a19; color:#f3cc6d; font-weight:800; cursor:pointer; }
+.progression-toast button { min-height:44px; margin:8px 6px 0 0; padding:0 16px; border:1px solid #dca844; background:#171a19; color:#f3cc6d; font-weight:800; cursor:pointer; }
 .progression-toast:has(button) { pointer-events:auto; width:min(92vw,520px); text-align:center; }
 

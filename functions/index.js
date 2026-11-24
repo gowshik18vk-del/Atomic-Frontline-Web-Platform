@@ -170,7 +170,7 @@ exports.purchaseItem = onCall(async(req)=>{
 
 exports.scheduledCleanup = onSchedule('every 5 minutes', async () => {
   const now=Date.now(); const rooms=await db.collection('rooms').where('expiresAt','<',now).limit(200).get(); const batch=db.batch(); rooms.docs.forEach((d)=>batch.delete(d.ref));
-  const invites=await db.collection('invites').where('expiresAt','<',now).limit(200).get(); invites.docs.forEach((d)=>batch.update(d.ref,{status:'expired'})); await batch.commit();
+  const invites=await db.collection('invites').where('status','==','pending').where('expiresAt','<',now).limit(200).get(); invites.docs.forEach((d)=>batch.update(d.ref,{status:'expired'})); await batch.commit();
   const squads=await db.collection('squads').where('createdAt','<',admin.firestore.Timestamp.fromMillis(now-24*60*60*1000)).limit(200).get();
   for(const s of squads.docs){for(const memberUid of Object.keys(s.data().members||{})){await db.doc(`squadMembers/${memberUid}`).delete();await rtdb.ref(`status/${memberUid}/squadId`).set(null);}await s.ref.delete();await rtdb.ref(`squads/${s.id}`).remove();}
 });

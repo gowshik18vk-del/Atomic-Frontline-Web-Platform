@@ -5,7 +5,7 @@ import { MEDALS, medalSvg } from './HUD.js';
 import { runBenchmark } from '../render/Benchmark.js';
 import { auth, AVATARS, checkNicknameAvailable, createPlayerProfile, createPlayerProfileSafe, endSession, firebaseConfigured, firebaseCredentialError, loadPlayerProfile, prepareAuth, saveLoginTime, savePlayerProgress, savePlayerSettings, startProviderSignIn, watchAuth } from '../auth/firebase.js';
 import { applyWeaponSkin, EVENT_SKINS, Progression, SPIN_COST } from '../game/Progression.js';
-import { EconomyService, FriendsService, MatchmakingService, PresenceService, RoomService, SquadService } from '../services/firebaseServices.js';
+import { EconomyService, FriendsService, PresenceService, RoomService, SquadService } from '../services/firebaseServices.js';
 import { LOBBY_CONFIG } from '../config/lobby.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -66,9 +66,9 @@ const NAV = [
   { act: 'gungame', label: 'Gun Game', sub: 'Arms race · weapon per kill', play: true },
   { act: 'ffa', label: 'Free For All', sub: 'Solo combat · first to 25', play: true },
   { act: 'lobby', label: 'Squad Lobby & Mic', sub: 'Stand together in 3D · live voice' },
-  { act: 'social', label: 'Friends & Login', sub: 'Operator profile · search players' },
+  { act: 'social', label: 'Friends & Login', sub: 'Operator profile · cloud saves & rankings' },
   { act: 'events', label: 'Operations', sub: 'Ruby Series · rewards & armory' },
-  { act: 'multiplayer', label: 'Multiplayer & Comms', sub: 'Public matchmaking · squads' },
+  { act: 'multiplayer', label: 'Multiplayer & Comms', sub: 'Squad voice · bot matches' },
   { act: 'gunsmith', label: 'Gunsmith', sub: 'Loadout & attachments' },
   { act: 'settings', label: 'Settings', sub: 'Video · audio · bots' },
   { act: 'controls', label: 'Controls', sub: 'Keys & field notes' },
@@ -495,7 +495,9 @@ export class Menu {
     const g = this.game;
     if (act === 'quickmatch' || act === 'start') {
       const mode = g.selectedMap === 'airdrop' ? 'ffa' : 'tdm';
-      this._findMatch(mode, g.selectedMap);
+      this.close();
+      g.startMatch(mode, g.selectedMap);
+      if (!g.input.touchActive) g.input.lock();
     } else if (act === 'cinematic') {
       this.close();
       g.startCinematicOverview();
@@ -519,21 +521,6 @@ export class Menu {
       this.page = this.page === act && act !== 'home' ? 'home' : act;
       this.renderPage();
     }
-  }
-
-  _findMatch(mode, map) {
-    this._matchCancel?.();
-    let elapsed = 0;
-    const overlay = document.createElement('div'); overlay.className = 'matchmaking-overlay'; overlay.setAttribute('role', 'dialog'); overlay.setAttribute('aria-modal', 'true');
-    overlay.innerHTML = `<div class="card"><small>SECURE MATCHMAKING</small><h2>SEARCHING FOR OPERATORS</h2><p data-search-time>00:00 · ${esc(map.toUpperCase())}</p><p>Phase 1 fills open places with bots after a short search. Live online match sync is not available yet.</p><button type="button" data-search-cancel>CANCEL SEARCH</button></div>`;
-    document.body.append(overlay);
-    const timer = setInterval(() => { elapsed += 1; const time=overlay.querySelector('[data-search-time]'); if(time) time.textContent=`00:${String(elapsed).padStart(2,'0')} · ${map.toUpperCase()}`; },1000);
-    const stop = MatchmakingService.find({ mode, map, onFound: () => {
-      clearInterval(timer); overlay.remove(); this._matchCancel = null; this.close();
-      this.game.startMatch(mode, map); if (!this.game.input.touchActive) this.game.input.lock();
-    } });
-    const cancel = () => { stop(); clearInterval(timer); overlay.remove(); this._matchCancel = null; };
-    overlay.querySelector('[data-search-cancel]').addEventListener('click', cancel); this._matchCancel = cancel;
   }
 
   renderPage() {
@@ -830,7 +817,7 @@ export class Menu {
           </button>
         </div>
 
-        <!-- PRIMARY MATCHMAKING BUTTON -->
+        <!-- Start a local match against AI operators. -->
         <button type="button" class="ff-start-btn" data-act="start" ${squadReady ? '' : 'disabled'}>
           <div class="ff-start-pulse"></div>
           <div class="ff-start-body">
@@ -884,17 +871,6 @@ export class Menu {
         <span>DIVISION: <b>SPECOPS RECON</b></span>
         <span>SQUAD COMMS: <b>AVAILABLE IN MULTIPLAYER</b></span>
       </div>
-    </div>
-
-    <div class="card search-players-card">
-      <h3>SEARCH PLAYERS &amp; ADD FRIENDS</h3>
-      <div class="search-player-bar">
-        <input type="text" id="inputSearchPlayer" class="input-search-player" placeholder="Enter Player ID · AF-XXXXXXXX" maxlength="11">
-        <button type="button" id="btnSearchPlayer" class="btn-search-player">SEND REQUEST</button>
-      </div>
-      <p class="auth-copy">Friend requests are delivered to the account that owns this Player ID.</p>
-      ${this.socialNotice ? `<p class="auth-copy" role="status">${esc(this.socialNotice)}</p>` : ''}
-      ${this.friendRequests.length ? `<div class="friends-grid">${this.friendRequests.map((r) => `<div class="friend-row"><div class="friend-info"><b>FRIEND REQUEST</b><span class="friend-status">${esc(r.fromUid)}</span></div><div class="friend-actions"><button type="button" data-friend-response="accept" data-request-id="${esc(r.id)}">ACCEPT</button><button type="button" data-friend-response="decline" data-request-id="${esc(r.id)}">DECLINE</button></div></div>`).join('')}</div>` : ''}
     </div>
 
     <div class="card friends-list-card">
@@ -1312,58 +1288,6 @@ export class Menu {
       } catch (error) { if (status) status.textContent = firebaseCredentialError(error); if (submit) submit.disabled = false; }
     };
 
-    // --- Search Real Players & Add Friend ---
-    const btnSearch = m.querySelector('#btnSearchPlayer');
-    const inputSearch = m.querySelector('#inputSearchPlayer');
-    const searchRes = m.querySelector('#searchResults');
-    if (btnSearch && inputSearch && searchRes) {
-      btnSearch.addEventListener('click', async () => {
-        const query = inputSearch.value.trim();
-        if (!query) return;
-        g.audio?.ui('click');
-        searchRes.style.display = 'block';
-        searchRes.innerHTML = `<div class="search-loading"><i></i> SEARCHING CLOUD OPERATORS FOR "${esc(query)}"...</div>`;
-        try {
-          const res = await fetch(`/api/players/search?q=${encodeURIComponent(query)}`);
-          const data = await res.json();
-          const results = data.results || [];
-          if (results.length === 0) {
-            searchRes.innerHTML = `
-              <div class="empty-state-notice">
-                <span class="empty-state-icon">🔍</span>
-                <strong>NO PLAYERS FOUND</strong>
-                <p>No registered operators found matching "${esc(query)}". Check the callsign spelling or ask your squad mate to register their callsign.</p>
-              </div>
-            `;
-          } else {
-            searchRes.innerHTML = results.map((r) => `
-              <div class="search-item">
-                <div class="s-meta">
-                  <strong>${esc(r.name)}</strong>
-                  <span>${r.isOnline ? '🟢 ONLINE · IN REGION' : '⚪ OFFLINE · REGISTERED OPERATOR'}</span>
-                </div>
-                <button type="button" class="btn-add-op" data-add-friend="${esc(r.name)}">+ ADD FRIEND</button>
-              </div>
-            `).join('');
-          }
-        } catch {
-          searchRes.innerHTML = `
-            <div class="empty-state-notice">
-              <span class="empty-state-icon">🔍</span>
-              <strong>NO PLAYERS FOUND</strong>
-              <p>No operators matching "${esc(query)}" are registered or online.</p>
-            </div>
-          `;
-        }
-      });
-    }
-
-    if (btnSearch && inputSearch && !searchRes) btnSearch.addEventListener('click', async () => {
-      btnSearch.disabled = true;
-      try { const result = await FriendsService.sendRequest(inputSearch.value); this.socialNotice = `FRIEND REQUEST SENT · ${result.requestId}`; inputSearch.value = ''; }
-      catch (error) { this.socialNotice = error.message || 'COULD NOT SEND REQUEST'; }
-      finally { btnSearch.disabled = false; this.renderPage(); }
-    });
     m.querySelectorAll('[data-friend-response]').forEach((button) => button.addEventListener('click', async () => {
       button.disabled = true;
       try { const accepted = button.dataset.friendResponse === 'accept'; await FriendsService.respondRequest(button.dataset.requestId, accepted); this.socialNotice = accepted ? 'FRIEND REQUEST ACCEPTED' : 'FRIEND REQUEST DECLINED'; }

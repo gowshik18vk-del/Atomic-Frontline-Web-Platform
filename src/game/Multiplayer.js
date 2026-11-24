@@ -41,7 +41,7 @@ export class Multiplayer {
         <span class="mp-mark">A</span>
         <div>
           <b>MULTIPLAYER & VOICE COMMS</b>
-          <small>PUBLIC MATCHMAKING · SQUAD VOICE · 8 OPERATORS</small>
+          <small>SQUAD VOICE · FRIEND INVITES</small>
         </div>
         <button class="mp-close" data-close aria-label="Close multiplayer">×</button>
       </header>
@@ -57,8 +57,8 @@ export class Multiplayer {
           <button class="mp-primary mp-quick-cta" data-quick>
             <span class="mp-plus">▶</span>
             <span>
-              <b>FIND MATCH · QUICK PLAY</b>
-              <small>1-Click instant drop-in · auto-matched with live operators & bots</small>
+              <b>PLAY VS AI OPERATORS</b>
+              <small>Instant local match · no player search or wait</small>
             </span>
           </button>
         </div>
@@ -242,34 +242,12 @@ export class Multiplayer {
 
   quickMatch(mode = 'tdm') {
     this.selectedMode = mode;
-    this.isQuickMatch = true;
-    this.setPlayerName(this.panel.querySelector('[data-name]')?.value || this.playerName);
-    this.status(`Finding public ${mode.toUpperCase()} match...`);
-
-    let didLaunch = false;
-    const fallbackTimer = setTimeout(() => {
-      if (!didLaunch && (!this.ws || this.ws.readyState !== WebSocket.OPEN)) {
-        didLaunch = true;
-        this.status('Matchmaking server busy · Deploying local combat simulation');
-        this.close();
-        this.g.menu?.close();
-        this.g.startMatch(mode, this.g.selectedMap);
-        if (!this.g.input.touchActive) this.g.input.lock();
-        this.g.hud?.banner('COMBAT DEPLOYED', `${mode.toUpperCase()} · LIVE FIRE ACTIVE`, 3.0, 'ally');
-      }
-    }, 2800);
-
-    const proceed = () => {
-      clearTimeout(fallbackTimer);
-      didLaunch = true;
-      this.ws.send(JSON.stringify({ type: 'quick-match', mode, name: this.playerName, mapKey: this.g.selectedMap }));
-    };
-
-    if (this.ws?.readyState === WebSocket.OPEN) {
-      proceed();
-      return;
-    }
-    this._connectSocket(proceed);
+    this.status(`Starting local ${mode.toUpperCase()} match against AI operators.`);
+    this.close();
+    this.g.menu?.close();
+    this.g.startMatch(mode, this.g.selectedMap);
+    if (!this.g.input.touchActive) this.g.input.lock();
+    this.g.hud?.banner('COMBAT DEPLOYED', `${mode.toUpperCase()} · AI OPERATORS ENGAGED`, 3.0, 'ally');
   }
 
   _connectSocket(onOpen) {

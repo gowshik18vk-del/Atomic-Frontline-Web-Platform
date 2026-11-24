@@ -75,12 +75,3 @@ export const PresenceService = Object.freeze({
 });
 export const RoomService = Object.freeze({ create: (settings) => call('createPrivateMatch')(settings), join: (code, password = '') => call('joinPrivateMatch')({ code, password }) });
 export const EconomyService = Object.freeze({ draw: (free = false) => call('atomicDraw')({ free }), purchase: (itemId) => call('purchaseItem')({ itemId }) });
-/** Phase 1 only: local bot fill. Colyseus match server will replace this adapter. */
-export const MatchmakingService = Object.freeze({
-  find: ({ mode, map, onTick = () => {}, onFound = () => {} }) => {
-    let elapsed = 0;
-    const timer = setInterval(() => { elapsed += 1; onTick(elapsed); if (elapsed >= 8) { clearInterval(timer); onFound({ mode, map, bots: true, liveSync: false }); } }, 1000);
-    return () => clearInterval(timer);
-  },
-  cancel: (cancel) => cancel?.(),
-});

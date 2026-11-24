@@ -171,8 +171,23 @@ function joinRoom(ws, roomKey, name, mode = 'tdm', mapKey = 'dockyard') {
   broadcast(roomKey, { type: 'peer-joined', id: ws.id, name: member.name, team, count: room.size, hostId: room.hostId }, ws);
 }
 
+const attachedRelays = new WeakMap();
 export function attachMultiplayer(server) {
-  const wss = new WebSocketServer({ server, path: '/multiplayer', maxPayload: 16_384 });
+  const attached = attachedRelays.get(server);
+  if (attached) return attached;
+  // Vite and the relay share one HTTP server in development. A ws server configured with
+  // `{ server, path }` installs its own upgrade listener and rejects Vite's root HMR socket
+  // before Vite can handle it. Route only this relay path and leave every other upgrade alone.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 16_384 });
+  const onUpgrade = (request, socket, head) => {
+    let pathname;
+    try { pathname = new URL(request.url || '/', 'http://localhost').pathname; }
+    catch { return; }
+    if (pathname !== '/multiplayer') return;
+    wss.handleUpgrade(request, socket, head, (ws) => wss.emit('connection', ws, request));
+  };
+  server.on('upgrade', onUpgrade);
+  attachedRelays.set(server, wss);
   wss.on('connection', ws => {
     ws.id = randomUUID().slice(0, 8).toUpperCase(); ws.room = null;
     send(ws, { type: 'welcome', id: ws.id });
@@ -276,6 +291,7 @@ export function attachMultiplayer(server) {
       if (ws.room) { const r = rooms.get(ws.room); r?.delete(ws.id); if(r?.hostId===ws.id)r.hostId=r.keys().next().value||null; broadcast(ws.room, { type: 'peer-left', id: ws.id, count:r?.size||0, hostId:r?.hostId }); if (!r?.size) rooms.delete(ws.room); }
     });
   });
+  wss.on('close', () => server.off('upgrade', onUpgrade));
   return wss;
 }
 export const api = createServer(handleApi);

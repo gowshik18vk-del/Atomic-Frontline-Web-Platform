@@ -107,6 +107,9 @@ export class Level {
 
   // ---------------------------------------------------------------- primitives
   _push(m, g, cast = true) {
+    // `finalize()` reads material flags while merging geometry; reject missing registry keys
+    // at the point of insertion so an invalid batch cannot fail later on `.transparent`.
+    if (!m || m.isMaterial !== true) throw new Error(`Level batch received invalid material: ${m?.name || String(m)} (${this.activeMap})`);
     if (!this.batches.has(m)) this.batches.set(m, { dockyard: [], airdrop: [] });
     this.batches.get(m)[this.activeMap].push({ g, cast });
   }

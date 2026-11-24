@@ -1,7 +1,8 @@
 {
   "indexes": [
     { "collectionGroup": "friendRequests", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "toUid", "order": "ASCENDING" }, { "fieldPath": "status", "order": "ASCENDING" }] },
-    { "collectionGroup": "invites", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "toUid", "order": "ASCENDING" }, { "fieldPath": "status", "order": "ASCENDING" }] }
+    { "collectionGroup": "invites", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "toUid", "order": "ASCENDING" }, { "fieldPath": "status", "order": "ASCENDING" }] },
+    { "collectionGroup": "invites", "queryScope": "COLLECTION", "fields": [{ "fieldPath": "status", "order": "ASCENDING" }, { "fieldPath": "expiresAt", "order": "ASCENDING" }] }
   ],
   "fieldOverrides": []
 }

@@ -66,9 +66,9 @@ class GradeEffect extends Effect {
         ['gain', new THREE.Uniform(new THREE.Vector3(1.03, 1.0, 0.95))],
         ['shadowTint', new THREE.Uniform(new THREE.Vector3(-0.012, 0.004, 0.016))],
         ['highTint', new THREE.Uniform(new THREE.Vector3(0.022, 0.008, -0.018))],
-        ['contrast', new THREE.Uniform(0.3)],
-        ['saturation', new THREE.Uniform(0.92)],
-        ['exposure', new THREE.Uniform(0.9)],
+        ['contrast', new THREE.Uniform(0.28)],
+        ['saturation', new THREE.Uniform(0.94)],
+        ['exposure', new THREE.Uniform(0.97)],
       ]),
     });
   }
@@ -119,7 +119,9 @@ class LensEffect extends Effect {
 }
 
 /** Procedural lens-dirt texture: smudges, specks, faint streaks (subtle, only visible against bright light). */
-function lensDirtTexture(w = 1024, h = 576) {
+// The lens pass is deliberately subtle. A half-resolution dirt mask is visually indistinguishable at
+// its low opacity, while avoiding a large standalone texture and the extra upload on integrated GPUs.
+function lensDirtTexture(w = 512, h = 288) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d');
   g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
@@ -159,11 +161,11 @@ export const QUALITY_PRESETS = [
     probe: 0, vmShadow: 0, lights: 2, unify: 'lite', pip: 256, pipEvery: 2, smaa: false, particles: true, fog: true,
   },
   { // Medium (default on Apple / integrated GPUs).
-    name: 'Medium', ao: 'Low', aoHalf: true, godRays: 32, bloom: true, bloomLevels: 5, lens: true, shadow: 1024, pcfLite: false,
+    name: 'Medium', ao: 'Low', aoHalf: true, godRays: 20, bloom: true, bloomLevels: 4, lens: true, shadow: 1024, pcfLite: false,
     probe: 4, vmShadow: 512, lights: 4, unify: 'full', pip: 384, pipEvery: 2, smaa: true, particles: true, fog: true,
   },
   {
-    name: 'High', ao: 'Medium', aoHalf: true, godRays: 48, bloom: true, bloomLevels: 7, lens: true, shadow: 2048, pcfLite: false,
+    name: 'High', ao: 'Medium', aoHalf: true, godRays: 36, bloom: true, bloomLevels: 5, lens: true, shadow: 2048, pcfLite: false,
     probe: 2, vmShadow: 1024, lights: 6, unify: 'full', pip: 512, pipEvery: 1, smaa: true, particles: true, fog: true,
   },
   {
@@ -275,7 +277,7 @@ export class Renderer {
     this.noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
     this.noise.blendMode.opacity.value = 0.02;
     this.gradePass = new EffectPass(this.camera, this.toneMap, this.grade, this.vignette, this.chroma, this.noise);
-    this.smaa = new SMAAEffect({ preset: SMAAPreset.HIGH });
+    this.smaa = new SMAAEffect({ preset: SMAAPreset.MEDIUM });
     this.aaPass = new EffectPass(this.camera, this.smaa);
     this.sharpen = new SharpenEffect(0.55);
     this.sharpenPass = new EffectPass(this.camera, this.sharpen);

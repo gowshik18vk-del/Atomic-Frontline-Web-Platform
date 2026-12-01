@@ -134,9 +134,59 @@ export class Level {
     this.activeMap = selected;
     this.game.physics.setActiveMap(selected);
     for (const [key, group] of Object.entries(this.mapGroups)) group.visible = key === selected;
-    if (this.game.renderer.scene.fog) {
-      this.game.renderer.scene.fog.color.set(selected === 'ashfall' ? 0x77716c : selected === 'airdrop' ? 0xbca06e : 0x40444a);
-      this.game.renderer.scene.fog.density = selected === 'ashfall' ? 0.0028 : selected === 'airdrop' ? 0.0022 : 0.0031;
+
+    const scene = this.game.renderer.scene;
+    const cfg = selected === 'airdrop'
+      ? {
+          fogCol: 0xbca06e, fogDensity: 0.0019,
+          sunCol: 0xffca8c, sunInt: 4.1,
+          hemiSky: 0xa6bed8, hemiGround: 0x62553f, hemiInt: 0.34,
+          envInt: 0.58, wet: 0.22,
+          cx: 110, cz: 0, span: 175,
+        }
+      : selected === 'ashfall'
+        ? {
+            fogCol: 0x6f6a66, fogDensity: 0.0025,
+            sunCol: 0xe8ceb4, sunInt: 3.3,
+            hemiSky: 0x9aa6b5, hemiGround: 0x3e3a36, hemiInt: 0.38,
+            envInt: 0.55, wet: 0.65,
+            cx: 110, cz: 0, span: 165,
+          }
+        : {
+            fogCol: 0x40444a, fogDensity: 0.0028,
+            sunCol: 0xffb170, sunInt: 3.9,
+            hemiSky: 0x96acc8, hemiGround: 0x4f3f30, hemiInt: 0.28,
+            envInt: 0.52, wet: 1.0,
+            cx: 0, cz: 0, span: 84,
+          };
+
+    if (scene.fog) {
+      scene.fog.color.setHex(cfg.fogCol);
+      scene.fog.density = cfg.fogDensity;
+    }
+    scene.environmentIntensity = cfg.envInt;
+    Materials.unify.uWet.value = cfg.wet;
+    if (this.hemi) {
+      this.hemi.color.setHex(cfg.hemiSky);
+      this.hemi.groundColor.setHex(cfg.hemiGround);
+      this.hemi.intensity = cfg.hemiInt;
+    }
+    if (this.sun) {
+      this.sun.color.setHex(cfg.sunCol);
+      this.sun.intensity = cfg.sunInt;
+      if (this.sunDir) {
+        this.sun.target.position.set(cfg.cx, 0, cfg.cz);
+        this.sun.position.copy(this.sunDir).multiplyScalar(160).add(this.sun.target.position);
+        this.sun.target.updateMatrixWorld();
+      }
+      const S = cfg.span;
+      Object.assign(this.sun.shadow.camera, {
+        left: -S, right: S,
+        top: selected === 'dockyard' ? S * 0.62 : S,
+        bottom: selected === 'dockyard' ? -S * 0.62 : -S,
+      });
+      this.sun.shadow.camera.updateProjectionMatrix();
+      this.game.shadowCache?.invalidate();
     }
   }
 
@@ -587,7 +637,7 @@ export class Level {
           mat.transparent = false; mat.opacity = 1; mat.depthWrite = true;
           mat.userData.noUnify = true;
         }
-        if (mat.map) mat.map.anisotropy = 16;
+        if (mat.map) mat.map.anisotropy = Math.min(8, assets.maxAniso || 8);
         void name;
         parts.push({ geo, mat });
       });
@@ -850,20 +900,30 @@ export class Level {
   }
 
   buildAirdropWarzone() {
-    const makeMat = (name, color, roughness = 0.92, metalness = 0.04) => {
-      const mat = new THREE.MeshStandardMaterial({ color, roughness, metalness });
-      mat.name = name; this.mats.mats[name] = mat;
+    const sets = this.mats.assets?.materialsets || {};
+    const makeMat = (name, color, roughness = 0.92, metalness = 0.04, setName = null, unifyOpts = null) => {
+      const set = setName ? sets[setName] : null;
+      const mat = new THREE.MeshStandardMaterial({
+        color,
+        roughness,
+        metalness,
+        ...(set ? { map: set.map, normalMap: set.normalMap, roughnessMap: set.roughnessMap, normalScale: new THREE.Vector2(1.0, 1.0) } : {}),
+      });
+      mat.name = name;
+      this.mats.mats[name] = mat;
+      if (unifyOpts !== false) this.mats.applyUnify(mat, unifyOpts || 'level');
       return mat;
     };
-    makeMat('dropGround', 0x766d48);
-    makeMat('dropConcrete', 0x8b8064);
-    makeMat('dropHangar', 0x676049, 0.88, 0.18);
-    makeMat('dropOlive', 0x586248, 0.72, 0.3);
-    makeMat('dropRust', 0x8a4930, 0.76, 0.28);
-    makeMat('dropCity', 0x505458, 0.65, 0.2);
-    makeMat('dropGlass', 0x3a4b52, 0.2, 0.8);
-    makeMat('dropPower', 0x3d4348, 0.7, 0.5);
-    makeMat('concreteDark', 0x55534e, 0.88, 0.08);
+    makeMat('dropGround', 0x8a7f58, 0.95, 0.02, 'Ground110', { grime: 0.5, wet: 0.35, puddle: 0, rmin: 0.55, sat: 0.85, contact: 0, streaks: 0 });
+    makeMat('dropConcrete', 0x9c9278, 0.92, 0.04, 'Concrete034', { grime: 0.45, wet: 0.5, puddle: 0, rmin: 0.5, sat: 0.85, contact: 1, streaks: 0.6 });
+    makeMat('dropHangar', 0x7e765c, 0.86, 0.22, 'corrugated_iron', { grime: 0.4, wet: 0.45, puddle: 0, rmin: 0.38, sat: 0.85, contact: 1, streaks: 0.7 });
+    makeMat('dropOlive', 0x6b7658, 0.74, 0.28, 'Metal063', { grime: 0.35, wet: 0.4, puddle: 0, rmin: 0.36, sat: 0.82, contact: 0.8, streaks: 0.5 });
+    makeMat('dropRust', 0x9c5a3e, 0.78, 0.26, 'RustyCorrugated', { grime: 0.4, wet: 0.45, puddle: 0, rmin: 0.38, sat: 0.78, contact: 0.8, streaks: 0.6 });
+    makeMat('dropCity', 0x6e7378, 0.82, 0.14, 'Facade018A', { grime: 0.45, wet: 0.45, puddle: 0, rmin: 0.35, sat: 0.82, contact: 1, streaks: 0.7 });
+    makeMat('dropGlass', 0x3a4b52, 0.14, 0.82, null, false);
+    this.mats.mats.dropGlass.envMapIntensity = 1.4;
+    makeMat('dropPower', 0x52585e, 0.72, 0.48, 'Metal046B', { grime: 0.35, wet: 0.4, puddle: 0, rmin: 0.32, sat: 0.85, contact: 0.8, streaks: 0.4 });
+    makeMat('concreteDark', 0x6c6962, 0.9, 0.06, 'Concrete047A', { grime: 0.5, wet: 0.6, puddle: 0, rmin: 0.45, sat: 0.84, contact: 1, streaks: 0.6 });
 
     // Expansive 340m x 320m battle royale landscape
     this.box('dropGround', 110, -0.1, 0, 340, 0.2, 320, { uv: 10, map: false, nav: false, surface: 'dirt' });
@@ -2059,7 +2119,7 @@ export class Level {
     const env = pmrem.fromEquirectangular(iblSrc).texture;
     iblSrc.dispose(); pmrem.dispose();
     scene.environment = env;
-    scene.environmentIntensity = 0.42;
+    scene.environmentIntensity = 0.52;
     // Grounded skybox: HDR projected onto a dome so its field horizon reads as real ground.
     const sky = new GroundedSkybox(hdr, 14, 600, 48);
     sky.position.y = 14 - 0.05;
@@ -2094,14 +2154,13 @@ export class Level {
     }
     this.sky = sky;
     scene.add(sky);
-    scene.background = new THREE.Color(0x40444a);
     // Sun light: same azimuth as the HDRI sun, raised a little so shadows are long but the yard isn't black.
     const el = Math.max(info.el, 14 * DEG);
     const sunDir = V(Math.cos(info.phi) * Math.cos(el), Math.sin(el), Math.sin(info.phi) * Math.cos(el)).normalize();
     this.sunDir = sunDir;
     this.sunDirVisual = info.dir.clone();
-    const sunCol = new THREE.Color(1.0, 0.68, 0.42);
-    const sun = new THREE.DirectionalLight(sunCol, 3.8);
+    const sunCol = new THREE.Color(0xffb170);
+    const sun = new THREE.DirectionalLight(sunCol, 3.9);
     sun.position.copy(sunDir).multiplyScalar(160);
     sun.target.position.set(0, 0, 0);
     sun.castShadow = true;
@@ -2117,37 +2176,44 @@ export class Level {
     scene.add(sun, sun.target);
     this.sun = sun;
     // Cool sky fill from above (IBL does most of it), warm bounce from the ground.
-    const hemi = new THREE.HemisphereLight(0x8fa2bd, 0x4a3a2c, 0.18);
+    const hemi = new THREE.HemisphereLight(0x96acc8, 0x4f3f30, 0.28);
     scene.add(hemi);
+    this.hemi = hemi;
     // Height fog coloured from the HDRI horizon, glowing toward the sun.
     // Fog: the HDRI horizon, darkened and cooled (storm haze), glowing warm toward the sun.
     const fogCol = info.horizon.clone().multiplyScalar(0.42).lerp(new THREE.Color(0.2, 0.24, 0.3), 0.45);
     const scatterCol = info.sunHorizon.clone().sub(info.horizon).multiplyScalar(0.32);
     scatterCol.r = Math.max(scatterCol.r, 0.25); scatterCol.g = Math.max(scatterCol.g, 0.14); scatterCol.b = Math.max(scatterCol.b, 0.05);
+    // Keep the fallback background in the same colour family as the HDR horizon. The skybox normally
+    // covers it, but this avoids a cold colour seam during boot, map swaps, or a temporarily culled sky.
+    scene.background = fogCol.clone().lerp(info.horizon, 0.28);
     installAtmosphere({ sunDir: info.dir, sunColor: scatterCol, heightFalloff: 0.06, heightShare: 0.7, scatter: 1.0, indoor: INDOOR_VOLUMES() });
     scene.fog = new THREE.FogExp2(fogCol, 0.0031);
     g.renderer.setSun?.(info.dir, new THREE.Color(1.0, 0.7, 0.42));
-    // Fake volumetric shafts through the warehouse's south windows + the main door, with dust motes.
+    // Fake volumetric shafts through the warehouse's south windows + the main door, with dust motes (Dockyard only).
     this.shaftOpenings.push({ center: V(-9, 2.4, -27), w: 5.6, h: 4.6, normal: V(0, 0, 1), length: 14 });
     const shafts = buildLightShafts(this.shaftOpenings, sunDir, new THREE.Color(1.0, 0.72, 0.45), { length: 24, intensity: 0.22 });
-    this.group.add(shafts);
+    this.mapGroups.dockyard.add(shafts);
     const whBox = new THREE.Box3(V(-17, 0.5, -44), V(17, 7.5, -28));
     const dust = buildDust([whBox, whBox, new THREE.Box3(V(-13.5, 0.4, 36), V(9.5, 2.9, 43.6)), new THREE.Box3(V(-13.5, 3.8, 36), V(9.5, 6.4, 43.6))], 1100, new THREE.Color(1.0, 0.8, 0.6).multiplyScalar(0.55), sunDir);
-    this.group.add(dust);
+    this.mapGroups.dockyard.add(dust);
     // Per-frame animation driven from the sky's render callback (always drawn).
     const t0 = performance.now();
     sky.onBeforeRender = () => {
       const t = (performance.now() - t0) / 1000;
       Materials.unify.uTime.value = t;
       Materials.unify.uRain.value = Math.min(1, this.game.ambience?.weather?.rainAmount ?? 0);
-      shafts.material.uniforms.uTime.value = t;
-      dust.material.uniforms.uTime.value = t;
+      if (this.activeMap === 'dockyard') {
+        shafts.material.uniforms.uTime.value = t;
+        dust.material.uniforms.uTime.value = t;
+      }
       for (const f of this.flicker) {
         const k = Math.sin(t * 13.0 + f.base) > 0.93 || (Math.sin(t * 0.7 + f.base) > 0.97 && Math.sin(t * 41) > 0) ? 0.08 : 1;
         f.light.intensity = f.base * k;
       }
     };
-    this.applyInteriorOcclusion();
+    this.indoorVolumes = INDOOR_VOLUMES();
+    this.mats.setIndoorVolumes(this.indoorVolumes);
   }
 
   applyInteriorOcclusion() {

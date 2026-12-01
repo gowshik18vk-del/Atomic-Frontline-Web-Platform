@@ -367,3 +367,52 @@ break the loader again. Verified on the production bundle: zero console errors, 
 | `src/game/Game.js` | `warmShaders()`; removed duplicate `prepareAuth()` await and `gunModels.loadRest()` |
 | `src/render/Renderer.js` | `debug.checkShaderErrors` gate |
 | `tools/qa/load_*.mjs` | new — stall/GL/poll/program probes plus cold/warm A/B and loader verification |
+
+## Round 7: post-match blank screen and console sweep (30 November 2026)
+
+### Symptom
+
+After the final kill the HUD hid, the match paused, and the screen showed only the frozen world. The end-of-match
+summary existed in the DOM (`.match-end-overlay` with score and a `RETURN TO LOBBY` button), but **no CSS rule for
+that overlay existed anywhere in the project**. Being an unstyled block appended to `<body>`, it laid out below the
+fixed `canvas#game`; the summary was invisible and the button could not be clicked because the canvas intercepted
+pointer events. Returning to the lobby was also wrong: `renderPage()` hid the map and showed the 3D lobby at the
+origin, but the FPS camera was still parked at the last match coordinate, so the lobby was empty as well.
+
+### Fixes
+
+| # | finding | fix |
+|---|---|---|
+| 1 | `.match-end-overlay` / `.match-end-card` / `.match-end-btn` had no styles at all. | Added the full post-match summary style: fixed full-screen backdrop (`z-index: 120`, `pointer-events: auto`), clipped gold-edged card, stat boxes, gold primary button and a stacked mobile layout. |
+| 2 | The card could outlive its match if a new one started quickly. | `Menu.showEnd()` removes any stale `.match-end-overlay` before appending. |
+| 3 | Leaving a match (end card or pause → leave) kept the camera at the map position while the level was hidden. | New `Game.enterLobbyView()` spawns the player at the lobby pose, resets eye height/spring offsets, hides the viewmodel and the finished match's bot models; called from `Menu.renderPage()` whenever the home lobby is shown. |
+
+### Verification (production bundle, 1280×800)
+
+| check | before | after |
+|---|---|---|
+| End summary visible | no (DOM present, painted under the canvas) | yes — card centred, dimmed world behind |
+| `elementFromPoint` on the button | `canvas#game` | `match-end-btn primary` |
+| Return to lobby camera | last match coords (`-53.2, 1.67, 12.23`) | lobby pose (`0, 1.65, 0`) |
+| Return to lobby view | empty (level hidden, lobby off-camera) | squad lobby + operator |
+| Console errors across all menu pages, TDM / Strike Squad / FFA, pause/leave, post-match | — | **0** |
+| Failed requests / HTTP ≥ 400 | — | **0** |
+
+Evidence: `tools/qa/shots/postmatch/3-end-card.png` (summary), `4-after-lobby.png` (lobby), and
+`tools/qa/shots/sweep/` (`sweep.json` records `errorCount: 0`, `failed: []`, `badResponses: []`). The earlier
+`models/fp/*.glb` failures in `tools/qa/shots/final/final-verification.json` were a preview-server outage during
+that run, not missing files: all rigs exist under `public/assets/models/fp/` and a clean sweep requests them with
+no failures. The only remaining console noise is vendor-level and not an app exception: one three.js
+`GL_INVALID_OPERATION` shadow-sampler warning and an occasional Firebase cross-tab `DB_TIMEOUT` warning.
+
+### Files changed in Round 7
+
+| file | change |
+|---|---|
+| `src/ui/hud.css` | post-match overlay/card/stats/button styles + responsive layout |
+| `src/ui/Menu.js` | remove stale end cards; call `enterLobbyView()` when the home lobby is shown |
+| `src/game/Game.js` | `enterLobbyView()` — lobby camera/player reset, hide viewmodel and old bot models |
+| `tools/qa/postmatch_probe.mjs` | new — reproduces match end and inspects DOM/camera state |
+| `tools/qa/error_audit.mjs` | new — clean-load console/network audit |
+| `tools/qa/error_sweep.mjs` | new — every menu page, all modes, pause/leave, post-match card and lobby |
+

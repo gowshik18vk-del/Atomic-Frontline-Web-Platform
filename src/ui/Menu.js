@@ -543,6 +543,7 @@ export class Menu {
     if (this.game.level?.group) {
       this.game.level.group.visible = !isHomeLobby;
     }
+    if (isHomeLobby) this.game.enterLobbyView?.();
 
     if (this.page !== 'gunsmith') this._stopGunPreview();
 
@@ -2341,6 +2342,8 @@ export class Menu {
     const score = payload.score || kills * 100;
     const gained = this.progression.recordMatch({ kills, score, won: victory });
 
+    // A match can only end once, but guard against a stale card surviving a fast restart/reload.
+    document.querySelectorAll('.match-end-overlay').forEach((node) => node.remove());
     const endCard = h(`<div class="match-end-overlay ${victory ? 'victory' : 'defeat'}">
       <div class="match-end-card">
         <div class="match-end-head">

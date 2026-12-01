@@ -6334,3 +6334,49 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   from { filter: drop-shadow(0 0 6px #ffc83d) brightness(1.2); }
   to { filter: drop-shadow(0 0 18px #ffffff) brightness(1.6); }
 }
+
+/* ---------- Post-match summary (match-end overlay) ---------- */
+.match-end-overlay {
+  position: fixed; inset: 0; z-index: 120;
+  display: grid; place-items: center; padding: 24px;
+  pointer-events: auto;
+  background: radial-gradient(ellipse at 50% 42%, rgba(10, 14, 18, 0.52), rgba(3, 6, 8, 0.9) 72%);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.match-end-card {
+  width: min(560px, calc(100vw - 32px));
+  padding: 30px 34px 26px;
+  color: var(--fg);
+  background: linear-gradient(150deg, rgba(18, 23, 27, 0.97), rgba(6, 9, 12, 0.98) 68%);
+  border: 1px solid rgba(224, 184, 96, 0.42);
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  clip-path: var(--cut);
+  animation: fadeUp 0.34s var(--ease) both;
+}
+.match-end-head { padding-bottom: 14px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.match-end-tag { font: 700 10px var(--font); letter-spacing: 0.34em; color: var(--gold); }
+.match-end-overlay.defeat .match-end-tag { color: var(--enemy); }
+.match-end-head h1 { margin: 8px 0 0; font: 600 clamp(26px, 3.4vw, 38px)/1 var(--font2); letter-spacing: 0.12em; text-transform: uppercase; }
+.match-end-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.match-end-stats .stat-box { display: grid; gap: 4px; padding: 12px 14px; background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); clip-path: var(--cut-s); }
+.match-end-stats small { font: 700 9px var(--font); letter-spacing: 0.22em; color: var(--dim); }
+.match-end-stats strong { font: 600 26px/1 var(--font2); color: var(--gold); }
+.match-end-overlay.defeat .match-end-stats strong { color: var(--fg); }
+.match-end-actions { display: flex; justify-content: flex-end; margin-top: 22px; }
+.match-end-btn {
+  min-height: 44px; padding: 10px 24px; cursor: pointer;
+  font: 700 13px var(--font); letter-spacing: 0.16em;
+  color: var(--fg); background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line); clip-path: var(--cut-s);
+  transition: filter 0.12s, background 0.12s;
+}
+.match-end-btn.primary { color: #17130b; background: var(--gold); border-color: var(--gold); }
+.match-end-btn:hover { filter: brightness(1.08); }
+.match-end-btn:focus-visible { outline: 2px solid var(--gold2); outline-offset: 3px; }
+@media (max-width: 520px) {
+  .match-end-card { padding: 22px 20px 20px; }
+  .match-end-stats { grid-template-columns: 1fr; }
+  .match-end-actions { justify-content: stretch; }
+  .match-end-btn { width: 100%; }
+}

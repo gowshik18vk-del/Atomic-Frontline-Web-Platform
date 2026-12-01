@@ -20,8 +20,15 @@ export const MODES = {
  * Squad-lobby / Battle Royale keys advertised by `config/lobby.js` do not have their own round or buy-phase
  * rules yet. Map them onto the closest core rule set so deploying never dereferences an undefined mode and
  * leaves the player paused with no spawn (the "cannot move in Clash Squad" crash).
+ *
+ * The multiplayer relay (server/multiplayer.js) advertises exactly two party modes: `br` and `strike`.
+ * Both must resolve to a real rule set, otherwise every party match silently degrades to a local TDM.
  */
 const MODE_ALIASES = {
+  br: 'br-solo',
+  'br-party': 'br-solo',
+  strike: 'strike-squad',
+  'clash-squad': 'strike-squad',
 };
 
 export function resolveModeKey(key) {
@@ -48,7 +55,28 @@ export class Match {
     key = resolveModeKey(key);
     const g = this.game, def = MODES[key];
     const mode = g.mode;
-    Object.assign(mode, { ...def, key, name: def.name, teams: def.teams, scoreLimit: def.scoreLimit, timeLeft: def.time, score: [0, 0], friendlyFire: false });
+    // `g.mode` is a long-lived object and `Object.assign` MERGES, so any flag the next mode does not
+    // define (battleRoyale, clashSquad, players, rounds, …) would survive from the previous match and
+    // make the game run the wrong rule set (e.g. TDM after a Battle Royale ends on "last team alive"
+    // instead of the kill limit, and never counts a kill). Reset every mode-owned flag first.
+    Object.assign(mode, {
+      battleRoyale: false,
+      clashSquad: false,
+      round: 0,
+      players: 0,
+      rounds: 0,
+      wins: 0,
+      buyPhaseSeconds: 0,
+      startingCoins: 0,
+      ...def,
+      key,
+      name: def.name,
+      teams: def.teams,
+      scoreLimit: def.scoreLimit,
+      timeLeft: def.time,
+      score: [0, 0],
+      friendlyFire: false,
+    });
     // Clear old bots.
     for (const b of g.bots) { g.renderer.scene.remove(b.model.root); if (b.spareModel) { g.renderer.scene.remove(b.spareModel.root); b.spareModel.weaponObj?.parent?.remove(b.spareModel.weaponObj); } b.model.weaponObj?.parent?.remove(b.model.weaponObj); if (b.agent) g.nav.removeAgent(b.agent); }
     g.bots.length = 0;
@@ -61,13 +89,17 @@ export class Match {
     // Recompute skin perks after matchmaking status is known; powers are offline-only.
     for (const weapon of g.inventory || []) weapon.setLoadout(weapon.loadout);
     const count = g.settings.botCount;
+    // A live party match already has real operators on the relay. Remote players live in
+    // `multiplayer.remote`, NOT in `game.actors`, so filling the lobby with bots would (a) blow the
+    // roster limit and (b) decide the match from bots alone while the party members are spectators.
+    const online = !!g.multiplayer?.room && g.multiplayer.peers.size > 0;
     if (def.key === 'duel') {
       // 1 vs 1 Duel: exactly 1 rival opponent
-      if (!g.multiplayer?.room || g.multiplayer.peers.size === 0) {
+      if (!online) {
         const rival = g.addBot(1);
         if (rival) rival.name = g.lobby?.squadmateName || 'RIVAL OPERATOR';
       }
-    } else if (def.battleRoyale) {
+    } else if (def.battleRoyale && !online) {
       // Bot-only BR: 30 combatants total, with the selected human team filled by bots.
       // Remaining operators are grouped into complete teams where possible; the last squad may be short.
       const teamSize = def.teamSize;
@@ -84,14 +116,14 @@ export class Match {
       }
       for (const botTeam of assignments) g.addBot(botTeam);
       g.hud.setBRStats?.(g.actors.length, 0);
-    } else if (def.clashSquad) {
+    } else if (def.clashSquad && !online) {
       for (let i = 0; i < 3; i++) g.addBot(0);
       for (let i = 0; i < 4; i++) g.addBot(1);
-    } else if (def.teams) {
+    } else if (def.teams && !online) {
       const per = Math.max(1, Math.min(8, count));
       for (let i = 0; i < per - 1; i++) g.addBot(0);
       for (let i = 0; i < per; i++) g.addBot(1);
-    } else {
+    } else if (!def.teams && !online) {
       for (let i = 0; i < Math.max(1, count + 1); i++) g.addBot(10 + i); // unique teams
     }
     for (const b of g.bots) g.spawnBot(b);
@@ -100,6 +132,8 @@ export class Match {
     this.state = 'live';
     if (def.clashSquad) {
       this.clashRound = 1;
+      // The HUD reads the round from `mode.round`; without this it always displayed "ROUND 1".
+      mode.round = this.clashRound;
       this.clashCoins = def.startingCoins;
       this.clashPhase = 'buy';
       this.clashTimer = def.buyPhaseSeconds;
@@ -393,6 +427,7 @@ export class Match {
   _beginClashRound() {
     const g = this.game;
     this.clashRound++;
+    g.mode.round = this.clashRound;   // keep the HUD round label in sync
     for (const bot of g.bots) g.spawnBot(bot);
     g.player.armor = 0;
     g.spawnPlayer();

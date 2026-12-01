@@ -349,7 +349,10 @@ export function attachMultiplayer(server) {
       if (m.type === 'party-set-mode') {
         const party = getPartyOf(ws);
         if (party && party.hostId === ws.id) {
-          party.mode = m.mode === 'strike' ? 'strike' : 'br';
+          // The client offers "BATTLE ROYALE" (`br`) and "STRIKE SQUAD" (`tdm`). Keep both distinguishable
+          // so the round rules match the label the player picked — collapsing `tdm` into `br` made the
+          // STRIKE SQUAD pill start a Battle Royale.
+          party.mode = (m.mode === 'strike' || m.mode === 'tdm' || m.mode === 'strike-squad') ? 'strike' : 'br';
           if (m.mapKey) party.mapKey = m.mapKey;
           broadcastParty(party);
         }

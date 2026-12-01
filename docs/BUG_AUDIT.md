@@ -1,0 +1,252 @@
+# Atomic Frontline — Bug Audit (December 2026)
+
+Audit of the repository at `origin/main` (`1255599`) plus the uncommitted working tree.
+Every finding below was **reproduced at runtime** with a headless-Chrome Playwright probe, not just
+read from the source.
+
+---
+
+## CRITICAL
+
+### 1. Mode flags leak between consecutive matches — the wrong ruleset runs
+
+**`src/game/Match.js` — `Match.start()`**
+
+`g.mode` is a single long-lived object (`Game.js:76`) and `Match.start()` filled it with
+`Object.assign(mode, { ...def, ... })`. `Object.assign` **merges**, and `def` only contains the keys a
+mode actually defines. So any flag the *next* mode does not define survived from the *previous* match:
+
+| Flag | Defined by | Stale after… |
+|---|---|---|
+| `battleRoyale` | `br-solo` / `br-duo` / `br-squad` | any non-BR mode |
+| `clashSquad` | `strike-squad` | any non-Clash mode |
+| `players` | `br-*`, `ffa`, `gungame` | `tdm`, `duel`, `strike-squad` |
+| `rounds`, `wins`, `buyPhaseSeconds`, `startingCoins` | `strike-squad` | every other mode |
+
+**Reproduced** (6 matches in one session):
+
+```
+br-solo      → battleRoyale=true  clashSquad=false   ✔
+strike-squad → battleRoyale=TRUE  clashSquad=true    ✘ stale
+tdm          → battleRoyale=TRUE  clashSquad=TRUE    ✘ stale
+ffa          → battleRoyale=TRUE  clashSquad=TRUE    ✘ stale
+```
+
+**Impact** — the branch order in `Match.update()` is `battleRoyale` → `clashSquad` → generic, so a
+stale `battleRoyale` hijacks every later mode:
+
+* **TDM after a BR match** never counts a kill (`onKill` guards with `!mode.battleRoyale`) and never
+  checks the 50-kill limit (`update()` returns early in the BR branch). The match can only end when one
+  team is completely wiped.
+* **FFA after a BR match** runs the BR branch: no bot respawns, no score limit, no time limit.
+* **Clash Squad after a BR match ends the whole match instead of advancing the round.** Wiping the
+  enemy team produced `state: "ended"`, `score: [0, 0]`, `clashRound` still `1`. The instrumented
+  trace showed `match.end('VICTORY')` called from `Match.update()` (`Match.js:310`, the
+  `mode.battleRoyale` branch inside the kill handler) — i.e. the BR victory check ran *before* the
+  Clash Squad branch at `Match.js:296-300`, so `_endClashRound()` / `_beginClashRound()`
+  (`Match.js:376-404`) were never reached. A 7-round, first-to-4 match collapsed into one round
+  with an instant victory screen.
+
+**Why it slipped through**: `tools/qa/fix_smoke.mjs` only ever starts `tdm`, `duel` and `gungame`.
+The BR/Clash modes added in `1003ff8` were never covered by a mode-transition test.
+
+**Fix** — reset every mode-owned flag before merging the new definition, and mirror the round number:
+
+```js
+Object.assign(mode, {
+  battleRoyale: false, clashSquad: false, round: 0, players: 0,
+  rounds: 0, wins: 0, buyPhaseSeconds: 0, startingCoins: 0,
+  ...def, key, name: def.name, teams: def.teams, scoreLimit: def.scoreLimit,
+  timeLeft: def.time, score: [0, 0], friendlyFire: false,
+});
+```
+
+**Regression test**: `tools/qa/mode_flag_leak_test.mjs` (5/5 pass).
+
+---
+
+### 2. Every multiplayer party match silently launches a local TDM
+
+**`src/game/Match.js` (`MODE_ALIASES`), `server/multiplayer.js`, `src/game/Multiplayer.js`**
+
+Three separate defects stacked on top of each other:
+
+1. **`MODE_ALIASES` was empty.** Its own doc-comment claimed it mapped the squad-lobby keys onto a
+   real rule set, but the object literal had no entries. `resolveModeKey()` therefore fell through to
+   its `'tdm'` default for every unknown key.
+2. **The relay only speaks two keys.** `server/multiplayer.js:352` coerces the client's mode to
+   `'br'` or `'strike'`, and `:412` sends that value back in `party-match-start`.
+3. **`'br'` and `'strike'` are not in `MODES`.** The real keys are `br-solo` / `br-duo` / `br-squad`
+   and `strike-squad`.
+
+**Reproduced** — `startMatch('br')` and `startMatch('strike')`:
+
+```
+wire "br"     → modeKey "tdm"  (TEAM DEATHMATCH)  bots 7  actors 8   ✘
+wire "strike" → modeKey "tdm"  (TEAM DEATHMATCH)  bots 7  actors 8   ✘
+```
+
+Both party pills in the lobby — **BATTLE ROYALE** (`data-party-mode="br"`) and **STRIKE SQUAD**
+(`data-party-mode="tdm"`) — produced the same local TDM with 7 bots. The remote party members were
+rendered but the match was decided entirely by bots.
+
+**Fix**
+
+* `MODE_ALIASES = { br: 'br-solo', 'br-party': 'br-solo', strike: 'strike-squad', 'clash-squad': 'strike-squad' }`
+* The relay now keeps the two party modes distinguishable:
+  `party.mode = (m.mode === 'strike' || m.mode === 'tdm' || m.mode === 'strike-squad') ? 'strike' : 'br'`
+  (previously the client's `'tdm'` was collapsed into `'br'`, so the STRIKE SQUAD pill started a BR).
+
+**Regression test**: `tools/qa/mode_probe.mjs` (10/10 pass).
+
+---
+
+### 3. Bots are spawned on top of real party members
+
+**`src/game/Match.js` — `Match.start()`**
+
+The `battleRoyale` and `clashSquad` branches added 29 and 7 bots **unconditionally**. Only the `duel`
+branch had a multiplayer guard. Remote players live in `multiplayer.remote`, **not** in `game.actors`,
+so a live party match would have:
+
+* blown the 30-player / 4v4 roster limits,
+* decided the Battle Royale "last team standing" condition and every Clash Squad round from bots
+  alone, with the party members as spectators.
+
+**Fix** — one shared guard for every mode:
+
+```js
+const online = !!g.multiplayer?.room && g.multiplayer.peers.size > 0;
+```
+
+and `&& !online` on each bot-fill branch.
+
+---
+
+## HIGH
+
+### 4. Event tokens are refilled for free on every page load
+
+**`src/game/Progression.js` — `cleanState()`**
+
+```js
+state.eventTokens = Math.max(200, Math.floor(Number(value.eventTokens) || 0));
+```
+
+`cleanState()` runs on every `_load()`, so the token balance was **floored at 200**. A spin costs 3
+tokens (`EVENT_SPIN_COST`), and the whole event system is built around earning them from match
+missions — but reloading the page gave the balance straight back.
+
+**Reproduced**
+
+```
+spent 300 → 0 tokens, stored as 0
+page reload → balance = 200      ✘ tokens refilled for free
+```
+
+The "Earn 3 event tokens before spinning" error path was also unreachable after any reload.
+
+**Fix** — the floor is removed (`Math.max(0, …)`) and the starter grant became a genuine one-time
+payout via a new `Progression.grantStarterTokens(amount)` guarded by a persisted
+`starterTokensGranted` flag. `Menu.js` now calls `grantStarterTokens(200)` instead of topping the
+balance up on every guest login (`guestUid` is persisted in localStorage, so the old code refilled it
+on every session too).
+
+**Regression test**: `tools/qa/event_probe.mjs` (9/9 pass).
+
+---
+
+## MEDIUM
+
+### 5. The Clash Squad HUD always shows "ROUND 1"
+
+**`src/ui/HUD.js:683`**
+
+```js
+mode.clashSquad ? `ROUND ${mode.round || 1} · FIRST TO 4` : …
+```
+
+The round number lives in `match.clashRound`; `mode.round` was never assigned by anything, so the
+`|| 1` fallback always won. The HUD showed "ROUND 1" in every round of a 7-round match.
+
+**Fix** — `Match.start()` and `_beginClashRound()` now mirror the round onto `mode.round`.
+
+**Regression test**: `tools/qa/mode_probe.mjs` (11/11 pass, incl. a DOM assertion on `#score .goal`).
+
+---
+
+## LOW / OBSERVATIONS
+
+### 6. WebGL sampler/format mismatch warning
+
+The Nov-30 audit (`tools/qa/shots/errors/audit.json`) recorded:
+
+```
+GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow).
+```
+
+This comes from the custom static-shadow cache (`src/render/ShadowCache.js`), which blits only the
+**depth** buffer between the light's shadow map FBO and a cache render target
+(`gl.blitFramebuffer(..., gl.DEPTH_BUFFER_BIT, ...)`) and copies
+`map.depthTexture.type` / `.format` onto the cache's `DepthTexture`. It is a **warning**, not an
+error — rendering is visually correct — but the depth attachment formats of the two FBOs are not
+guaranteed to match, which is exactly the condition WebGL reports here. Worth a dedicated look; not
+fixed because the blit is performance-critical and the correct fix needs a real GPU comparison.
+
+### 7. `MODE_ALIASES` doc-comment described behaviour that did not exist
+
+The comment said the aliases "map them onto the closest core rule set so deploying never
+dereferences an undefined mode" while the object was empty. Fixed along with #2.
+
+### 8. Dead 10× spin branch in the reward modal
+
+**`src/ui/Menu.js:1594`** — `_showLuckyRewardModal` still contains a 10-spin grid branch, but the only
+caller passes `{ prize, is10: false }`. In that dead branch a `cosmetic` prize falls through to
+`+${p.amount} Ruby` and renders **"+undefined Ruby"**. Harmless today (the branch is unreachable), but
+it is a trap for whoever re-enables 10× spins.
+
+---
+
+## Also checked and found correct
+
+* **BR bot-fill arithmetic** — `br-solo` produces exactly 30 actors in 30 teams; `br-squad` produces
+  30 actors as `[4,4,4,4,4,4,4,2]` (the last squad is intentionally short). Correct.
+* **Clash Squad round lifecycle** — round 1 buy phase (500 coins, 18 s) → live → team wipe →
+  `clashRound` 2, score `[1,0]`, coins 500 → 800 → buy phase. Correct.
+* **Spin double-spend** — five `_triggerLuckySpin()` calls in the same tick spend exactly 3 tokens.
+  The `_isSpinning` guard is set synchronously before the first `await`. Correct.
+* **Spin + navigate away** — exactly 3 tokens spent, `_isSpinning` cleared, the reward modal appears
+  over the lobby. Acceptable.
+* **Daily-login and mission claims** — both reject a second claim. Correct.
+* **Pity / guarantee mechanic** — after 7 consecutive currency results the next spin is guaranteed an
+  unowned cosmetic; duplicates convert to 300 Ruby and correctly do *not* reset the pity counter.
+  Correct.
+* **LocalHUD crosshair / cursor modules** — no regressions; `cursor_test.mjs` 18/18 and
+  `hud_editor_test.mjs` 25/25 still pass.
+
+---
+
+## Verification
+
+| Suite | Result |
+|---|---|
+| `tools/qa/mode_flag_leak_test.mjs` | **5/5 pass** |
+| `tools/qa/mode_probe.mjs` | **11/11 pass** |
+| `tools/qa/event_probe.mjs` | **9/9 pass** |
+| `tools/qa/fix_smoke.mjs` | **all pass** (11 checks, no regressions) |
+| `tools/qa/cursor_test.mjs` | **18/18 pass** (no regressions) |
+| `tools/qa/hud_editor_test.mjs` | **25/25 pass** (no regressions) |
+| `vite build` | clean — 127 modules transformed |
+
+---
+
+## Test files added
+
+| File | Covers |
+|---|---|
+| `tools/qa/mode_flag_leak_test.mjs` | Bug #1 — mode flags across 6 consecutive matches |
+| `tools/qa/mode_probe.mjs` | Bugs #2, #5, #6 — wire-mode resolution, bot fill, round lifecycle, HUD round label |
+| `tools/qa/event_probe.mjs` | Bug #4 — token balance persistence, double-spend, claim idempotency |
+| `tools/qa/error_sweep.mjs` | Broad UI/match error sweep — every page, every mode, pause/leave, post-match |
+| `tools/qa/error_audit.mjs` | Clean-load console / network audit |
+| `tools/qa/postmatch_probe.mjs` | Post-match flow: DOM + render state after a match ends |

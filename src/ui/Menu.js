@@ -316,10 +316,9 @@ export class Menu {
 
     this.operatorProfile = guestProfile;
     this.progression.setAccount(guestUid);
-    if ((this.progression.data.eventTokens || 0) < 200) {
-      this.progression.data.eventTokens = 200;
-      this.progression._save();
-    }
+    // One-time starter grant for a brand-new account. Re-collecting it on every login would make
+    // the mission grind pointless (the same exploit as a floor on the token balance).
+    this.progression.grantStarterTokens(200);
     this.authState = 'authenticated';
     this.authMessage = '';
     this.game.lobby?.setProfile(guestProfile);

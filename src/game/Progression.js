@@ -104,6 +104,7 @@ function freshState() {
     totalMatches: 0,
     totalScore: 0,
     eventTokens: 0,
+    starterTokensGranted: false,
     ownedCosmetics: [],
     equippedCosmetics: {},
     eventMissions: Object.fromEntries(EVENT_MISSIONS.map((mission) => [mission.id, { progress: 0, claimed: false }])),
@@ -135,7 +136,11 @@ function cleanState(value) {
   state.totalSpins = Math.max(0, Math.floor(Number(value.totalSpins) || 0));
   state.totalMatches = Math.max(0, Math.floor(Number(value.totalMatches) || 0));
   state.totalScore = Math.max(0, Math.floor(Number(value.totalScore) || 0));
-  state.eventTokens = Math.max(200, Math.floor(Number(value.eventTokens) || 0));
+  // Event tokens are SPENT (a spin costs EVENT_SPIN_COST). The balance must be allowed to reach 0,
+  // otherwise reloading the page silently refills it and the mission grind becomes pointless.
+  // New players get their starter grant from the profile bootstrap, not from a floor here.
+  state.eventTokens = Math.max(0, Math.floor(Number(value.eventTokens) || 0));
+  state.starterTokensGranted = value.starterTokensGranted === true;
   state.ownedCosmetics = Array.isArray(value.ownedCosmetics) ? [...new Set(value.ownedCosmetics.filter((id) => EVENT_COSMETICS[id]))] : [];
   state.equippedCosmetics = {};
   for (const cosmetic of Object.values(EVENT_COSMETICS)) {
@@ -354,6 +359,21 @@ export class Progression {
     this.data.totalSpins++;
     this._save();
     return { prize, sectorIndex, eventTokens: this.data.eventTokens, ruby: this.data.ruby, pity: this.data.pity };
+  }
+
+  /**
+   * One-time starter grant. Flagged in the saved state so a reload (or a second login) can never
+   * re-collect it — topping the balance up on every login would defeat the mission grind.
+   * @param {number} amount
+   * @returns {boolean} true when the grant was actually paid out
+   */
+  grantStarterTokens(amount) {
+    const grant = Math.max(0, Math.floor(Number(amount) || 0));
+    if (!grant || this.data.starterTokensGranted) return false;
+    this.data.starterTokensGranted = true;
+    this.data.eventTokens += grant;
+    this._save();
+    return true;
   }
 
   equipSkin(id) {

@@ -1589,8 +1589,12 @@ export class Menu {
           <div class="reward-grid-10">
             ${result.results.map((r, i) => {
               const p = r.prize;
-              const name = p.type === 'skin' ? (EVENT_SKINS[p.id]?.name || 'Skin') : p.type === 'outfit' ? (EVENT_OUTFITS[p.id]?.name || 'Outfit') : `+${p.amount} Ruby`;
-              const isHigh = p.type === 'skin' || p.type === 'outfit' || p.amount >= 1000;
+              // Cosmetic prizes have no `amount`; without this branch they rendered as "+undefined Ruby".
+              const name = p.type === 'skin' ? (EVENT_SKINS[p.id]?.name || 'Skin')
+                : p.type === 'outfit' ? (EVENT_OUTFITS[p.id]?.name || 'Outfit')
+                : p.type === 'cosmetic' ? (EVENT_COSMETICS[p.id]?.name || 'Cosmetic')
+                : `+${p.amount ?? 0} Ruby`;
+              const isHigh = p.type === 'skin' || p.type === 'outfit' || p.type === 'cosmetic' || (p.amount ?? 0) >= 1000;
               return `<div class="reward-grid-item ${isHigh ? 'highlight' : ''}">
                 <small>#${i + 1}</small>
                 <span>${esc(name)}</span>

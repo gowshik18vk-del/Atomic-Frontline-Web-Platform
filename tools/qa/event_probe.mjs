@@ -229,6 +229,37 @@ try {
     await page.waitForTimeout(1400);
   }
 
+  // ---------------------------------------------------------------- 10x reward grid
+  // The 10-spin grid branch used to render "+undefined Ruby" for cosmetic prizes, because
+  // cosmetics have no `amount`. Drive the modal directly with a mixed 10x result set.
+  const grid10 = await page.evaluate(() => {
+    const menu = window.__game.menu;
+    const cosmetics = menu.progression.constructor;
+    const results = [
+      { prize: { type: 'cosmetic', id: 'steelwall_banner' } },
+      { prize: { type: 'cosmetic', id: 'lastlight_emote' } },
+      { prize: { type: 'ruby', amount: 250 } },
+      { prize: { type: 'ruby', amount: 1500 } },
+      { prize: { type: 'skin', id: 'redline_ak' } },
+      { prize: { type: 'outfit', id: 'nightglass_recon' } },
+      { prize: { type: 'ruby', amount: 500 } },
+      { prize: { type: 'ruby', amount: 900 } },
+      { prize: { type: 'ruby', amount: 300 } },
+      { prize: { type: 'ruby', amount: 700 } },
+    ];
+    menu._showLuckyRewardModal({ results, bestPrize: results[0].prize });
+    const grid = document.querySelector('.reward-grid-10');
+    const items = [...(grid?.querySelectorAll('.reward-grid-item span') || [])].map((n) => n.textContent.trim());
+    const highlights = [...(grid?.querySelectorAll('.reward-grid-item.highlight') || [])].length;
+    document.querySelector('.reward-modal .modal-close, .reward-modal [data-modal-close]')?.click();
+    document.querySelectorAll('.modal-backdrop, .modal').forEach((n) => n.remove());
+    void cosmetics;
+    return { count: items.length, items, highlights, hasUndefined: items.some((t) => t.includes('undefined')) };
+  });
+  grid10.count === 10 && !grid10.hasUndefined
+    ? pass('10x reward grid renders every prize without "undefined"', JSON.stringify(grid10.items))
+    : fail('10x reward grid renders every prize without "undefined"', JSON.stringify(grid10));
+
   // ---------------------------------------------------------------- console errors
   if (errors.length === 0) pass('no console errors');
   else fail('no console errors', errors.slice(0, 5).join(' | '));

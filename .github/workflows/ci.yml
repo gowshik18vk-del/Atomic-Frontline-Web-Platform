@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The December 2026 audit found 106 unresolved conflict markers committed into the source
+      # tree on main. `src/main.js` is the Vite entry point, so the build failed and the game did
+      # not load for anyone cloning the repo. This step fails fast on that class of mistake.
+      - name: Check for unresolved conflict markers
+        run: node tools/qa/check_conflict_markers.mjs
+
+      - name: Build
+        run: npm run build

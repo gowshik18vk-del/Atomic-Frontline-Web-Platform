@@ -6,7 +6,9 @@
     "dev": "vite --host",
     "build": "vite build",
     "preview": "vite preview --host",
-    "multiplayer": "node server/multiplayer.js"
+    "multiplayer": "node server/multiplayer.js",
+    "check:markers": "node tools/qa/check_conflict_markers.mjs",
+    "check": "npm run check:markers && npm run build"
   },
   "repository": {
     "type": "git",

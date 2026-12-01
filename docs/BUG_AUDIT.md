@@ -6,6 +6,75 @@ read from the source.
 
 ---
 
+## 🔴 CRITICAL — the published `main` branch does not compile
+
+**Discovered while pushing the fixes below. This is the most severe bug in the repository.**
+
+`origin/main` (`a126365`) contains **106 unresolved Git conflict markers committed into the source
+tree** across **10 files**:
+
+| File | Conflict markers | Effect |
+|---|---|---|
+| `src/main.js` | 4 | **entry point — the app cannot parse** |
+| `src/game/Match.js` | 4 | match rules — cannot parse |
+| `src/game/Lobby.js` | 22 | lobby — cannot parse |
+| `src/game/Game.js` | 4 | cannot parse |
+| `src/game/SpawnManager.js` | 2 | cannot parse |
+| `src/render/Effects.js` | 18 | cannot parse |
+| `src/ui/Menu.js` | 36 | cannot parse |
+| `src/ui/hud.css` | 8 | stylesheet is invalid |
+| `CREDITS.md` | 2 | invalid markdown |
+| `artifacts/ashfall-qa/report.json` | 6 | **invalid JSON** |
+
+Because `src/main.js` is the Vite entry point, `vite build` fails outright and the game **does not
+load at all** for anyone cloning the repository from GitHub.
+
+**Root cause.** Commit `812a372` ("Upgrade lighting, materials, atmosphere, and rendering
+performance") was created by a botched `git merge` whose conflicts were never resolved — the raw
+conflict markers were **committed as text**. That corruption then propagated through `82e9d79`
+("Upgrade graphics and performance") and the merge commit `a126365`.
+
+**The remote branch was also a destructive regression.** The other side of every conflict came from
+`401b1dd` ("Update Atomic Frontline"), which had **deleted** the whole custom-HUD feature and most
+of the UI overhaul:
+
+```
+src/ui/VirtualCursor.js      (deleted)   src/game/HudLayout.js          (deleted)
+src/ui/HudEditor.js          (deleted)   src/game/HudLayoutApplier.js  (deleted)
+src/ui/hud_editor.css        (deleted)   src/services/hudLayoutService.js (deleted)
+src/game/LobbyEnvironment.js (deleted)   src/config/WeaponFx.js        (deleted)
+src/ui/Icons.js              (deleted)   docs/HUD_EDITOR.md            (deleted)
+database.rules.json / firestore.rules / functions/index.js / public/assets/*.mp4  (deleted)
+```
+
+…and rewrote `src/ui/Menu.js` (−1983 lines) and `src/ui/hud.css` (−2467 lines) back to a much
+simpler version.
+
+**Verification.** `git grep -E '^(<<<<<<<|>>>>>>>)' origin/main` listed exactly the 10 files above.
+The merge of `origin/main` into this branch produced **+684 added lines and 0 deletions**, and every
+single added line was inside a conflict-marker block — i.e. the remote branch contributed **no new
+code at all**, only the corruption.
+
+**Fix.** The merge was resolved in favour of the working lineage, so the repaired tree is byte-for-byte
+the known-good implementation. Concretely:
+
+* every conflicted file restored to the working version,
+* all 106 markers removed (verified with `git grep`),
+* `src/game/Match.js` keeps the correct `MODE_ALIASES` — **not** the remote's `'strike-squad': 'tdm'`
+  and `'br-solo': 'ffa'`, which would have reintroduced bugs #2 and #3 below,
+* `src/game/SpawnManager.js` keeps `if (isBattleRoyaleMap(g.selectedMap)) return;` — the remote's
+  inverted `if (!isBattleRoyaleMap(...)) return;` would have put reinforcement waves on the
+  Battle Royale maps,
+* `src/game/Game.js` keeps `clashBuying` in the fire input, so the player cannot shoot during the
+  Clash Squad buy phase,
+* the cursor / HUD-editor feature and the Firebase config are preserved.
+
+**Prevention.** The botched merge went unnoticed because nothing in CI parses the tree. A one-line
+guard (`git grep -nE '^(<<<<<<<|=======|>>>>>>>)'` must return nothing) and a `vite build` step in
+CI would have caught it immediately.
+
+---
+
 ## CRITICAL
 
 ### 1. Mode flags leak between consecutive matches — the wrong ruleset runs
@@ -230,6 +299,7 @@ it is a trap for whoever re-enables 10× spins.
 
 | Suite | Result |
 |---|---|
+| `tools/qa/check_conflict_markers.mjs` | **PASS** — 0 markers in 226 tracked source files |
 | `tools/qa/mode_flag_leak_test.mjs` | **5/5 pass** |
 | `tools/qa/mode_probe.mjs` | **11/11 pass** |
 | `tools/qa/event_probe.mjs` | **9/9 pass** |
@@ -237,6 +307,9 @@ it is a trap for whoever re-enables 10× spins.
 | `tools/qa/cursor_test.mjs` | **18/18 pass** (no regressions) |
 | `tools/qa/hud_editor_test.mjs` | **25/25 pass** (no regressions) |
 | `vite build` | clean — 127 modules transformed |
+
+All of the above were re-run against the **repaired** tree (the merge of the botched remote branch
+resolved to the working implementation), not just against the local branch.
 
 ---
 

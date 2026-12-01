@@ -5,9 +5,14 @@ import { DIFFICULTY } from '../game/bots/Bot.js';
 import { MEDALS, medalSvg } from './HUD.js';
 import { runBenchmark } from '../render/Benchmark.js';
 import { auth, AVATARS, checkNicknameAvailable, createPlayerProfile, createPlayerProfileSafe, endSession, firebaseConfigured, firebaseCredentialError, loadPlayerProfile, prepareAuth, saveLoginTime, savePlayerProgress, savePlayerSettings, startProviderSignIn, watchAuth } from '../auth/firebase.js';
+<<<<<<< HEAD
 import { applyWeaponSkin, EVENT_OUTFITS, EVENT_SKINS, Progression, SPIN_COST } from '../game/Progression.js';
 import { EconomyService, FriendsService, PresenceService, RoomService, SquadService } from '../services/firebaseServices.js';
 <<<<<<< HEAD
+=======
+import { applyWeaponSkin, EVENT_COSMETICS, EVENT_MISSIONS, EVENT_OUTFITS, EVENT_SKINS, EVENT_SPIN_COST, EVENT_WHEEL_SECTORS, Progression } from '../game/Progression.js';
+import { FriendsService, PresenceService, RoomService, SquadService } from '../services/firebaseServices.js';
+>>>>>>> 125559913ec0d46c583a93d36de174017dfe1162
 import { HudLayoutService } from '../services/hudLayoutService.js';
 import { LOBBY_CONFIG, isBattleRoyaleMap } from '../config/lobby.js';
 import { ICONS } from './Icons.js';
@@ -143,6 +148,15 @@ export class Menu {
     this._loadingUid = null;
     this.selectedAvatar = AVATARS[0].id;
     this.eventNotice = '';
+    this.eventsTab = 'draw';
+    this.eventCategory = 'all';
+    this.selectedEventId = 'operation-shadow-strike';
+    this.eventSpinActive = false;
+    this._isSpinning = false;
+    this.eventWheelRotation = 0;
+    this._wheelCurrentRotation = 0;
+    this.eventSpinResult = null;
+    this._eventCountdownTimer = null;
     this._authUnsubscribe = null;
     this.cloudFriends = [];
     this.presenceByUid = {};
@@ -168,6 +182,9 @@ export class Menu {
     this.el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
+      if (b.dataset.eventTab) {
+        this.eventsTab = b.dataset.eventTab;
+      }
       game.audio.init(); game.audio.resume();
       game.audio.ui('click');
       this.action(b.dataset.act);
@@ -351,6 +368,11 @@ export class Menu {
     };
 
     this.operatorProfile = guestProfile;
+    this.progression.setAccount(guestUid);
+    if ((this.progression.data.eventTokens || 0) < 200) {
+      this.progression.data.eventTokens = 200;
+      this.progression._save();
+    }
     this.authState = 'authenticated';
     this.authMessage = '';
     this.game.lobby?.setProfile(guestProfile);
@@ -391,8 +413,8 @@ export class Menu {
     const loginReward = this.progression.setAccount(normalized.id);
     if (cloudProfile) {
       this.progression.data.ruby = Number(cloudProfile.ruby) || 0;
-      this.progression.data.ownedSkins = Array.isArray(cloudProfile.ownedSkins) ? cloudProfile.ownedSkins : [];
-      this.progression.data.ownedOutfits = Array.isArray(cloudProfile.ownedOutfits) ? cloudProfile.ownedOutfits : [];
+      this.progression.data.ownedSkins = [...new Set([...this.progression.data.ownedSkins, ...(Array.isArray(cloudProfile.ownedSkins) ? cloudProfile.ownedSkins : [])])];
+      this.progression.data.ownedOutfits = [...new Set([...this.progression.data.ownedOutfits, ...(Array.isArray(cloudProfile.ownedOutfits) ? cloudProfile.ownedOutfits : [])])];
       this.progression.data.equippedOutfit = this.progression.data.ownedOutfits.includes(cloudProfile.equippedOutfit) ? cloudProfile.equippedOutfit : null;
       this.progression.data.pity = Number(cloudProfile.pity) || 0;
       this.progression.data.lastFreeSpin = cloudProfile.lastFreeDraw || '';
@@ -553,20 +575,26 @@ export class Menu {
       this.game.hudEditor?.show();
     } else if (act === 'login') {
       this.page = 'login'; this.renderPage();
-    } else if (act === 'events-draw') {
-      this.page = 'events'; this.eventsFocus = 'draw'; this.renderPage();
+    } else if (act === 'events-draw' || act === 'lucky-royale') {
+      this.page = 'events'; this.eventsTab = 'draw'; this.renderPage();
     } else if (act === 'leave') {
       g.started = false; g.hud.show(false); g.match.state = 'idle';
       this.open(false, 'home');
     } else if (act === 'gunsmith' && g.started) { return;
-    } else if (['settings', 'controls', 'gunsmith', 'credits', 'home', 'social', 'events'].includes(act)) {
-      this.page = this.page === act && act !== 'home' ? 'home' : act;
+    } else if (['settings', 'controls', 'gunsmith', 'credits', 'home', 'social', 'events', 'lucky-royale'].includes(act)) {
+      if (act === 'lucky-royale') {
+        this.page = 'events'; this.eventsTab = 'draw';
+      } else {
+        this.page = this.page === act && act !== 'home' ? 'home' : act;
+      }
       this.renderPage();
     }
   }
 
   renderPage() {
     const m = this.main;
+    clearInterval(this._eventCountdownTimer);
+    this._eventCountdownTimer = null;
     const isHomeLobby = this.page === 'home' && !this.paused;
     this.el.classList.toggle('is-home-lobby', isHomeLobby);
     this.el.classList.toggle('is-armory-screen', this.page === 'gunsmith');
@@ -598,10 +626,27 @@ export class Menu {
       m.innerHTML = fn.call(this);
     }
     this.bindPage();
+    if (this.page === 'events') this._startEventCountdowns();
     if (this.page === 'events' && this.eventsFocus === 'draw') {
       this.eventsFocus = null;
       requestAnimationFrame(() => this.main.querySelector('#event-draw')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
     }
+  }
+
+  _startEventCountdowns() {
+    const update = () => {
+      const now = Date.now();
+      this.main.querySelectorAll('[data-event-countdown]').forEach((node) => {
+        const remaining = Math.max(0, Number(node.dataset.eventCountdown) - now);
+        const days = Math.floor(remaining / 86400000);
+        const hours = Math.floor((remaining % 86400000) / 3600000);
+        const minutes = Math.floor((remaining % 3600000) / 60000);
+        const seconds = Math.floor((remaining % 60000) / 1000);
+        node.textContent = days ? `${days}D ${String(hours).padStart(2, '0')}H` : `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+      });
+    };
+    update();
+    this._eventCountdownTimer = setInterval(update, 1000);
   }
 
   pauseHtml() {
@@ -783,7 +828,7 @@ export class Menu {
             <span class="ff-curr-badge">AF</span>
             <strong class="ff-curr-num">${goldAmount}</strong>
           </div>
-          <div class="ff-curr-item ff-diamond" data-act="events" role="button" tabindex="0" title="Ruby Diamonds · Click for Armory Spin">
+          <div class="ff-curr-item ff-diamond" data-act="lucky-royale" role="button" tabindex="0" title="Ruby Diamonds · Click for Lucky Royale">
             <span class="ff-curr-ico">${ICONS.diamond}</span>
             <strong class="ff-curr-num">${rubyAmount}</strong>
             <span class="ff-curr-add">${ICONS.plus}</span>
@@ -813,15 +858,15 @@ export class Menu {
 
       <!-- LEFT NAVIGATION TILES (5-Button Stack Matching Reference) -->
       <nav class="ff-left-nav-stack" aria-label="Lobby Navigation">
-        <button type="button" class="ff-nav-tile" data-act="events" title="Requisition Shop">
-          <span class="ff-tile-ico">${ICONS.cart}</span>
-          <span class="ff-tile-label">SHOP</span>
+        <button type="button" class="ff-nav-tile" data-act="events" data-event-tab="missions" title="Event Missions">
+          <span class="ff-tile-ico">${ICONS.trophy}</span>
+          <span class="ff-tile-label">MISSIONS</span>
         </button>
         <button type="button" class="ff-nav-tile" data-act="gunsmith" title="Weapon Customization & Armory">
           <span class="ff-tile-ico">${ICONS.armory}</span>
           <span class="ff-tile-label">ARMORY</span>
         </button>
-        <button type="button" class="ff-nav-tile" data-act="events" title="Active Operations & Events">
+        <button type="button" class="ff-nav-tile" data-act="events" data-event-tab="requisition" title="Active Operations & Events">
           <span class="ff-tile-ico">${ICONS.calendar}</span>
           <span class="ff-tile-label">EVENTS</span>
         </button>
@@ -829,9 +874,9 @@ export class Menu {
           <span class="ff-tile-ico">${ICONS.trophy}</span>
           <span class="ff-tile-label">RANKED</span>
         </button>
-        <button type="button" class="ff-nav-tile" data-act="events-draw" title="Open the Nightglass field draw">
-          <span class="ff-tile-ico">${ICONS.gift}</span>
-          <span class="ff-tile-label">FIELD DRAW</span>
+        <button type="button" class="ff-nav-tile ff-nav-lucky" data-act="lucky-royale" title="Lucky Royale Wheel">
+          <span class="ff-tile-ico">${ICONS.spin}</span>
+          <span class="ff-tile-label">LUCKY ROYALE</span>
         </button>
       </nav>
 
@@ -1107,7 +1152,7 @@ export class Menu {
     return `<aside class="nightglass-arrival" role="status" aria-label="New Operation Nightglass event">
       <div class="arrival-mark">${ICONS.gift}</div>
       <div class="arrival-copy"><small>NEW FIELD EVENT · LIMITED REQUISITION</small><strong>OPERATION NIGHTGLASS</strong><span>Ironveil KR-47 · Nightglass Recon kit · daily free draw</span></div>
-      <button type="button" class="arrival-open" data-act="events-draw">VIEW EVENT</button>
+      <button type="button" class="arrival-open" data-act="lucky-royale">LUCKY ROYALE</button>
       <button type="button" class="arrival-dismiss" data-dismiss-nightglass aria-label="Dismiss event banner">${ICONS.close}</button>
     </aside>`;
   }
@@ -1306,46 +1351,396 @@ export class Menu {
   eventsHtml() {
     const p = this.progression, d = p.data;
     const loadoutLocked = this.game.started;
-    const rewards = [
-      'Redline Protocol · KR-47 Redline skin', '+100 Ruby', '+150 Ruby', '+200 Ruby', '+250 Ruby', '+350 Ruby', 'Longwatch · WM-338 Apex skin',
-    ];
-    if (d.ownedSkins.includes('redline_ak')) rewards[0] = '+500 Ruby · duplicate conversion';
-    if (d.ownedSkins.includes('longwatch_awm')) rewards[6] = '+500 Ruby · duplicate conversion';
+    const periods = p.refreshEventPeriods();
+
     const today = d.lastLogin === new Date().toISOString().slice(0, 10);
-    const trackDay = today ? (d.loginStreak || 1) : (d.loginStreak ? (d.loginStreak % 7) + 1 : 1);
+    const canClaimDaily = p.canClaimDailyLogin();
+
+    const rewards7 = [
+      { day: 1, name: 'Redline Protocol · KR-47', type: 'skin', perk: 'Epic Finish · 4% Recoil Reduction', icon: 'weapon', color: '#ff4d4d' },
+      { day: 2, name: '+100 Ruby Diamonds', type: 'ruby', perk: 'Field Currency', icon: 'diamond', color: '#3fe0ff' },
+      { day: 3, name: '+150 Ruby Diamonds', type: 'ruby', perk: 'Field Currency', icon: 'diamond', color: '#3fe0ff' },
+      { day: 4, name: '+200 Ruby Diamonds', type: 'ruby', perk: 'Field Currency', icon: 'diamond', color: '#3fe0ff' },
+      { day: 5, name: '+250 Ruby Diamonds', type: 'ruby', perk: '1 Free Draw Value', icon: 'diamond', color: '#a855f7' },
+      { day: 6, name: '+350 Ruby Diamonds', type: 'ruby', perk: 'Field Currency', icon: 'diamond', color: '#3fe0ff' },
+      { day: 7, name: 'Longwatch · WM-338', type: 'skin', perk: 'Apex Finish · 6% Faster ADS', icon: 'weapon', color: '#38bdf8' },
+    ];
+
+    const currentDayIndex = today ? (d.loginStreak || 1) : ((d.loginStreak % 7) + 1);
+
     const skins = Object.values(EVENT_SKINS).map((skin) => {
       const owned = d.ownedSkins.includes(skin.id), equipped = d.equippedSkins[skin.weapon] === skin.id;
-      const source = skin.id === 'redline_ak' ? 'DAY 1 LOGIN REWARD' : skin.id === 'longwatch_awm' ? 'DAY 7 LOGIN REWARD' : 'FIELD DRAW REWARD';
+      const source = skin.id === 'redline_ak' ? 'DAY 1 LOGIN REWARD' : skin.id === 'longwatch_awm' ? 'DAY 7 LOGIN REWARD' : 'LUCKY ROYALE REWARD';
       return `<article class="operation-skin" style="--skin-accent:${skin.color}"><div class="skin-mark">◆</div><div class="skin-copy"><small>${skin.rarity} ARMORY ISSUE · ${esc(skin.weaponName)}</small><h3>${esc(skin.name)}</h3><p>${esc(skin.perk)}</p></div><button type="button" data-equip-skin="${skin.id}" ${!owned || equipped || loadoutLocked ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : loadoutLocked ? 'LOADOUT LOCKED' : owned ? 'EQUIP' : source}</button></article>`;
     }).join('');
+
     const outfits = Object.values(EVENT_OUTFITS).map((outfit) => {
       const owned = d.ownedOutfits.includes(outfit.id), equipped = d.equippedOutfit === outfit.id;
-      return `<article class="operation-skin outfit-reward" style="--skin-accent:${outfit.color}"><div class="skin-mark">⬡</div><div class="skin-copy"><small>${outfit.rarity} OPERATOR KIT · COSTUME</small><h3>${esc(outfit.name)}</h3><p>${esc(outfit.perk)}</p></div><button type="button" data-equip-outfit="${outfit.id}" ${!owned || equipped ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : owned ? 'EQUIP' : 'FIELD DRAW REWARD'}</button></article>`;
+      return `<article class="operation-skin outfit-reward" style="--skin-accent:${outfit.color}"><div class="skin-mark">⬡</div><div class="skin-copy"><small>${outfit.rarity} OPERATOR KIT · COSTUME</small><h3>${esc(outfit.name)}</h3><p>${esc(outfit.perk)}</p></div><button type="button" data-equip-outfit="${outfit.id}" ${!owned || equipped ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : owned ? 'EQUIP' : 'LUCKY ROYALE REWARD'}</button></article>`;
     }).join('');
-    const freeSpin = p.canFreeSpin();
-    return `<section class="operations-page">
+
+    const curTab = this.eventsTab || 'draw';
+
+    return `<section class="operations-page ff-events-screen" aria-label="Events and Lucky Royale">
+      <!-- HEADER BACK BAR -->
       <div class="screen-back-bar">
         <button type="button" class="armory-back-btn" data-act="home">${ICONS.back} <span>LOBBY</span></button>
-        <h2>FIELD OPERATIONS</h2>
+        <h2>EVENTS &amp; LUCKY ROYALE</h2>
+        <div class="events-top-currency">
+          <div class="ff-curr-item ff-diamond" data-act="lucky-royale" title="Ruby Diamonds Balance">
+            <span class="ff-curr-ico">${ICONS.diamond}</span>
+            <strong class="ff-curr-num" data-wallet-ruby>${formatCurrency(d.ruby)}</strong>
+          </div>
+        </div>
       </div>
-      <header class="operations-head"><div><small>ATOMIC FRONTLINE · CURRENT FIELD EVENT</small><h1>OPERATION <b>NIGHTGLASS</b></h1><p>Earn Ruby in offline combat, keep your requisition streak, and draw for the Nightglass Recon kit or Ironveil KR-47.</p></div><div class="operations-balance"><small>RUBY BALANCE</small><b>◆ ${formatCurrency(d.ruby)}</b></div></header>
-      <nav class="event-section-tabs" aria-label="Field operations sections">
-        <button type="button" class="${this.eventsTab === 'draw' ? 'active' : ''}" data-event-tab="draw">FIELD DRAW</button><button type="button" class="${this.eventsTab === 'trials' ? 'active' : ''}" data-event-tab="trials">WEAPON TRIALS</button><button type="button" class="${this.eventsTab === 'operations' ? 'active' : ''}" data-event-tab="operations">OPERATIONS</button><button type="button" class="${this.eventsTab === 'store' ? 'active' : ''}" data-event-tab="store">RUBY STORE <small>PREVIEW</small></button>
+
+      <!-- SECTION TABS -->
+      <nav class="event-section-tabs" aria-label="Events and Lucky Royale Sections">
+        <button type="button" class="${curTab === 'draw' ? 'active' : ''}" data-event-tab="draw">${ICONS.spin} LUCKY ROYALE</button>
+        <button type="button" class="${curTab === 'requisition' ? 'active' : ''}" data-event-tab="requisition">${ICONS.calendar} DAILY CHECK-IN</button>
+        <button type="button" class="${curTab === 'missions' ? 'active' : ''}" data-event-tab="missions">${ICONS.trophy} MISSIONS</button>
+        <button type="button" class="${curTab === 'armory' ? 'active' : ''}" data-event-tab="armory">${ICONS.armory} WEAPON TRIALS</button>
       </nav>
-      <section class="nightglass-feature" aria-label="Operation Nightglass event">
-        <div class="nightglass-copy"><span class="nightglass-label"><i></i> ACTIVE FIELD EVENT</span><h2>NIGHTGLASS <b>DEPLOYMENT</b></h2><p>Recover the new Ironveil weapon finish and Nightglass Recon uniform from the earned-currency draw. No paid spins or premium currency.</p><button type="button" class="nightglass-cta" data-act="events-draw">OPEN FIELD DRAW ${ICONS.play}</button></div>
-        <div class="nightglass-reward-preview"><div><small>POWER FINISH</small><b>IRONVEIL · KR-47</b><span>4% faster reload cycle</span></div><div><small>OPERATOR KIT</small><b>NIGHTGLASS RECON</b><span>Slate uniform · cosmetic</span></div></div>
-      </section>
-      <div class="operations-grid">
-        <section class="card operation-track" id="event-requisition"><div class="operation-title"><div><small>RECURRING FIELD PROGRAM</small><h2>LOGIN REQUISITION</h2></div><span>${d.loginStreak} DAY STREAK</span></div><p class="operation-note">Rewards are issued once per UTC day when you sign in. Keep a seven-day streak to receive both weapon skins.</p><div class="login-reward-track">${rewards.map((reward, i) => {
-          const day = i + 1, complete = today && day <= d.loginStreak, active = day === trackDay;
-          return `<div class="login-reward ${complete ? 'complete' : ''} ${active ? 'current' : ''}"><small>DAY ${day}</small><b>${day === 1 || day === 7 ? '◇' : '◆'}</b><span>${esc(reward)}</span><i>${complete ? 'ISSUED' : active && today ? 'TODAY · ISSUED' : 'LOCKED'}</i></div>`;
-        }).join('')}</div><div class="login-reward-status">${today ? 'TODAY’S REQUISITION HAS BEEN ISSUED.' : 'SIGN IN TO START OR CONTINUE YOUR STREAK.'}</div></section>
-        <section class="card operation-spin" id="event-draw"><div class="operation-title"><div><small>NIGHTGLASS EVENT · EARNED CURRENCY ONLY</small><h2>FIELD DRAW</h2></div><span>◆ ${SPIN_COST} / DRAW</span></div><div class="spin-display"><div class="event-wheel" aria-hidden="true"><span>AF</span></div><div><b>NIGHTGLASS ARMORY</b><small>Weapon finishes and a complete operator uniform</small></div></div><div class="spin-odds"><span>50% <b>+50 Ruby</b></span><span>30% <b>+125 Ruby</b></span><span>15% <b>+250 Ruby</b></span><span>1.5% <b>Redline · KR-47</b></span><span>1.5% <b>Longwatch · WM-338</b></span><span>1.5% <b>Ironveil · KR-47</b></span><span>0.3% <b>Nightglass Recon kit</b></span><span>0.2% <b>+1,000 Ruby</b></span></div><div class="spin-guarantee">A new event item is guaranteed within 10 draws. Duplicate items convert to 500 Ruby.</div>${this.eventNotice ? `<div class="spin-result" role="status">${esc(this.eventNotice)}</div>` : ''}<div class="spin-actions"><button type="button" class="operation-button secondary" data-event-spin="free" ${!freeSpin ? 'disabled' : ''}>${freeSpin ? 'DAILY FREE DRAW' : 'FREE DRAW USED'}</button><button type="button" class="operation-button" data-event-spin="ruby" ${d.ruby < SPIN_COST ? 'disabled' : ''}>DRAW · ${SPIN_COST} RUBY</button></div></section>
-      </div>
-      <section class="card operation-armory" id="event-armory"><div class="operation-title"><div><small>REWARDS · GUNSMITH</small><h2>WEAPON TRIALS & FIELD ITEMS</h2></div><span>${d.ownedSkins.length + d.ownedOutfits.length} / ${Object.keys(EVENT_SKINS).length + Object.keys(EVENT_OUTFITS).length} UNLOCKED</span></div><p class="operation-note">Complete the login requisition and test new weapon finishes. Item powers remain small offline sidegrades.</p><div class="operation-skins">${skins}${outfits}</div><p class="operation-fairplay">The Nightglass uniform is cosmetic; online weapon bonuses remain disabled.</p></section>
-      <section class="card ruby-store-preview" id="ruby-store"><div class="operation-title"><div><small>PROPOSED PRICING · PREVIEW ONLY</small><h2>RUBY RESERVE</h2></div><span>PAYMENTS NOT CONNECTED</span></div><p class="operation-note">Example INR prices for review. No purchase will be made from this screen.</p><div class="ruby-packs"><article><small>FIELD PACK</small><b>100 RUBY</b><span>₹19 · proposed</span><button type="button" disabled>PREVIEW</button></article><article><small>OPERATIVE PACK</small><b>500 RUBY</b><span>₹79 · proposed</span><button type="button" disabled>PREVIEW</button></article><article><small>MISSION PACK</small><b>1,200 RUBY</b><span>₹149 · proposed</span><button type="button" disabled>PREVIEW</button></article><article><small>COMMAND PACK</small><b>3,000 RUBY</b><span>₹299 · proposed</span><button type="button" disabled>PREVIEW</button></article></div><div class="membership-proposals"><article><small>7-DAY REQUISITION · PROPOSAL</small><b>WEEKLY MEMBERSHIP</b><span>₹49 · 25 Ruby claimed each day · 175 total</span><button type="button" disabled>PREVIEW ONLY</button></article><article><small>30-DAY REQUISITION · PROPOSAL</small><b>MONTHLY MEMBERSHIP</b><span>₹149 · 30 Ruby claimed each day · 900 total</span><button type="button" disabled>PREVIEW ONLY</button></article></div><p class="operation-fairplay">Proposed Ruby values and prices are for approval only. Membership claims do not roll over; no auto-renewal is proposed.</p></section>
+
+      <!-- TAB 1: LUCKY ROYALE -->
+      ${curTab === 'draw' ? `
+        <div class="lucky-royale-stage" id="luckyRoyaleStage">
+          <!-- WHEEL COLUMN -->
+          <div class="lucky-wheel-column">
+            <div class="lucky-wheel-frame">
+              <div class="lucky-royale-needle" title="Target Needle">
+                <svg viewBox="0 0 32 42" width="32" height="42">
+                  <polygon points="16,40 3,4 29,4" fill="#ffc83d" stroke="#ffffff" stroke-width="2"/>
+                  <circle cx="16" cy="12" r="5" fill="#14181b" stroke="#ffc83d" stroke-width="1.8"/>
+                </svg>
+              </div>
+              ${this._renderLuckyWheelSvg()}
+            </div>
+            <div class="lucky-wheel-glow-podium"></div>
+          </div>
+
+          <!-- CONTROLS COLUMN -->
+          <div class="lucky-controls-column">
+            <div class="lucky-banner-header">
+              <small>OPERATION NIGHTGLASS · LIMITED WEAPON ROYALE</small>
+              <h1>LUCKY <b>ROYALE</b></h1>
+              <p>Spin for the legendary <b>Ironveil KR-47</b>, <b>Nightglass Recon</b> uniform, or Ruby diamond caches. 100% earned in-game currency.</p>
+            </div>
+
+            <!-- LUCKY METER / PITY BAR -->
+            <div class="lucky-meter-card">
+              <div class="lucky-meter-header">
+                <div>
+                  <span class="lucky-meter-title">LUCKY METER</span>
+                  <small>Unowned cosmetic guaranteed after 7 currency results</small>
+                </div>
+                <strong class="lucky-meter-score">${d.pity || 0} / 7</strong>
+              </div>
+              <div class="lucky-meter-track">
+                <div class="lucky-meter-fill" style="width: ${((d.pity || 0) / 7) * 100}%"></div>
+              </div>
+            </div>
+
+            ${this.eventNotice ? `<div class="lucky-notice-box" role="status">${esc(this.eventNotice)}</div>` : ''}
+
+            <div class="lucky-draw-actions event-token-draw">
+              <button type="button" class="lucky-action-btn btn-single" data-action-spin="event" ${d.eventTokens < EVENT_SPIN_COST || this._isSpinning ? 'disabled' : ''}>
+                <span class="btn-spin-sheen"></span>
+                <span class="btn-spin-text">${this._isSpinning ? 'SPINNING' : 'SPIN FOR REWARDS'}</span>
+                <small class="btn-spin-cost">▣ ${EVENT_SPIN_COST} EARNED TOKENS · ${d.eventTokens} AVAILABLE</small>
+              </button>
+              <p class="event-token-note">Complete match missions to earn tokens. Regular spins use equal odds across ten sectors; after seven currency results, the next spin guarantees an unowned cosmetic. Duplicate cosmetics convert to Ruby. No paid spins.</p>
+            </div>
+
+            <!-- ODDS & REWARDS PREVIEW -->
+            <div class="lucky-odds-card">
+              <div class="lucky-odds-head">
+                <small>REQUISITION PRIZE POOL &amp; ODDS</small>
+                <span>▣ ${d.eventTokens} EVENT TOKENS · GUARANTEED PROGRESS</span>
+              </div>
+              <div class="lucky-odds-grid event-prize-grid">
+                ${EVENT_WHEEL_SECTORS.map((sector) => `<div class="odds-row"><span>10%</span><strong>${esc(sector.label)}</strong><small>${sector.type === 'ruby' ? 'Ruby reserve' : 'Permanent cosmetic reward'}</small></div>`).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- TAB 2: DAILY CHECK-IN -->
+      ${curTab === 'requisition' ? `
+        <div class="requisition-stage">
+          <div class="requisition-banner">
+            <div>
+              <small>7-DAY RECURRING PROGRAM</small>
+              <h2>DAILY LOGIN <b>REQUISITION</b></h2>
+              <p>Sign in each UTC day to advance your streak. Receive two permanent weapon finishes and up to 1,050 Ruby diamonds.</p>
+            </div>
+            <div class="streak-badge-card">
+              <span class="streak-number">${d.loginStreak || 0}</span>
+              <span class="streak-label">DAY STREAK</span>
+            </div>
+          </div>
+
+          <div class="login-cards-grid">
+            ${rewards7.map((r) => {
+              const day = r.day;
+              const isPast = today && day < currentDayIndex;
+              const isToday = day === currentDayIndex;
+              const isCompleted = isPast || (isToday && !canClaimDaily);
+              const isReady = isToday && canClaimDaily;
+              return `
+                <div class="login-day-card ${isCompleted ? 'claimed' : ''} ${isReady ? 'ready' : ''} ${r.type === 'skin' ? 'skin-day' : ''}" style="--day-color: ${r.color}">
+                  <div class="login-day-header">
+                    <span>DAY ${day}</span>
+                    <strong class="day-chip">${isCompleted ? 'CLAIMED' : isReady ? 'READY' : 'LOCKED'}</strong>
+                  </div>
+                  <div class="login-day-icon">
+                    ${r.type === 'skin' ? ICONS.weapon || ICONS.armory : ICONS.diamond}
+                  </div>
+                  <strong class="login-day-title">${esc(r.name)}</strong>
+                  <small class="login-day-perk">${esc(r.perk)}</small>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="requisition-claim-bar">
+            <button type="button" class="btn-claim-daily ${canClaimDaily ? 'ready' : 'claimed'}" data-claim-daily ${!canClaimDaily ? 'disabled' : ''}>
+              ${canClaimDaily ? `CLAIM DAY ${currentDayIndex} REQUISITION (+${rewards7[currentDayIndex - 1]?.name || 'REWARD'})` : '✓ TODAY’S REQUISITION HAS BEEN CLAIMED'}
+            </button>
+            <span class="requisition-reset-hint">Next requisition unlocks at 00:00 UTC.</span>
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- TAB 3: MISSIONS & OPERATIONS -->
+      ${curTab === 'missions' ? `
+        <div class="missions-stage">
+          <div class="missions-head">
+            <div>
+              <small>FIELD OPERATIONS &amp; TACTICAL TARGETS</small>
+              <h2>ACTIVE <b>MISSIONS</b></h2>
+              <p>Complete match objectives, claim event tokens, and use them in the Field Draw.</p>
+            </div>
+          </div>
+
+          <div class="missions-list">
+            ${EVENT_MISSIONS.map((m) => {
+              const state = p.mission(m.id);
+              const isDone = state.progress >= state.target;
+              const isClaimed = state.claimed;
+              return `
+                <article class="mission-card ${isClaimed ? 'claimed' : isDone ? 'ready' : ''}">
+                  <div class="mission-meta">
+                    <span class="mission-cat-tag">${esc(m.category.toUpperCase())}</span>
+                    <h3 class="mission-title">${esc(m.title)}</h3>
+                    <p class="mission-desc">${esc(m.description)}</p>
+                    <div class="mission-progress-bar">
+                      <div class="mission-progress-fill" style="width: ${Math.min(100, (state.progress / m.target) * 100)}%"></div>
+                    </div>
+                    <span class="mission-progress-text">${state.progress} / ${m.target} ${m.metric.toUpperCase()} · <b data-event-countdown="${m.category === 'daily' ? periods.nextDailyAt : m.category === 'weekly' ? periods.nextWeeklyAt : periods.seasonEndsAt}">--:--:--</b> LEFT</span>
+                  </div>
+                  <div class="mission-action-col">
+                    <span class="mission-reward-val">▣ +${m.tokens} EVENT TOKENS</span>
+                    <button type="button" class="btn-claim-mission ${isDone && !isClaimed ? 'active' : ''}" data-claim-mission="${m.id}" ${!isDone || isClaimed ? 'disabled' : ''}>
+                      ${isClaimed ? 'CLAIMED' : isDone ? 'CLAIM REWARD' : 'IN PROGRESS'}
+                    </button>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- TAB 4: WEAPON TRIALS & ARMORY -->
+      ${curTab === 'armory' ? `
+        <div class="trials-stage">
+          <div class="trials-head">
+            <div>
+              <small>EVENT WEAPONS &amp; UNIFORMS</small>
+              <h2>WEAPON <b>TRIALS</b></h2>
+              <p>Permanent finishes, outfits, banners and emotes earned through login rewards and the Field Draw.</p>
+            </div>
+            <span>${d.ownedSkins.length + d.ownedOutfits.length + d.ownedCosmetics.length} ITEMS SECURED</span>
+          </div>
+
+          <div class="operation-skins">
+            ${skins}
+            ${outfits}
+            ${Object.values(EVENT_COSMETICS).map((item) => `<article class="operation-skin outfit-reward" style="--skin-accent:${item.color}"><div class="skin-mark">${item.type === 'banner' ? '01' : '02'}</div><div class="skin-copy"><small>${item.rarity} ${item.type.toUpperCase()} · COSMETIC</small><h3>${esc(item.name)}</h3><p>No combat advantage.</p></div><button type="button" data-equip-cosmetic="${item.id}" ${!d.ownedCosmetics.includes(item.id) || d.equippedCosmetics[item.type] === item.id ? 'disabled' : ''}>${d.equippedCosmetics[item.type] === item.id ? 'EQUIPPED' : d.ownedCosmetics.includes(item.id) ? 'EQUIP' : 'FIELD DRAW REWARD'}</button></article>`).join('')}
+          </div>
+        </div>
+      ` : ''}
+
     </section>`;
+  }
+
+  _renderLuckyWheelSvg() {
+    const sectors = EVENT_WHEEL_SECTORS;
+    const cx = 180, cy = 180, r = 168, innerR = 46;
+    const anglePerSector = 360 / sectors.length;
+    const colors = ['#c49b55', '#3b5358', '#b85640', '#52656a', '#829092', '#435257', '#72b6c7', '#8c947e', '#c3a36a', '#34454a'];
+    let paths = '', labels = '';
+    for (let i = 0; i < sectors.length; i++) {
+      const sector = sectors[i];
+      const startDeg = i * anglePerSector - anglePerSector / 2 - 90;
+      const endDeg = i * anglePerSector + anglePerSector / 2 - 90;
+      const point = (radius, degrees) => {
+        const radians = degrees * Math.PI / 180;
+        return [cx + radius * Math.cos(radians), cy + radius * Math.sin(radians)];
+      };
+      const [x1,y1] = point(r,startDeg), [x2,y2] = point(r,endDeg);
+      const [xi1,yi1] = point(innerR,startDeg), [xi2,yi2] = point(innerR,endDeg);
+      const d = `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)} L ${xi2.toFixed(2)} ${yi2.toFixed(2)} A ${innerR} ${innerR} 0 0 0 ${xi1.toFixed(2)} ${yi1.toFixed(2)} Z`;
+      const owned = sector.type === 'skin' ? this.progression.data.ownedSkins.includes(sector.id)
+        : sector.type === 'outfit' ? this.progression.data.ownedOutfits.includes(sector.id)
+          : sector.type === 'cosmetic' ? this.progression.data.ownedCosmetics.includes(sector.id) : false;
+      const duplicateRuby = sector.type === 'cosmetic' ? 300 : 500;
+      const label = owned ? `+${duplicateRuby} RUBY*` : sector.label;
+      paths += `<path class="wheel-sector wheel-sector-${i}" d="${d}" fill="${colors[i]}" stroke="rgba(229, 196, 127, 0.55)" stroke-width="1.5" data-sector-index="${i}" />`;
+      labels += `<g class="wheel-label-group" transform="rotate(${i * anglePerSector}, ${cx}, ${cy})"><text x="${cx}" y="42" text-anchor="middle" font-family="'Rajdhani', sans-serif" font-weight="900" font-size="10.5" fill="#f5e6bd" letter-spacing="0.04em">${esc(label)}</text><text x="${cx}" y="56" text-anchor="middle" font-family="'Barlow Condensed', sans-serif" font-weight="700" font-size="8.5" fill="rgba(255,255,255,.75)">${sector.type === 'ruby' || owned ? 'FIELD CURRENCY' : 'COSMETIC REWARD'}</text><circle cx="${cx}" cy="68" r="3" fill="${colors[i]}" opacity=".9"/></g>`;
+    }
+    let studs = '';
+    for (let j = 0; j < 20; j++) {
+      const [x,y] = [cx + 173 * Math.cos((j * 18 - 90) * Math.PI / 180), cy + 173 * Math.sin((j * 18 - 90) * Math.PI / 180)];
+      studs += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="2.2" fill="${j % 2 === 0 ? '#d4b15d' : '#ffffff'}"/>`;
+    }
+    return `<svg class="lucky-royale-wheel-svg" viewBox="0 0 360 360" width="360" height="360" aria-label="Ten sector earned event reward wheel"><defs><radialGradient id="hubGrad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#2a3339"/><stop offset="85%" stop-color="#14181b"/><stop offset="100%" stop-color="#0b0e10"/></radialGradient><filter id="goldGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3" result="blur"/><feComposite in="SourceGraphic" in2="blur" operator="over"/></filter></defs><circle cx="${cx}" cy="${cy}" r="178" fill="#0d1113" stroke="rgba(201,151,56,.6)" stroke-width="2"/><circle cx="${cx}" cy="${cy}" r="172" fill="#14191c" stroke="#d4b15d" stroke-width="2"/>${studs}<g class="wheel-sectors-group">${paths}</g><g class="wheel-labels-group">${labels}</g><circle cx="${cx}" cy="${cy}" r="46" fill="url(#hubGrad)" stroke="#d4b15d" stroke-width="2.5" filter="url(#goldGlow)"/><circle cx="${cx}" cy="${cy}" r="38" fill="#13171a" stroke="rgba(212,177,93,.4)" stroke-width="1.5"/><text x="${cx}" y="174" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-weight="900" font-size="11" fill="#d4b15d">FIELD</text><text x="${cx}" y="190" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-weight="900" font-size="11" fill="#fff">DRAW</text></svg>`;
+  }
+
+  async _triggerLuckySpin() {
+    if (this._isSpinning) return;
+    const result = this.progression.spin();
+    if (result.error) { this.eventNotice = result.error; this.showRubyToast(0, result.error.toUpperCase()); return; }
+    this._isSpinning = true;
+    const button = this.main.querySelector('[data-action-spin]');
+    if (button) { button.disabled = true; button.classList.add('spinning'); }
+    const wheel = this.main.querySelector('.lucky-royale-wheel-svg');
+    const targetIndex = result.sectorIndex;
+    const current = this._wheelCurrentRotation || 0;
+    const modulo = ((current % 360) + 360) % 360;
+    const desired = ((360 - targetIndex * 36) % 360 + 360) % 360;
+    const delta = (desired - modulo + 360) % 360;
+    const rotation = current + 6 * 360 + delta;
+    this._wheelCurrentRotation = rotation;
+    if (wheel) { wheel.style.transition = 'transform 4.8s cubic-bezier(0.12, 0.82, 0.22, 1)'; wheel.style.transform = `rotate(${rotation}deg)`; }
+    await new Promise((resolve) => setTimeout(resolve, 4950));
+    this._isSpinning = false;
+    this.game.audio?.ui('streak');
+    wheel?.querySelector(`.wheel-sector-${targetIndex}`)?.classList.add('winning-pulse');
+    if (result.prize.type === 'outfit') this.game.lobby?.setOutfit(this.progression.data.equippedOutfit);
+    this._showLuckyRewardModal({ prize: result.prize, is10: false });
+  }
+
+  _showLuckyRewardModal(result) {
+    const is10 = Array.isArray(result.results);
+    const bestPrize = is10 ? result.bestPrize : result.prize;
+
+    let title, rarity, color, perk;
+    if (bestPrize.type === 'skin') {
+      const skin = EVENT_SKINS[bestPrize.id] || { name: 'ARMORY SKIN', rarity: 'EPIC', color: '#ff4d4d', perk: 'Exclusive Weapon Finish' };
+      title = skin.name;
+      rarity = skin.rarity;
+      color = skin.color;
+      perk = skin.perk;
+    } else if (bestPrize.type === 'outfit') {
+      const outfit = EVENT_OUTFITS[bestPrize.id] || { name: 'OPERATOR UNIFORM', rarity: 'ELITE', color: '#a0aab0', perk: 'Operator Kit' };
+      title = outfit.name;
+      rarity = outfit.rarity;
+      color = outfit.color;
+      perk = outfit.perk;
+    } else if (bestPrize.type === 'cosmetic') {
+      const cosmetic = EVENT_COSMETICS[bestPrize.id];
+      title = cosmetic?.name || 'FIELD COSMETIC';
+      rarity = cosmetic?.rarity || 'ELITE';
+      color = cosmetic?.color || '#c3a36a';
+      perk = `${cosmetic?.type || 'cosmetic'} secured · no combat advantage`;
+    } else if (bestPrize.duplicate) {
+      title = `+${bestPrize.amount} RUBY`;
+      rarity = 'DUPLICATE CONVERTED';
+      color = '#3fe0ff';
+      perk = `Already owned · Converted to ${bestPrize.amount} Ruby`;
+    } else {
+      title = `+${formatCurrency(bestPrize.amount)} RUBY`;
+      rarity = bestPrize.amount >= 1000 ? 'JACKPOT' : bestPrize.amount >= 250 ? 'EPIC' : 'TACTICAL CACHE';
+      color = bestPrize.amount >= 1000 ? '#facc15' : '#3fe0ff';
+      perk = 'Credited directly to your wallet';
+    }
+
+    const modal = document.createElement('div');
+    modal.className = 'lucky-reward-modal-backdrop';
+    modal.id = 'luckyRewardModal';
+    modal.innerHTML = `
+      <div class="lucky-reward-card" style="--reward-color: ${color}">
+        <div class="reward-sunburst"></div>
+        <div class="reward-card-top">
+          <span class="reward-badge-rarity">${esc(rarity)}</span>
+          <span class="reward-badge-type">${is10 ? '10x LUCKY ROYALE' : 'LUCKY ROYALE REWARD'}</span>
+        </div>
+        <div class="reward-preview-stage">
+          <div class="reward-icon-halo"></div>
+          <div class="reward-primary-icon">
+            ${bestPrize.type === 'skin' ? ICONS.weapon || ICONS.armory : bestPrize.type === 'outfit' ? ICONS.friends : bestPrize.type === 'cosmetic' ? ICONS.calendar : ICONS.diamond}
+          </div>
+        </div>
+        <div class="reward-details">
+          <h2 class="reward-title">${esc(title)}</h2>
+          <p class="reward-perk">${esc(perk)}</p>
+          <div class="reward-wallet-status">
+            <span>UPDATED WALLET:</span>
+            <strong>◆ ${formatCurrency(this.progression.data.ruby)} RUBY</strong>
+          </div>
+        </div>
+
+        ${is10 ? `
+          <div class="reward-grid-10">
+            ${result.results.map((r, i) => {
+              const p = r.prize;
+              const name = p.type === 'skin' ? (EVENT_SKINS[p.id]?.name || 'Skin') : p.type === 'outfit' ? (EVENT_OUTFITS[p.id]?.name || 'Outfit') : `+${p.amount} Ruby`;
+              const isHigh = p.type === 'skin' || p.type === 'outfit' || p.amount >= 1000;
+              return `<div class="reward-grid-item ${isHigh ? 'highlight' : ''}">
+                <small>#${i + 1}</small>
+                <span>${esc(name)}</span>
+              </div>`;
+            }).join('')}
+          </div>
+        ` : ''}
+
+        <div class="reward-actions">
+          ${bestPrize.type === 'skin' ? `<button type="button" class="reward-btn primary" data-modal-equip-skin="${bestPrize.id}">EQUIP IN LOADOUT</button>` : ''}
+          ${bestPrize.type === 'outfit' ? `<button type="button" class="reward-btn primary" data-modal-equip-outfit="${bestPrize.id}">EQUIP OUTFIT</button>` : ''}
+          ${bestPrize.type === 'cosmetic' ? `<button type="button" class="reward-btn primary" data-modal-equip-cosmetic="${bestPrize.id}">EQUIP COSMETIC</button>` : ''}
+          <button type="button" class="reward-btn secondary" data-modal-close>CLAIM &amp; CONTINUE</button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+
+    const closeModal = () => {
+      modal.remove();
+      this.renderPage();
+    };
+
+    modal.querySelector('[data-modal-close]')?.addEventListener('click', closeModal);
+    modal.querySelector('[data-modal-equip-skin]')?.addEventListener('click', () => {
+      this.progression.equipSkin(bestPrize.id);
+      this.game.applyLoadoutChange?.();
+      this.showRubyToast(0, `${title} EQUIPPED`);
+      closeModal();
+    });
+    modal.querySelector('[data-modal-equip-cosmetic]')?.addEventListener('click', () => {
+      this.progression.equipCosmetic(bestPrize.id);
+      this.showRubyToast(0, `${title} EQUIPPED`);
+      closeModal();
+    });
+    modal.querySelector('[data-modal-equip-outfit]')?.addEventListener('click', () => {
+      this.progression.equipOutfit(bestPrize.id);
+      this.game.lobby?.setOutfit(bestPrize.id);
+      this.showRubyToast(0, `${title} EQUIPPED`);
+      closeModal();
+    });
   }
 
   showLoginReward(reward) {
@@ -1636,11 +2031,52 @@ export class Menu {
     const m = this.main, s = this.s, g = this.game;
 
     m.querySelectorAll('[data-dismiss-nightglass]').forEach((button) => button.addEventListener('click', () => button.closest('.nightglass-arrival')?.remove()));
+
+    // Events & Lucky Royale Tab Navigation
     m.querySelectorAll('[data-event-tab]').forEach((button) => button.addEventListener('click', () => {
-      const section = { draw: '#event-draw', trials: '#event-armory', operations: '#event-requisition', store: '#ruby-store' }[button.dataset.eventTab];
       this.eventsTab = button.dataset.eventTab;
-      m.querySelectorAll('[data-event-tab]').forEach((tab) => tab.classList.toggle('active', tab === button));
-      m.querySelector(section)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      g.audio?.ui('click');
+      this.renderPage();
+    }));
+
+    // Earned-token event draw
+    m.querySelectorAll('[data-action-spin]').forEach((button) => button.addEventListener('click', () => {
+      this._triggerLuckySpin();
+    }));
+
+    // Daily Requisition Claim
+    m.querySelectorAll('[data-claim-daily]').forEach((button) => button.addEventListener('click', () => {
+      const res = this.progression.claimDailyLogin();
+      if (res.error) {
+        this.showRubyToast(0, res.error.toUpperCase());
+      } else {
+        const reward = res.reward;
+        const label = reward.type === 'skin' ? `${EVENT_SKINS[reward.id]?.name || 'WEAPON FINISH'} UNLOCKED` : `+${reward.amount} RUBY CLAIMED`;
+        this.showRubyToast(reward.type === 'ruby' ? reward.amount : 0, label);
+        g.audio?.ui('streak');
+        this.renderPage();
+      }
+    }));
+
+    // Mission Claim
+    m.querySelectorAll('[data-claim-mission]').forEach((button) => button.addEventListener('click', () => {
+      const id = button.dataset.claimMission;
+      const res = this.progression.claimMission(id);
+      if (res.error) {
+        this.showRubyToast(0, res.error.toUpperCase());
+      } else {
+        this.showRubyToast(0, `+${res.tokens} EVENT TOKENS SECURED`);
+        g.audio?.ui('streak');
+        this.renderPage();
+      }
+    }));
+
+    m.querySelectorAll('[data-equip-cosmetic]').forEach((button) => button.addEventListener('click', () => {
+      const id = button.dataset.equipCosmetic;
+      if (!this.progression.equipCosmetic(id)) return;
+      this.showRubyToast(0, `${EVENT_COSMETICS[id]?.name || 'FIELD COSMETIC'} EQUIPPED`);
+      g.audio?.ui('click');
+      this.renderPage();
     }));
 
     if (this.page === 'gunsmith') {
@@ -1903,39 +2339,7 @@ export class Menu {
       });
     });
 
-    // Events Lucky Draw
-    m.querySelectorAll('[data-event-spin]').forEach((button) => button.addEventListener('click', async () => {
-      const useFree = button.dataset.eventSpin === 'free';
-      button.disabled = true;
-      button.textContent = 'SECURING DRAW…';
-      setTimeout(async () => {
-        let result;
-        if (this.authUser?.uid) {
-          try {
-            result = await EconomyService.draw(useFree);
-            this.progression.data.ruby = Number(result.ruby) || 0;
-            this.progression.data.ownedSkins = result.ownedSkins || [];
-            this.progression.data.ownedOutfits = result.ownedOutfits || [];
-            this.progression.data.equippedOutfit = result.equippedOutfit || null;
-            this.progression.data.pity = Number(result.pity) || 0;
-            this.progression.data.lastFreeSpin = result.lastFreeDraw || '';
-            this.progression._save();
-          } catch (error) { result = { error: error.message || 'CLOUD DRAW FAILED' }; }
-        } else result = this.progression.spin(useFree);
-        if (result.error) this.eventNotice = result.error;
-        else {
-          const prize = result.prize;
-          this.eventNotice = prize.type === 'skin'
-            ? `${EVENT_SKINS[prize.id]?.name || 'FIELD SKIN'} UNLOCKED · WALLET ◆ ${formatCurrency(this.progression.data.ruby)}`
-            : prize.type === 'outfit'
-              ? `${EVENT_OUTFITS[prize.id]?.name || 'OPERATOR KIT'} UNLOCKED · WALLET ◆ ${formatCurrency(this.progression.data.ruby)}`
-              : `DRAW COMPLETE · +${prize.amount} RUBY · WALLET ◆ ${formatCurrency(this.progression.data.ruby)}`;
-          if (prize.type === 'outfit') this.game.lobby?.setOutfit(this.progression.data.equippedOutfit);
-          g.audio?.ui('streak');
-        }
-        if (this.page === 'events') this.renderPage();
-      }, 520);
-    }));
+
 
     m.querySelectorAll('[data-equip-skin]').forEach((button) => button.addEventListener('click', () => {
       if (!this.progression.equipSkin(button.dataset.equipSkin)) return;

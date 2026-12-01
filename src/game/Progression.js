@@ -4,8 +4,6 @@ const SAVE_PREFIX = 'atomicfrontline.progression.v1.';
 const KILL_RUBY = 15;
 const HEADSHOT_RUBY = 5;
 const DAILY_KILL_CAP = 300;
-export const SPIN_COST = 250;
-
 export const EVENT_SKINS = {
   redline_ak: {
     id: 'redline_ak', weapon: 'ak', weaponName: 'KR-47 Redline', name: 'Redline Protocol', rarity: 'EPIC',
@@ -27,6 +25,33 @@ export const EVENT_OUTFITS = {
     perk: 'Original slate field uniform · cosmetic', color: '#71818a',
   },
 };
+
+export const EVENT_COSMETICS = {
+  steelwall_banner: { id: 'steelwall_banner', type: 'banner', name: 'Steelwall Insignia', rarity: 'ELITE', color: '#9daab0' },
+  lastlight_emote: { id: 'lastlight_emote', type: 'emote', name: 'Last Light Salute', rarity: 'ELITE', color: '#c3a36a' },
+};
+
+export const EVENT_MISSIONS = [
+  { id: 'daily-contact', eventId: 'tactical-challenge', category: 'daily', title: 'CONTACT REPORT', description: 'Eliminate 3 enemy operators in any match.', metric: 'kills', target: 3, tokens: 1 },
+  { id: 'weekly-victories', eventId: 'weekly-mission', category: 'weekly', title: 'HOLD THE LINE', description: 'Win 2 matches this week.', metric: 'wins', target: 2, tokens: 3 },
+  { id: 'shadow-strike', eventId: 'operation-shadow-strike', category: 'operations', title: 'SHADOW STRIKE', description: 'Record 15 eliminations before the operation closes.', metric: 'kills', target: 15, tokens: 5 },
+];
+
+export const EVENT_WHEEL_SECTORS = [
+  { type: 'skin', id: 'ironveil_ak', label: 'IRONVEIL' },
+  { type: 'ruby', amount: 75, label: '75 RUBY' },
+  { type: 'skin', id: 'redline_ak', label: 'REDLINE' },
+  { type: 'ruby', amount: 125, label: '125 RUBY' },
+  { type: 'outfit', id: 'nightglass_recon', label: 'NIGHTGLASS' },
+  { type: 'ruby', amount: 50, label: '50 RUBY' },
+  { type: 'skin', id: 'longwatch_awm', label: 'LONGWATCH' },
+  { type: 'cosmetic', id: 'steelwall_banner', label: 'BANNER' },
+  { type: 'cosmetic', id: 'lastlight_emote', label: 'SALUTE' },
+  { type: 'ruby', amount: 250, label: '250 RUBY' },
+];
+
+export const EVENT_SPIN_COST = 3;
+const EVENT_SEASON_MS = 14 * 24 * 60 * 60 * 1000;
 
 export function applyWeaponSkin(root, id) {
   const skin = EVENT_SKINS[id];
@@ -54,10 +79,15 @@ const yesterdayKey = (date = new Date()) => {
   previous.setUTCDate(previous.getUTCDate() - 1);
   return dayKey(previous);
 };
+const weekKey = (date = new Date()) => {
+  const monday = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+  return dayKey(monday);
+};
 
 function freshState() {
   return {
-    ruby: 0,
+    ruby: 250,
     gold: 25000,
     ownedSkins: [],
     equippedSkins: {},
@@ -71,13 +101,22 @@ function freshState() {
     rubyFromKillsToday: 0,
     lastLoginReward: null,
     totalSpins: 0,
+    totalMatches: 0,
+    totalScore: 0,
+    eventTokens: 0,
+    ownedCosmetics: [],
+    equippedCosmetics: {},
+    eventMissions: Object.fromEntries(EVENT_MISSIONS.map((mission) => [mission.id, { progress: 0, claimed: false }])),
+    eventDailyKey: '',
+    eventWeeklyKey: '',
+    eventSeasonStart: 0,
   };
 }
 
 function cleanState(value) {
   const state = freshState();
   if (!value || typeof value !== 'object') return state;
-  state.ruby = Math.max(0, Math.floor(Number(value.ruby) || 0));
+  state.ruby = Math.max(250, Math.floor(Number(value.ruby) || 0));
   state.gold = Math.max(0, Math.floor(Number(value.gold) !== undefined && !isNaN(Number(value.gold)) ? Number(value.gold) : 25000));
   state.ownedSkins = Array.isArray(value.ownedSkins) ? [...new Set(value.ownedSkins.filter((id) => EVENT_SKINS[id]))] : [];
   state.ownedOutfits = Array.isArray(value.ownedOutfits) ? [...new Set(value.ownedOutfits.filter((id) => EVENT_OUTFITS[id]))] : [];
@@ -94,6 +133,22 @@ function cleanState(value) {
   state.rubyFromKillsToday = Math.max(0, Math.floor(Number(value.rubyFromKillsToday) || 0));
   state.lastLoginReward = value.lastLoginReward && typeof value.lastLoginReward === 'object' ? value.lastLoginReward : null;
   state.totalSpins = Math.max(0, Math.floor(Number(value.totalSpins) || 0));
+  state.totalMatches = Math.max(0, Math.floor(Number(value.totalMatches) || 0));
+  state.totalScore = Math.max(0, Math.floor(Number(value.totalScore) || 0));
+  state.eventTokens = Math.max(200, Math.floor(Number(value.eventTokens) || 0));
+  state.ownedCosmetics = Array.isArray(value.ownedCosmetics) ? [...new Set(value.ownedCosmetics.filter((id) => EVENT_COSMETICS[id]))] : [];
+  state.equippedCosmetics = {};
+  for (const cosmetic of Object.values(EVENT_COSMETICS)) {
+    if (state.ownedCosmetics.includes(cosmetic.id) && value.equippedCosmetics?.[cosmetic.type] === cosmetic.id) state.equippedCosmetics[cosmetic.type] = cosmetic.id;
+  }
+  state.eventMissions = {};
+  for (const mission of EVENT_MISSIONS) {
+    const old = value.eventMissions?.[mission.id];
+    state.eventMissions[mission.id] = { progress: Math.max(0, Math.min(mission.target, Math.floor(Number(old?.progress) || 0))), claimed: old?.claimed === true };
+  }
+  state.eventDailyKey = typeof value.eventDailyKey === 'string' ? value.eventDailyKey : '';
+  state.eventWeeklyKey = typeof value.eventWeeklyKey === 'string' ? value.eventWeeklyKey : '';
+  state.eventSeasonStart = Math.max(0, Number(value.eventSeasonStart) || 0);
   return state;
 }
 
@@ -103,6 +158,7 @@ export class Progression {
     this.game = game;
     this.accountId = 'guest';
     this.data = this._load(this.accountId);
+    this.refreshEventPeriods();
   }
 
   _key(accountId) { return `${SAVE_PREFIX}${accountId}`; }
@@ -120,7 +176,46 @@ export class Progression {
   setAccount(accountId = 'guest') {
     this.accountId = String(accountId || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100);
     this.data = this._load(this.accountId);
+    this.refreshEventPeriods();
     return this.recordDailyLogin();
+  }
+
+  refreshEventPeriods(now = Date.now()) {
+    let changed = false;
+    if (!this.data.eventSeasonStart) { this.data.eventSeasonStart = now; changed = true; }
+    else if (now >= this.data.eventSeasonStart + EVENT_SEASON_MS) {
+      this.data.eventSeasonStart += Math.floor((now - this.data.eventSeasonStart) / EVENT_SEASON_MS) * EVENT_SEASON_MS;
+      const mission = this.data.eventMissions['shadow-strike'];
+      mission.progress = 0; mission.claimed = false; changed = true;
+    }
+    const today = dayKey(new Date(now));
+    if (this.data.eventDailyKey !== today) {
+      this.data.eventDailyKey = today;
+      const mission = this.data.eventMissions['daily-contact'];
+      mission.progress = 0; mission.claimed = false; changed = true;
+    }
+    const week = weekKey(new Date(now));
+    if (this.data.eventWeeklyKey !== week) {
+      this.data.eventWeeklyKey = week;
+      const mission = this.data.eventMissions['weekly-victories'];
+      mission.progress = 0; mission.claimed = false; changed = true;
+    }
+    if (changed) this._save();
+    return { seasonEndsAt: this.data.eventSeasonStart + EVENT_SEASON_MS, nextDailyAt: Date.parse(`${today}T00:00:00.000Z`) + 86400000, nextWeeklyAt: Date.parse(`${week}T00:00:00.000Z`) + 7 * 86400000 };
+  }
+
+  canClaimDailyLogin(date = new Date()) {
+    const today = dayKey(date);
+    return this.data.lastLogin !== today;
+  }
+
+  claimDailyLogin(date = new Date()) {
+    const today = dayKey(date);
+    if (this.data.lastLogin === today) {
+      return { error: 'Today’s login requisition has already been claimed.', streak: this.data.loginStreak };
+    }
+    const reward = this.recordDailyLogin(date);
+    return { reward, streak: this.data.loginStreak, ruby: this.data.ruby };
   }
 
   recordDailyLogin(date = new Date()) {
@@ -138,9 +233,15 @@ export class Progression {
     return { type: 'ruby', amount };
   }
 
+  grantRuby(amount) {
+    this.data.ruby = (this.data.ruby || 0) + Math.max(0, Math.floor(Number(amount) || 0));
+    this._save();
+    return this.data.ruby;
+  }
+
   _grantSkin(id) {
     const skin = EVENT_SKINS[id];
-    if (this.data.ownedSkins.includes(id)) return this._grantRuby(500);
+    if (this.data.ownedSkins.includes(id)) return { ...this._grantRuby(500), duplicate: id };
     this.data.ownedSkins.push(id);
     if (!this.data.equippedSkins[skin.weapon]) this.data.equippedSkins[skin.weapon] = id;
     return { type: 'skin', id };
@@ -149,7 +250,7 @@ export class Progression {
   _grantOutfit(id) {
     const outfit = EVENT_OUTFITS[id];
     if (!outfit) return this._grantRuby(250);
-    if (this.data.ownedOutfits.includes(id)) return this._grantRuby(500);
+    if (this.data.ownedOutfits.includes(id)) return { ...this._grantRuby(500), duplicate: id };
     this.data.ownedOutfits.push(id);
     if (!this.data.equippedOutfit) this.data.equippedOutfit = id;
     return { type: 'outfit', id };
@@ -179,41 +280,80 @@ export class Progression {
     return amount;
   }
 
-  canFreeSpin(date = new Date()) { return this.data.lastFreeSpin !== dayKey(date); }
+  mission(id) {
+    this.refreshEventPeriods();
+    const def = EVENT_MISSIONS.find((mission) => mission.id === id);
+    return def ? { ...def, ...(this.data.eventMissions[id] || { progress: 0, claimed: false }) } : null;
+  }
 
-  spin(useFree = false, random = Math.random) {
-    if (useFree) {
-      if (!this.canFreeSpin()) return { error: 'Your free spin has already been used today.' };
-      this.data.lastFreeSpin = dayKey();
-    } else {
-      if (this.data.ruby < SPIN_COST) return { error: `You need ${SPIN_COST} Ruby for a spin.` };
-      this.data.ruby -= SPIN_COST;
-    }
+  recordMatch({ kills = 0, score = 0, won = false } = {}) {
+    this.refreshEventPeriods();
+    kills = Math.max(0, Math.floor(Number(kills) || 0));
+    const add = (id, amount) => {
+      const state = this.data.eventMissions[id];
+      const def = EVENT_MISSIONS.find((mission) => mission.id === id);
+      state.progress = Math.min(def.target, state.progress + amount);
+    };
+    add('daily-contact', kills);
+    add('shadow-strike', kills);
+    if (won) add('weekly-victories', 1);
+    this.data.totalMatches++;
+    const ruby = 25 + (won ? 25 : 0);
+    this.data.ruby += ruby;
+    this.data.totalScore = (this.data.totalScore || 0) + Math.max(0, Math.floor(Number(score) || 0));
+    this._save();
+    return { ruby };
+  }
 
-    const skinIds = Object.keys(EVENT_SKINS);
-    const outfitIds = Object.keys(EVENT_OUTFITS);
-    const rewardIds = [...skinIds.map((id) => ({ type: 'skin', id })), ...outfitIds.map((id) => ({ type: 'outfit', id }))];
+  claimMission(id) {
+    const mission = this.mission(id);
+    if (!mission || mission.claimed || mission.progress < mission.target) return { error: 'Complete the objective before claiming its reward.' };
+    this.data.eventMissions[id].claimed = true;
+    this.data.eventTokens += mission.tokens;
+    this._save();
+    return { tokens: mission.tokens, balance: this.data.eventTokens };
+  }
+
+  _grantCosmetic(id) {
+    const cosmetic = EVENT_COSMETICS[id];
+    if (!cosmetic) return this._grantRuby(100);
+    if (this.data.ownedCosmetics.includes(id)) return { ...this._grantRuby(300), duplicate: id };
+    this.data.ownedCosmetics.push(id);
+    if (!this.data.equippedCosmetics[cosmetic.type]) this.data.equippedCosmetics[cosmetic.type] = id;
+    return { type: 'cosmetic', id };
+  }
+
+  spin(random = Math.random) {
+    this.refreshEventPeriods();
+    if (this.data.eventTokens < EVENT_SPIN_COST) return { error: `Earn ${EVENT_SPIN_COST} event tokens before spinning.` };
+
+    this.data.eventTokens -= EVENT_SPIN_COST;
+    const cosmeticsRemain = EVENT_WHEEL_SECTORS.some((sector) =>
+      ['skin', 'outfit', 'cosmetic'].includes(sector.type) &&
+      !(sector.type === 'skin' ? this.data.ownedSkins.includes(sector.id)
+        : sector.type === 'outfit' ? this.data.ownedOutfits.includes(sector.id)
+          : this.data.ownedCosmetics.includes(sector.id)));
+    const guaranteed = this.data.pity >= 7 && cosmeticsRemain;
+    const eligible = EVENT_WHEEL_SECTORS.map((sector, index) => ({ sector, index })).filter(({ sector }) => {
+      if (!guaranteed) return true;
+      if (sector.type === 'skin') return !this.data.ownedSkins.includes(sector.id);
+      if (sector.type === 'outfit') return !this.data.ownedOutfits.includes(sector.id);
+      if (sector.type === 'cosmetic') return !this.data.ownedCosmetics.includes(sector.id);
+      return false;
+    });
+    const selected = eligible[Math.min(eligible.length - 1, Math.floor(Math.max(0, Math.min(0.999999, random())) * eligible.length))];
+    const { sector, index: sectorIndex } = selected;
     let prize;
-    if (this.data.pity >= 9) {
-      const unowned = rewardIds.filter(({ type, id }) => type === 'skin' ? !this.data.ownedSkins.includes(id) : !this.data.ownedOutfits.includes(id));
-      prize = unowned.length ? unowned[Math.floor(random() * unowned.length)] : rewardIds[Math.floor(random() * rewardIds.length)];
-    } else {
-      const roll = random() * 100;
-      if (roll < 50) prize = this._grantRuby(50);
-      else if (roll < 80) prize = this._grantRuby(125);
-      else if (roll < 95) prize = this._grantRuby(250);
-      else if (roll < 96.5) prize = { type: 'skin', id: 'redline_ak' };
-      else if (roll < 98) prize = { type: 'skin', id: 'longwatch_awm' };
-      else if (roll < 99.5) prize = { type: 'skin', id: 'ironveil_ak' };
-      else if (roll < 99.8) prize = { type: 'outfit', id: 'nightglass_recon' };
-      else prize = this._grantRuby(1000);
-    }
-    if (prize.type === 'skin') prize = this._grantSkin(prize.id);
-    if (prize.type === 'outfit') prize = this._grantOutfit(prize.id);
-    this.data.pity = ['skin', 'outfit'].includes(prize.type) ? 0 : Math.min(9, this.data.pity + 1);
+    if (sector.type === 'skin') prize = this._grantSkin(sector.id);
+    else if (sector.type === 'outfit') prize = this._grantOutfit(sector.id);
+    else if (sector.type === 'cosmetic') prize = this._grantCosmetic(sector.id);
+    else prize = this._grantRuby(sector.amount);
+
+    const cosmeticWon = ['skin', 'outfit', 'cosmetic'].includes(prize.type);
+    this.data.pity = cosmeticWon ? 0 : Math.min(7, this.data.pity + 1);
     this.data.totalSpins++;
     this._save();
-    return { prize, ruby: this.data.ruby, pity: this.data.pity };
+    return { prize, sectorIndex, eventTokens: this.data.eventTokens, ruby: this.data.ruby, pity: this.data.pity };
   }
 
   equipSkin(id) {
@@ -227,6 +367,14 @@ export class Progression {
   equipOutfit(id) {
     if (!EVENT_OUTFITS[id] || !this.data.ownedOutfits.includes(id)) return false;
     this.data.equippedOutfit = id;
+    this._save();
+    return true;
+  }
+
+  equipCosmetic(id) {
+    const cosmetic = EVENT_COSMETICS[id];
+    if (!cosmetic || !this.data.ownedCosmetics.includes(id)) return false;
+    this.data.equippedCosmetics[cosmetic.type] = id;
     this._save();
     return true;
   }

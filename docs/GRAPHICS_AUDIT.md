@@ -168,6 +168,18 @@ the review above, not as a game UI change.
 * `tools/qa/interp_test.mjs` — new, 10 interpolation unit tests.
 * `tools/qa/relay_protocol_test.mjs` — new, 13 relay protocol tests.
 
+### Post-match blank screen (30 Nov 2026) — see `docs/PERF.md` Round 7
+
+* `src/ui/hud.css` — the match-end overlay had no CSS at all: it sat unstyled under the fixed canvas, so the
+  summary was invisible and `RETURN TO LOBBY` was unclickable. Added the full overlay/card/stat/button design.
+* `src/ui/Menu.js` — `showEnd()` clears stale cards; the home lobby now calls `game.enterLobbyView()`.
+* `src/game/Game.js` — `enterLobbyView()` parks the player/camera at the lobby pedestal, resets the viewmodel and
+  hides the finished match's bot models (the camera previously stayed at the last match coordinate while the map
+  was hidden, showing an empty scene).
+* `tools/qa/postmatch_probe.mjs`, `error_audit.mjs`, `error_sweep.mjs` — new probes: end-card visibility/hit-test,
+  component, and a sweep of every menu page + TDM/Strike Squad/FFA + pause/leave + post-match. Result: 0 console
+  errors, 0 failed requests, 0 HTTP errors; end card is the top element; lobby camera returns to `(0, 1.65, 0)`.
+
 ## Reproduce
 
 ```powershell

@@ -7,7 +7,7 @@ const BASE = './assets/';
 
 /** Central asset cache + loading progress. */
 export class Assets {
-  constructor(renderer) {
+  constructor(renderer, settings = null) {
     this.renderer = renderer;
     this.manager = new THREE.LoadingManager();
     this.gltf = new GLTFLoader(this.manager);
@@ -20,7 +20,12 @@ export class Assets {
     this.onProgress = null;
     this.total = 0;
     this.done = 0;
-    this.maxAniso = renderer.capabilities.getMaxAnisotropy();
+    // Anisotropy improves grazing-angle detail, but maxing it on every texture spends texture
+    // sampling bandwidth on the same laptops that need the most headroom. Keep the look crisp while
+    // matching the render quality tier selected by Renderer.autoQuality().
+    const quality = THREE.MathUtils.clamp(settings?.quality ?? 2, 0, 3);
+    const qualityCap = [4, 8, 12, 16][quality];
+    this.maxAniso = Math.min(qualityCap, renderer.capabilities.getMaxAnisotropy());
   }
 
   _tick(label) {
@@ -61,7 +66,7 @@ export class Assets {
       const t = await this.tex.loadAsync(BASE + path);
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-      t.anisotropy = Math.min(16, this.maxAniso);
+      t.anisotropy = this.maxAniso;
       this.textures[path] = t;
       return t;
     } catch (e) {
@@ -90,5 +95,18 @@ export class Assets {
       t.mapping = THREE.EquirectangularReflectionMapping;
       return t;
     } finally { this._tick(path); }
+  }
+
+  dispose() {
+    for (const t of Object.values(this.textures)) t?.dispose?.();
+    for (const g of Object.values(this.models)) {
+      g?.scene?.traverse((o) => {
+        if (o.geometry) o.geometry.dispose();
+        for (const m of [].concat(o.material ?? [])) m?.dispose?.();
+      });
+    }
+    this.textures = {};
+    this.materialsets = {};
+    this.models = {};
   }
 }

@@ -100,7 +100,7 @@ export class Game {
     onProgress?.(0.15, 'INITIALIZING GAME ENGINE', 'Core engine & audio DSP initialized.');
 
     onProgress?.(0.16, 'LOADING GAME ASSETS', 'Initializing 3D asset pipeline...');
-    this.assets = new Assets(this.renderer.renderer);
+    this.assets = new Assets(this.renderer.renderer, s);
     this.assets.onProgress = (ratio, label) => {
       const assetProgress = 0.16 + Math.min(1, Math.max(0, ratio)) * 0.58;
       const cleanLabel = (label && typeof label === 'string')
@@ -139,7 +139,12 @@ export class Game {
     this.level.placeProps();
     this.level.placeAshfallProps();
     this.level.setupEnvironment(hdr);
-    consolidateStaticShadows(this.level.group); // perf: ~70 static shadow draws -> a handful
+    for (const mapGroup of Object.values(this.level.mapGroups)) {
+      const wasVisible = mapGroup.visible;
+      mapGroup.visible = true;
+      consolidateStaticShadows(mapGroup); // perf: per-map static shadow casters (~70 draws -> a handful)
+      mapGroup.visible = wasVisible;
+    }
     this.shadowCache.light = this.level.sun; this.shadowCache.invalidate();
     // The Renderer applied settings before the level's sun existed; re-apply now so quality + persisted adaptive
     // step-downs select the sun shadow-map size from QUALITY_PRESETS instead of the Level's initial default.
@@ -416,6 +421,23 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ match
+  /**
+   * Park the FPS camera at the lobby pedestal when a match or pause screen returns home. Without this the camera
+   * stayed at the last match position while the level was hidden for the home lobby, leaving an empty view.
+   */
+  enterLobbyView() {
+    const p = this.player;
+    if (!p) return;
+    this.cinematicOverview?.stop?.();
+    p.spawn(new THREE.Vector3(0, 0, 0), 0);
+    p.spawnProtect = 0;
+    if (this.fpcam?.dip) { this.fpcam.dip.x = 0; this.fpcam.dip.target = 0; }
+    if (this.viewmodel?.holder) this.viewmodel.holder.visible = false;
+    // Bots from the finished match stay in the scene until the next Match.start removes them; hide their models
+    // so they cannot stand inside the home lobby.
+    for (const b of this.bots) if (b.model?.root) b.model.root.visible = false;
+  }
+
   startMatch(modeKey, mapKey) {
     // Normalise squad/BR lobby keys (strike-squad, br-*) before they reach the rule table or the wave manager.
     const mode = resolveModeKey(modeKey);

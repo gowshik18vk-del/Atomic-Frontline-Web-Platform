@@ -259,8 +259,14 @@ This comes from the custom static-shadow cache (`src/render/ShadowCache.js`), wh
 (`gl.blitFramebuffer(..., gl.DEPTH_BUFFER_BIT, ...)`) and copies
 `map.depthTexture.type` / `.format` onto the cache's `DepthTexture`. It is a **warning**, not an
 error — rendering is visually correct — but the depth attachment formats of the two FBOs are not
-guaranteed to match, which is exactly the condition WebGL reports here. Worth a dedicated look; not
-fixed because the blit is performance-critical and the correct fix needs a real GPU comparison.
+guaranteed to match, which is exactly the condition WebGL reports here.
+
+**Note:** `docs/PERF.md` (Round 1, fix #17) claims this is fixed by priming the sun shadow map at init
+(`Renderer.primeShadows()`, called from `Game.init`). The priming **is** in the tree
+(`src/render/Renderer.js:517`, `src/game/Game.js:223`), but the warning still reproduces — the Nov-30
+audit and the Round-7 sweep both record it. So the documented fix does not actually eliminate it, and
+`docs/PERF.md` overstates the result. Worth a dedicated look; not fixed here because the blit is
+performance-critical and the correct fix needs a real GPU comparison.
 
 ### 7. `MODE_ALIASES` doc-comment described behaviour that did not exist
 
@@ -269,10 +275,12 @@ dereferences an undefined mode" while the object was empty. Fixed along with #2.
 
 ### 8. Dead 10× spin branch in the reward modal
 
-**`src/ui/Menu.js:1594`** — `_showLuckyRewardModal` still contains a 10-spin grid branch, but the only
+**`src/ui/Menu.js:1592`** — `_showLuckyRewardModal` still contains a 10-spin grid branch, but the only
 caller passes `{ prize, is10: false }`. In that dead branch a `cosmetic` prize falls through to
-`+${p.amount} Ruby` and renders **"+undefined Ruby"**. Harmless today (the branch is unreachable), but
-it is a trap for whoever re-enables 10× spins.
+`+${p.amount} Ruby` and renders **"+undefined Ruby"**.
+
+**Fixed** — cosmetics now render their real name and count as high-value rewards.
+**Regression test**: `tools/qa/event_probe.mjs` (10/10 pass, incl. a 10-prize grid assertion).
 
 ---
 
@@ -299,13 +307,15 @@ it is a trap for whoever re-enables 10× spins.
 
 | Suite | Result |
 |---|---|
-| `tools/qa/check_conflict_markers.mjs` | **PASS** — 0 markers in 226 tracked source files |
+| `tools/qa/check_conflict_markers.mjs` | **PASS** — 0 markers in 227 tracked source files |
 | `tools/qa/mode_flag_leak_test.mjs` | **5/5 pass** |
 | `tools/qa/mode_probe.mjs` | **11/11 pass** |
-| `tools/qa/event_probe.mjs` | **9/9 pass** |
+| `tools/qa/event_probe.mjs` | **10/10 pass** |
 | `tools/qa/fix_smoke.mjs` | **all pass** (11 checks, no regressions) |
 | `tools/qa/cursor_test.mjs` | **18/18 pass** (no regressions) |
 | `tools/qa/hud_editor_test.mjs` | **25/25 pass** (no regressions) |
+| `tools/qa/interp_test.mjs` | **all pass** (no regression in the multiplayer interpolation) |
+| `tools/qa/relay_protocol_test.mjs` | **all pass** (no regression in the relay after the party-mode fix) |
 | `vite build` | clean — 127 modules transformed |
 
 All of the above were re-run against the **repaired** tree (the merge of the botched remote branch

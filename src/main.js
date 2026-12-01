@@ -383,6 +383,7 @@ async function boot() {
     }
   });
 
+<<<<<<< HEAD
   // The HUD editor closes back into the match (or the lobby). Pointer lock is re-requested on the next
   // user gesture, because browsers refuse an immediate re-lock without one.
   hudEditor.onClose = () => {
@@ -407,6 +408,8 @@ async function boot() {
   };
   document.addEventListener('mousedown', resumeOnClick, true);
 
+=======
+>>>>>>> 401b1dd (Update Atomic Frontline)
   // Esc opens the pause menu with the normal OS cursor. The browser also exits pointer lock on Esc, which
   // fires `onLockChange`; this explicit handler makes the behaviour deterministic (and works even when the
   // virtual cursor is active, where the lock is still held).
@@ -418,12 +421,16 @@ async function boot() {
       game.input.dismissCursor();
       return;
     }
+<<<<<<< HEAD
     if (!game.started) return;
     if (menu.isOpen) {
       // The pause menu is already up: Esc resumes the match.
       if (game.paused) { menu.close(); game.paused = false; if (!game.input.locked && !game.input.touchActive) game.input.lock(); }
       return;
     }
+=======
+    if (!game.started || menu.isOpen) return;
+>>>>>>> 401b1dd (Update Atomic Frontline)
     game.paused = true;
     game.input.dismissCursor();
     game.input.unlock();

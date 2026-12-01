@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { WEAPONS } from './weapons/WeaponDefs.js';
+<<<<<<< HEAD
 import { Weapon } from './weapons/Weapon.js';
+=======
+>>>>>>> 401b1dd (Update Atomic Frontline)
 import { isBattleRoyaleMap } from '../config/lobby.js';
 
 export const GUNGAME_TIERS = ['m4', 'ak', 'scar', 'mp5', 'm870', 'vss', 'm24', 'p226'];
@@ -22,6 +25,13 @@ export const MODES = {
  * leaves the player paused with no spawn (the "cannot move in Clash Squad" crash).
  */
 const MODE_ALIASES = {
+<<<<<<< HEAD
+=======
+  'strike-squad': 'tdm', // Clash Squad · 4v4 on Dockyard
+  'br-solo': 'ffa',
+  'br-duo': 'ffa',
+  'br-squad': 'ffa',
+>>>>>>> 401b1dd (Update Atomic Frontline)
 };
 
 export function resolveModeKey(key) {

@@ -21,6 +21,7 @@ function applyLobbyOutfit(instance, outfitId) {
 }
 
 /**
+<<<<<<< HEAD
  * Creates a high-resolution 3D overhead tactical nametag billboard for party members.
  */
 function createNametagSprite(name, level = 50, ready = true, isHost = false) {
@@ -92,6 +93,15 @@ function createNametagSprite(name, level = 50, ready = true, isHost = false) {
  * - Overhead 3D tactical nametags with callsign, level, and ready status.
  * - Smooth pointer drag-to-rotate with inertial damping.
  * - Subtle idle breathing and posture animations.
+=======
+ * 3D Squad Lobby & Interactive Podium.
+ * Features:
+ * - Dynamic squad formation (Solo: 1, Duo: 2, Squad/Strike Squad: 4).
+ * - Player in center, oriented facing the camera with a subtle heroic 3/4 angle.
+ * - Interactive pointer drag-to-rotate with smooth inertial damping.
+ * - Studio lighting: key spotlight, subtle fill, and crisp rim light for tactical depth.
+ * - Idle breathing and posture animations.
+>>>>>>> 401b1dd (Update Atomic Frontline)
  */
 export class Lobby {
   constructor(game) {
@@ -118,6 +128,15 @@ export class Lobby {
     // Rotation controls
     this.userRotation = 0;
     this.userRotationTarget = 0;
+<<<<<<< HEAD
+=======
+
+    // Squad configuration
+    this.squadSize = 4;
+    this.characters = []; // array of { instance, dummy }
+    this.charTemplate = null;
+    this.gunModels = null;
+>>>>>>> 401b1dd (Update Atomic Frontline)
 
     // Squad & Party configuration
     this.squadSize = 4;
@@ -148,6 +167,7 @@ export class Lobby {
   }
 
   _buildPodium() {
+<<<<<<< HEAD
     // A. Stepped circular industrial platform (matches Free Fire lobby scale)
     const baseGeo = new THREE.CylinderGeometry(1.36, 1.48, 0.14, 36);
     const baseMat = new THREE.MeshStandardMaterial({
@@ -171,6 +191,23 @@ export class Lobby {
     const goldRingGeo = new THREE.RingGeometry(1.24, 1.34, 48);
     goldRingGeo.rotateX(-Math.PI / 2);
     const goldRingMat = new THREE.MeshBasicMaterial({
+=======
+    // Hexagonal glowing podium base
+    const baseGeo = new THREE.CylinderGeometry(3.0, 3.4, 0.45, 6);
+    const baseMat = new THREE.MeshStandardMaterial({
+      color: 0x121619,
+      roughness: 0.35,
+      metalness: 0.85,
+    });
+    this.base = new THREE.Mesh(baseGeo, baseMat);
+    this.base.position.set(0, -0.22, -2.5);
+    this.group.add(this.base);
+
+    // Glowing outer rim ring (Signal Gold)
+    const ringGeo = new THREE.RingGeometry(2.9, 3.05, 6);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+>>>>>>> 401b1dd (Update Atomic Frontline)
       color: 0xffc83d,
       side: THREE.DoubleSide,
     });
@@ -178,6 +215,7 @@ export class Lobby {
     goldRing.position.set(0, 0.142, -2.4);
     this.group.add(goldRing);
 
+<<<<<<< HEAD
     // C. Inner Glowing Neon Ring — Tactical Cyan (#00e5ff)
     const cyanRingGeo = new THREE.RingGeometry(0.86, 0.94, 48);
     cyanRingGeo.rotateX(-Math.PI / 2);
@@ -228,6 +266,32 @@ export class Lobby {
     // G. Cool Fill Light for face and gear clarity
     this.fillLight = new THREE.DirectionalLight(0x7dc0ea, 1.25);
     this.fillLight.position.set(-2.2, 1.6, 0.6);
+=======
+    // Inner squad formation chevron lines (Cyan tactical lines)
+    const lineMat = new THREE.MeshBasicMaterial({ color: 0x4cb5ff, side: THREE.DoubleSide });
+    const positions = [-1.3, -0.45, 0.45, 1.3];
+    for (const x of positions) {
+      const line = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 1.4), lineMat);
+      line.rotation.x = -Math.PI / 2;
+      line.position.set(x, 0.03, -2.5);
+      this.group.add(line);
+    }
+
+    // Key spotlight directly overhead the squad
+    this.spot = new THREE.SpotLight(0xfff1cf, 4.2, 14, Math.PI / 3.8, 0.4, 1.2);
+    this.spot.position.set(0, 4.8, -0.8);
+    this.spot.target = this.base;
+    this.group.add(this.spot);
+
+    // Warm rim light from rear-top for edge separation against dark backgrounds
+    this.rimLight = new THREE.DirectionalLight(0xffdd80, 2.4);
+    this.rimLight.position.set(0, 3.2, -5.2);
+    this.group.add(this.rimLight);
+
+    // Cool front-fill light to ensure faces and gear details remain crisp
+    this.fillLight = new THREE.DirectionalLight(0x7da9c5, 1.1);
+    this.fillLight.position.set(-2, 1.5, 0.5);
+>>>>>>> 401b1dd (Update Atomic Frontline)
     this.group.add(this.fillLight);
 
     this.group.visible = false;
@@ -244,6 +308,7 @@ export class Lobby {
     const s = clamp(Math.floor(size), 1, 4);
     if (this.squadSize === s && this.characters.length === s) return;
     this.squadSize = s;
+<<<<<<< HEAD
     this.maxSquadSize = s;
     this._rebuildSquad();
   }
@@ -264,10 +329,20 @@ export class Lobby {
     if (!this.charTemplate) return;
 
     // Remove existing characters and nametag sprites
+=======
+    this._rebuildSquad();
+  }
+
+  _rebuildSquad() {
+    if (!this.charTemplate) return;
+
+    // Remove existing characters from scene
+>>>>>>> 401b1dd (Update Atomic Frontline)
     for (const entry of this.characters) {
       if (entry.instance?.root) {
         this.group.remove(entry.instance.root);
       }
+<<<<<<< HEAD
       if (entry.tag) {
         this.group.remove(entry.tag);
       }
@@ -317,6 +392,40 @@ export class Lobby {
       }
       applyLobbyOutfit(instance, this.outfitId);
 
+=======
+    }
+    this.characters = [];
+
+    // Layout configuration based on squad size:
+    // GlTF character yaw: 0 faces -Z (away from camera). Math.PI faces +Z (toward camera).
+    let configs = [];
+    if (this.squadSize === 1) {
+      // Solo: Player in exact center, hero 3/4 pose facing camera
+      configs = [
+        { pos: new THREE.Vector3(0, 0, -2.4), yaw: Math.PI + 0.15, isLeader: true },
+      ];
+    } else if (this.squadSize === 2) {
+      // Duo: Player center-left, teammate center-right, both facing camera
+      configs = [
+        { pos: new THREE.Vector3(-0.45, 0, -2.35), yaw: Math.PI + 0.12, isLeader: true },
+        { pos: new THREE.Vector3(0.55, 0, -2.45), yaw: Math.PI - 0.14, isLeader: false },
+      ];
+    } else {
+      // Squad 4 (Battle Royale Squad & Strike Squad 4v4)
+      configs = [
+        { pos: new THREE.Vector3(0, 0, -2.25), yaw: Math.PI + 0.1, isLeader: true },
+        { pos: new THREE.Vector3(-0.95, 0, -2.45), yaw: Math.PI + 0.22, isLeader: false },
+        { pos: new THREE.Vector3(0.95, 0, -2.45), yaw: Math.PI - 0.22, isLeader: false },
+        { pos: new THREE.Vector3(-1.75, 0, -2.7), yaw: Math.PI + 0.32, isLeader: false },
+      ];
+    }
+
+    const curWeapon = this.game.currentWeapon;
+
+    configs.forEach((cfg, idx) => {
+      const instance = this.charTemplate.instance(idx % 2);
+      HeroOperative.applyToCharacter(instance);
+>>>>>>> 401b1dd (Update Atomic Frontline)
       instance.root.position.copy(cfg.pos);
       instance.root.rotation.y = cfg.yaw;
       this.group.add(instance.root);
@@ -329,6 +438,7 @@ export class Lobby {
         alive: true,
         weapon: curWeapon,
         crouch: 0,
+<<<<<<< HEAD
         lobbyShowcase: true,
       };
 
@@ -353,6 +463,12 @@ export class Lobby {
         baseYaw: cfg.yaw,
         isLeader: cfg.isLeader,
       });
+=======
+      };
+
+      instance.attachWeapon?.(dummy);
+      this.characters.push({ instance, dummy, baseYaw: cfg.yaw, isLeader: cfg.isLeader });
+>>>>>>> 401b1dd (Update Atomic Frontline)
     });
   }
 
@@ -398,19 +514,25 @@ export class Lobby {
   setOperatorName(name) {
     this.operatorName = name;
     localStorage.setItem('atomicfrontline.callsign', name);
+<<<<<<< HEAD
     if (!this.partyMembers || this.partyMembers.length <= 1) {
       this._rebuildSquad();
     }
+=======
+>>>>>>> 401b1dd (Update Atomic Frontline)
   }
 
   setProfile(profile) {
     if (!profile?.name) return;
     this.setOperatorName(profile.name);
+<<<<<<< HEAD
   }
 
   setOutfit(outfitId = null) {
     this.outfitId = EVENT_OUTFITS[outfitId] ? outfitId : null;
     this._rebuildSquad();
+=======
+>>>>>>> 401b1dd (Update Atomic Frontline)
   }
 
   setSquadmate(name) {
@@ -439,6 +561,7 @@ export class Lobby {
   update(dt) {
     if (!this.visible) return;
 
+<<<<<<< HEAD
     // Update environment animations (holographic scanline oscillation, etc.)
     this.env?.update(dt);
 
@@ -447,6 +570,11 @@ export class Lobby {
     if (this.characters[0]?.instance?.root) {
       this.characters[0].instance.root.rotation.y = this.characters[0].baseYaw + this.userRotation;
     }
+=======
+    // Smooth inertial drag rotation damping
+    this.userRotation = damp(this.userRotation, this.userRotationTarget, 10, dt);
+    this.group.rotation.y = this.userRotation;
+>>>>>>> 401b1dd (Update Atomic Frontline)
 
     // Read microphone volume
     if (this.micActive && this.analyser) {
@@ -460,7 +588,11 @@ export class Lobby {
       this.voiceLevel = damp(this.voiceLevel, 0, 10, dt);
     }
 
+<<<<<<< HEAD
     // Subtle idle standing posture & breathing animation on all squad operators
+=======
+    // Subtle breathing animation on all squad operators
+>>>>>>> 401b1dd (Update Atomic Frontline)
     const curWeapon = this.game.currentWeapon || { state: 'idle', adsT: 0 };
     for (let i = 0; i < this.characters.length; i++) {
       const entry = this.characters[i];

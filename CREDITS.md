@@ -2,7 +2,11 @@
 
 ## Ashfall City
 
+<<<<<<< HEAD
 - **Rubble PBR texture** — Amal Kumar / Poly Haven, CC0. Downloaded at 1K (diffuse 781,237 B; OpenGL normal 1,124,135 B; packed AO/roughness/metal 801,973 B) and converted to WebP runtime textures (861,466 B total). Asset page: https://polyhaven.com/a/rubble. Source copies: `assets/maps/raw/`; optimized runtime copies: `public/assets/maps/ashfall/`.
+=======
+- **Rubble PBR texture** — Amal Kumar / Poly Haven, CC0. Downloaded at 1K (diffuse 781,237 B; OpenGL normal 1,124,135 B; packed AO/roughness/metal 801,973 B). Asset page: https://polyhaven.com/a/rubble. Source copies: `assets/maps/raw/`; runtime copies: `public/assets/maps/ashfall/`.
+>>>>>>> 401b1dd (Update Atomic Frontline)
 - **Urban and military props** — Poly Haven CC0 assets already present in `public/assets/models/props/` and reused as instanced geometry. This map adds no paid or newly licensed model package.
 - **Map geometry and POI layout** — original Atomic Frontline level geometry assembled from the existing Three.js/Rapier map system.
 

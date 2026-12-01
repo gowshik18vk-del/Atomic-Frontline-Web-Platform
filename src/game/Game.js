@@ -433,7 +433,11 @@ export class Game {
     this.match.start(mode);
     // Wave progression belongs to the Warzone (airdrop) map only. Running it in classic modes corrupted them:
     // a 1v1 Duel turned into 1v7 after the first kill, and Dockyard TDM counted friendly bots as "hostiles".
+<<<<<<< HEAD
     if (isBattleRoyaleMap(this.selectedMap)) this.spawnManager?.reset();
+=======
+    if (isBattleRoyaleMap(this.selectedMap)) this.spawnManager?.startMatch(mode);
+>>>>>>> 401b1dd (Update Atomic Frontline)
     else this.spawnManager?.reset();
     if (isBattleRoyaleMap(this.selectedMap)) {
       this.zoneCircle?.start(new THREE.Vector2(110, 0));
@@ -939,7 +943,11 @@ export class Game {
           // Block fire AND aim while holstering: the old weapon is put in the cancellable 'equip' state, so holding
           // fire/aim would otherwise flip it back to idle and shoot / ADS from a gun that is being lowered.
           // The virtual cursor also blocks both, so clicking a HUD button never fires the weapon.
+<<<<<<< HEAD
           fire: !cursorUp && !this.match.clashBuying && inp.is('fire'), firePressed: !cursorUp && !this.match.clashBuying && inp.justPressed('fire'),
+=======
+          fire: !cursorUp && inp.is('fire'), firePressed: !cursorUp && inp.justPressed('fire'),
+>>>>>>> 401b1dd (Update Atomic Frontline)
           aim: !cursorUp && cmd.aim && !p.mantle && !this.viewmodel.holstering,
           sprinting: p.sprinting || !!p.mantle, reloadPressed: inp.justPressed('reload'), mantling: !!p.mantle,
           canFire: !p.mantle && p.spawnProtect <= 1.3 && !this.viewmodel.holstering,

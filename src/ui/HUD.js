@@ -1,5 +1,14 @@
 import { DEG } from '../core/MathUtil.js';
-import { ASHFALL_LANDMARKS, BR_LANDMARKS } from '../world/Level.js';
+import { ASHFALL_LANDMARKS, ASHFALL_REGIONS, ASHFALL_ROADS, BR_LANDMARKS } from '../world/Level.js';
+
+const REGION_AT = (x, z) => {
+  let best = null, d = Infinity;
+  for (const r of ASHFALL_REGIONS) {
+    const dd = Math.hypot(x - r.x, z - r.z);
+    if (dd < d) { d = dd; best = r; }
+  }
+  return best && d < (best.r || 55) ? best.name : 'OPEN FIELD';
+};
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -160,18 +169,22 @@ export class HUD {
         <div class="vc-bars"><i></i><i></i><i></i><i></i></div>
       </div>
       <div id="airdropHud" class="airdrop-hud" style="display:none">
-        <div class="ad-plane-banner">✈️ C-130 WARZONE AIRDROP · FREE-FALL IN PROGRESS</div>
+        <div class="ad-plane-banner"><span id="adPhase">C-130 INGRESS</span> · <span id="adRemaining">30</span> DEPLOYED</div>
         <div class="ad-alt-box">
-          <span class="ad-alt-lbl">ALTITUDE</span>
-          <strong class="ad-alt-num" id="adAltNum">115 M</strong>
+          <span class="ad-alt-lbl">ALTITUDE AGL</span>
+          <strong class="ad-alt-num" id="adAltNum">— M</strong>
         </div>
-        <button type="button" id="btnDeployChute" class="btn-deploy-chute">
-          <span class="ad-icon">🪂</span>
-          <div class="ad-btn-copy">
-            <strong>DEPLOY PARACHUTE</strong>
-            <small>PRESS SPACE OR TAP TO GLIDE</small>
-          </div>
-        </button>
+        <div class="ad-target" id="adTarget">DROP ZONE: NOT SELECTED · OPEN MAP [M]</div>
+        <div class="ad-actions">
+          <button type="button" id="btnJump" class="btn-deploy-chute ad-jump">
+            <span class="ad-icon">⤓</span>
+            <div class="ad-btn-copy"><strong>JUMP</strong><small>EXIT AIRCRAFT [SPACE]</small></div>
+          </button>
+          <button type="button" id="btnDeployChute" class="btn-deploy-chute">
+            <span class="ad-icon">⌁</span>
+            <div class="ad-btn-copy"><strong>DEPLOY PARACHUTE</strong><small>SPACE · GLIDE TO DROP ZONE</small></div>
+          </button>
+        </div>
       </div>
       <div id="fps"></div>
       <div id="whiz"></div>
@@ -205,11 +218,16 @@ export class HUD {
       tally: $('#tally', r), tallyTotal: $('#tally .total', r), tallyLines: $('#tally .lines', r), tallyName: $('#tally .name', r),
       medals: $('#medals', r), ammoWarn: $('#ammoWarn', r), voiceComms: $('#voiceComms', r),
       airdropHud: $('#airdropHud', r), altNum: $('#adAltNum', r), btnDeployChute: $('#btnDeployChute', r),
+      adPhase: $('#adPhase', r), adRemaining: $('#adRemaining', r), adTarget: $('#adTarget', r), btnJump: $('#btnJump', r),
     };
 
     this.el.btnDeployChute?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.game.airdrop?.deployParachute();
+    });
+    this.el.btnJump?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.game.airdrop?.jump();
     });
 
     // Quick consumable slots click handlers
@@ -229,6 +247,58 @@ export class HUD {
       e.stopPropagation();
       this.toggleTacticalMap(false);
     });
+
+    // Interactive tactical map: wheel zoom, drag pan, click to set the landing destination.
+    this.tacticalView = { zoom: 1, panX: 0, panY: 0, dragging: false, dragX: 0, dragY: 0, clicked: false };
+    const cv = this.el.tacticalMapCanvas;
+    if (cv) {
+      cv.addEventListener('wheel', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const v = this.tacticalView;
+        v.zoom = Math.max(1, Math.min(6, v.zoom * (e.deltaY > 0 ? 0.85 : 1.18)));
+        if (v.zoom <= 1) { v.panX = 0; v.panY = 0; }
+        this.drawTacticalMap();
+      }, { passive: false });
+      cv.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        const v = this.tacticalView;
+        v.dragging = true; v.clicked = false;
+        v.dragX = e.clientX - v.panX; v.dragY = e.clientY - v.panY;
+        cv.setPointerCapture?.(e.pointerId);
+      });
+      cv.addEventListener('pointermove', (e) => {
+        const v = this.tacticalView;
+        if (!v.dragging) return;
+        v.panX = e.clientX - v.dragX;
+        v.panY = e.clientY - v.dragY;
+        if (Math.abs(v.panX) + Math.abs(v.panY) > 4) v.clicked = true;
+        this.drawTacticalMap();
+      });
+      cv.addEventListener('pointerup', (e) => {
+        const v = this.tacticalView;
+        if (!v.dragging) return;
+        v.dragging = false;
+        cv.releasePointerCapture?.(e.pointerId);
+        if (!v.clicked) {
+          const rect = cv.getBoundingClientRect();
+          const w = this._tacticalPick((e.clientX - rect.left) * (cv.width / rect.width), (e.clientY - rect.top) * (cv.height / rect.height));
+          if (w && this.game.airdrop?.active) {
+            this.game.airdrop.setLandingTarget(w.x, w.z);
+            this.game.audio?.ui('streak');
+          } else if (w) {
+            this.waypoint = w;
+          }
+        }
+        this.drawTacticalMap();
+      });
+      cv.addEventListener('contextmenu', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        this.game.airdrop?.clearLandingTarget?.();
+        this.waypoint = null;
+        this.tacticalView.zoom = 1; this.tacticalView.panX = 0; this.tacticalView.panY = 0;
+        this.drawTacticalMap();
+      });
+    }
     this.el.btnLootClose?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.closeLootDrawer();
@@ -717,6 +787,10 @@ export class HUD {
 
     // Minimap at ~15 Hz wall-clock (it's a 2D canvas redraw; perf, docs/PERF.md).
     if (nowMs - (this._mmT ?? -1e9) >= 66) { this._mmT = nowMs; this.drawMinimap(); }
+    // The tactical map is live while open: aircraft, squad and storm all track the real world.
+    if (this.el.tacticalMapModal?.style.display === 'flex' && nowMs - (this._tmT ?? -1e9) >= 100) {
+      this._tmT = nowMs; this.drawTacticalMap();
+    }
   }
 
   drawMinimap() {
@@ -829,11 +903,27 @@ export class HUD {
     sb.querySelector('.sbfoot').innerHTML = `<span>ACCURACY <b>${acc}%</b></span><span>HEADSHOTS <b>${ms.headshots}</b></span><span>BEST STREAK <b>${ms.bestStreak}</b></span><span>DAMAGE <b>${Math.round(ms.damage)}</b></span>`;
   }
 
-  setAirdrop(active, altitude = 0) {
+  setAirdrop(active, altitude = 0, info = null) {
     if (!this.el.airdropHud) return;
     this.el.airdropHud.style.display = active ? 'flex' : 'none';
-    if (active && this.el.altNum) {
-      this.el.altNum.textContent = `${Math.max(0, Math.round(altitude))} M`;
+    if (!active) return;
+    if (this.el.altNum) this.el.altNum.textContent = `${Math.max(0, Math.round(altitude))} M`;
+    const phase = info?.phase || 'aircraft';
+    const label = {
+      aircraft: 'C-130 INGRESS · SELECT DROP ZONE',
+      freefall: 'FREE FALL · STEER',
+      chute: 'PARACHUTE · GLIDING',
+      landing: 'TOUCHDOWN',
+    }[phase] || 'AIRDROP';
+    if (this.el.adPhase) this.el.adPhase.textContent = label;
+    if (this.el.adRemaining) this.el.adRemaining.textContent = info?.remaining ?? 0;
+    if (this.el.btnJump) this.el.btnJump.style.display = phase === 'aircraft' ? '' : 'none';
+    if (this.el.btnDeployChute) this.el.btnDeployChute.style.display = phase === 'freefall' ? '' : 'none';
+    if (this.el.adTarget) {
+      const t = info?.target;
+      this.el.adTarget.textContent = t
+        ? `DROP ZONE ${REGION_AT(t.x, t.z)} · ${Math.round(info.distance || 0)} M · RIGHT-CLICK MAP TO CLEAR`
+        : 'DROP ZONE: NOT SELECTED · OPEN MAP [M] AND CLICK A LOCATION';
     }
   }
 
@@ -959,133 +1049,184 @@ export class HUD {
     }
   }
 
+  _tacticalMapFrame() {
+    const cv = this.el.tacticalMapCanvas;
+    const W = cv.width, H = cv.height;
+    const v = this.tacticalView;
+    const minX = -60, maxX = 280, minZ = -160, maxZ = 160;
+    const base = Math.min((W - 80) / (maxX - minX), (H - 80) / (maxZ - minZ));
+    const s = base * v.zoom;
+    const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+    return {
+      cv, W, H, minX, maxX, minZ, maxZ, base, s, v,
+      toX: (wx) => W / 2 + (wx - cx) * s + v.panX,
+      toY: (wz) => H / 2 + (wz - cz) * s + v.panY,
+      from: (px, py) => ({ x: cx + (px - W / 2 - v.panX) / s, z: cz + (py - H / 2 - v.panY) / s }),
+    };
+  }
+
+  _tacticalPick(px, py) {
+    const f = this._tacticalMapFrame();
+    const w = f.from(px, py);
+    if (w.x < f.minX || w.x > f.maxX || w.z < f.minZ || w.z > f.maxZ) return null;
+    return w;
+  }
+
   drawTacticalMap() {
-    const canvas = this.el.tacticalMapCanvas;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    const W = canvas.width, H = canvas.height;
-    const g = this.game, p = g.player;
-
+    const f = this._tacticalMapFrame();
+    const { cv, W, H, base, s, toX, toY } = f;
+    const ctx = cv.getContext('2d');
+    const g = this.game, p = g.player, ad = g.airdrop;
     ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#0b1114'; ctx.fillRect(0, 0, W, H);
 
-    // Map world coordinates: X: -50 to 270 (320m), Z: -150 to 170 (320m)
-    const mapMinX = -50, mapMaxX = 270;
-    const mapMinZ = -150, mapMaxZ = 170;
-    const worldW = mapMaxX - mapMinX, worldH = mapMaxZ - mapMinZ;
+    // Island landmass + surrounding water. Extents match the playable BR ground exactly.
+    const lx = toX(f.minX), ly = toY(f.minZ), lw = (f.maxX - f.minX) * s, lh = (f.maxZ - f.minZ) * s;
+    ctx.fillStyle = '#10202a'; ctx.fillRect(lx - 22, ly - 22, lw + 44, lh + 44);
+    ctx.fillStyle = '#1a211e'; ctx.fillRect(lx, ly, lw, lh);
+    ctx.strokeStyle = 'rgba(122,158,166,0.55)'; ctx.lineWidth = 2; ctx.strokeRect(lx, ly, lw, lh);
 
-    const toCanvasX = (wx) => ((wx - mapMinX) / worldW) * (W - 80) + 40;
-    const toCanvasY = (wz) => ((wz - mapMinZ) / worldH) * (H - 80) + 40;
-    const toCanvasR = (r) => (r / worldW) * (W - 80);
-
-    // Background terrain
-    ctx.fillStyle = '#111718';
-    ctx.fillRect(0, 0, W, H);
-
-    // Tactical Grid lines (A1..F6)
-    ctx.strokeStyle = 'rgba(214, 164, 61, 0.12)';
+    // Grid: 40 m cells with military A-F / 1-8 references.
     ctx.lineWidth = 1;
-    const cols = 6, rows = 6;
-    for (let c = 0; c <= cols; c++) {
-      const x = 40 + c * ((W - 80) / cols);
-      ctx.beginPath(); ctx.moveTo(x, 40); ctx.lineTo(x, H - 40); ctx.stroke();
-      if (c < cols) {
-        ctx.fillStyle = 'rgba(214, 164, 61, 0.4)';
-        ctx.font = '700 12px Barlow Condensed, sans-serif';
-        ctx.fillText(String.fromCharCode(65 + c), x + ((W - 80) / cols) / 2 - 4, 28);
-      }
+    let col = 0;
+    for (let x = f.minX; x <= f.maxX; x += 40, col++) {
+      const px = toX(x);
+      ctx.strokeStyle = 'rgba(214,164,61,0.13)';
+      ctx.beginPath(); ctx.moveTo(px, ly); ctx.lineTo(px, ly + lh); ctx.stroke();
+      ctx.fillStyle = 'rgba(214,164,61,0.45)'; ctx.font = '700 12px Barlow Condensed, sans-serif';
+      ctx.fillText(String.fromCharCode(65 + col), px + 4, ly - 8);
     }
-    for (let r = 0; r <= rows; r++) {
-      const y = 40 + r * ((H - 80) / rows);
-      ctx.beginPath(); ctx.moveTo(40, y); ctx.lineTo(W - 40, y); ctx.stroke();
-      if (r < rows) {
-        ctx.fillStyle = 'rgba(214, 164, 61, 0.4)';
-        ctx.font = '700 12px Barlow Condensed, sans-serif';
-        ctx.fillText(String(r + 1), 20, y + ((H - 80) / rows) / 2 + 4);
-      }
+    let row = 0;
+    for (let z = f.minZ; z <= f.maxZ; z += 40, row++) {
+      const py = toY(z);
+      ctx.strokeStyle = 'rgba(214,164,61,0.13)';
+      ctx.beginPath(); ctx.moveTo(lx, py); ctx.lineTo(lx + lw, py); ctx.stroke();
+      ctx.fillStyle = 'rgba(214,164,61,0.45)'; ctx.font = '700 12px Barlow Condensed, sans-serif';
+      ctx.fillText(String(row + 1), lx - 18, py + 4);
     }
 
-    // Roads
-    ctx.strokeStyle = '#273438';
-    ctx.lineWidth = 10;
-    // Highway N-S
-    ctx.beginPath(); ctx.moveTo(toCanvasX(110), toCanvasY(-140)); ctx.lineTo(toCanvasX(110), toCanvasY(150)); ctx.stroke();
-    // Highway E-W
-    ctx.beginPath(); ctx.moveTo(toCanvasX(-30), toCanvasY(0)); ctx.lineTo(toCanvasX(250), toCanvasY(0)); ctx.stroke();
+    // Roads: the same authored network that exists as asphalt in the playable world.
+    ctx.strokeStyle = '#2d3a3c'; ctx.lineWidth = Math.max(2, 7 * s / base); ctx.lineCap = 'round';
+    for (const [a, b] of ASHFALL_ROADS) {
+      ctx.beginPath(); ctx.moveTo(toX(a[0]), toY(a[1])); ctx.lineTo(toX(b[0]), toY(b[1])); ctx.stroke();
+    }
 
-    // Level structures
+    // Region footprints (the ten named, explorable regions of Ashfall Island).
+    for (const r of ASHFALL_REGIONS) {
+      ctx.beginPath();
+      ctx.ellipse(toX(r.x), toY(r.z), r.r * s, r.r * s * 0.82, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(112,126,94,0.13)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(214,164,61,0.32)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+
+    // Building footprints from the live level data.
     if (g.level?.minimapShapes) {
-      ctx.fillStyle = 'rgba(180, 195, 205, 0.4)';
-      for (const s of g.level.minimapShapes) {
-        const cx = toCanvasX(s.x), cy = toCanvasY(s.z);
-        const sw = (s.w / worldW) * (W - 80), sd = (s.d / worldH) * (H - 80);
+      ctx.fillStyle = 'rgba(186,197,203,0.38)';
+      for (const sh of g.level.minimapShapes) {
         ctx.save();
-        ctx.translate(cx, cy);
-        ctx.rotate(-s.rot || 0);
-        ctx.fillRect(-sw / 2, -sd / 2, sw, sd);
+        ctx.translate(toX(sh.x), toY(sh.z));
+        ctx.rotate(-sh.rot || 0);
+        ctx.fillRect(-sh.w * s / 2, -sh.d * s / 2, sh.w * s, sh.d * s);
         ctx.restore();
       }
     }
 
-    // Landmarks & Named POIs
-    const landmarks = g.selectedMap === 'ashfall' ? ASHFALL_LANDMARKS : BR_LANDMARKS;
-    for (const lm of landmarks || []) {
-      const lx = toCanvasX(lm.x), ly = toCanvasY(lm.z);
-      ctx.fillStyle = '#ffc83d';
-      ctx.font = '700 12px Barlow Condensed, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(`${lm.icon} ${lm.name}`, lx, ly - 8);
-      ctx.fillStyle = 'rgba(255, 200, 61, 0.6)';
-      ctx.beginPath(); ctx.arc(lx, ly, 4, 0, Math.PI * 2); ctx.fill();
+    // Named locations.
+    ctx.textAlign = 'center';
+    if (g.selectedMap === 'ashfall') {
+      for (const r of ASHFALL_REGIONS) {
+        ctx.font = '700 13px Barlow Condensed, sans-serif';
+        ctx.fillStyle = '#efc766';
+        ctx.fillText(r.name, toX(r.x), toY(r.z) - 9);
+      }
+      ctx.font = '600 10px Barlow Condensed, sans-serif';
+      ctx.fillStyle = 'rgba(220,228,224,0.65)';
+      for (const lm of ASHFALL_LANDMARKS) ctx.fillText(lm.name, toX(lm.x), toY(lm.z) + 11);
+    } else {
+      for (const lm of BR_LANDMARKS) {
+        ctx.font = '700 12px Barlow Condensed, sans-serif';
+        ctx.fillStyle = '#efc766';
+        ctx.fillText(`${lm.icon} ${lm.name}`, toX(lm.x), toY(lm.z) - 7);
+      }
     }
 
-    // Safe Zone & Storm Ring
+    // Aircraft flight corridor + live aircraft marker: identical data to the 3D world.
+    const path = ad?.getFlightPath?.() || [];
+    if (path.length > 1) {
+      ctx.setLineDash([9, 7]); ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(140,205,255,0.85)';
+      ctx.beginPath(); ctx.moveTo(toX(path[0].x), toY(path[0].z));
+      for (let i = 1; i < path.length; i++) ctx.lineTo(toX(path[i].x), toY(path[i].z));
+      ctx.stroke(); ctx.setLineDash([]);
+      const mid = path[Math.floor(path.length / 2)];
+      ctx.fillStyle = 'rgba(170,215,255,0.9)'; ctx.font = '700 10px Barlow Condensed, sans-serif';
+      ctx.fillText('FLIGHT ROUTE', toX(mid.x), toY(mid.z) - 8);
+    }
+    const plane = ad?.planePos;
+    if (plane && ad.active) {
+      const ax = toX(plane.x), ay = toY(plane.z);
+      ctx.save(); ctx.translate(ax, ay);
+      ctx.fillStyle = '#bfe4ff'; ctx.strokeStyle = '#0a1115'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, -11); ctx.lineTo(5, 8); ctx.lineTo(0, 4); ctx.lineTo(-5, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#bfe4ff'; ctx.font = '700 10px Barlow Condensed, sans-serif'; ctx.fillText('C-130', ax, ay - 15);
+    }
+
+    // Selected landing destination + waypoint line from the player.
+    const target = ad?.landingTarget || this.waypoint;
+    if (target) {
+      const tx = toX(target.x), ty = toY(target.z);
+      if (p?.alive) {
+        ctx.setLineDash([4, 6]); ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(255,200,61,0.65)';
+        ctx.beginPath(); ctx.moveTo(toX(p.position.x), toY(p.position.z)); ctx.lineTo(tx, ty); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.strokeStyle = '#ffc83d'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.arc(tx, ty, 10, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(tx - 15, ty); ctx.lineTo(tx + 15, ty); ctx.moveTo(tx, ty - 15); ctx.lineTo(tx, ty + 15); ctx.stroke();
+      ctx.fillStyle = '#ffc83d'; ctx.font = '700 11px Barlow Condensed, sans-serif';
+      ctx.fillText(ad?.landingTarget ? `DROP · ${REGION_AT(target.x, target.z)}` : 'WAYPOINT', tx, ty - 18);
+    }
+
+    // Safe zone + collapsing storm wall.
     if (g.zoneCircle?.active) {
       const zc = g.zoneCircle;
-      // White next safe zone
-      const nextX = toCanvasX(zc.targetRadius ? zc.nextCenter.x : zc.center.x);
-      const nextY = toCanvasY(zc.targetRadius ? zc.nextCenter.y : zc.center.y);
-      const nextR = toCanvasR(zc.targetRadius || zc.currentRadius);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 2.5;
-      ctx.setLineDash([6, 6]);
-      ctx.beginPath(); ctx.arc(nextX, nextY, nextR, 0, Math.PI * 2); ctx.stroke();
+      const nx = zc.targetRadius ? zc.nextCenter.x : zc.center.x;
+      const nz = zc.targetRadius ? zc.nextCenter.y : zc.center.y;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.setLineDash([6, 6]);
+      ctx.beginPath(); ctx.arc(toX(nx), toY(nz), (zc.targetRadius || zc.currentRadius) * s, 0, Math.PI * 2); ctx.stroke();
       ctx.setLineDash([]);
-
-      // Cyan / Orange collapsing storm wall
-      const curX = toCanvasX(zc.center.x);
-      const curY = toCanvasY(zc.center.y);
-      const curR = toCanvasR(zc.currentRadius);
-      ctx.strokeStyle = zc.isShrinking ? '#ff7700' : '#00d4ff';
-      ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.arc(curX, curY, curR, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = zc.isShrinking ? '#ff7700' : '#00d4ff'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(toX(zc.center.x), toY(zc.center.y), zc.currentRadius * s, 0, Math.PI * 2); ctx.stroke();
     }
 
-    // Enemy bots
-    for (const b of g.bots || []) {
-      if (!b.alive) continue;
-      const bx = toCanvasX(b.position.x), by = toCanvasY(b.position.z);
-      ctx.fillStyle = '#ff4d5a';
-      ctx.beginPath(); ctx.arc(bx, by, 5, 0, Math.PI * 2); ctx.fill();
+    // Squad (blue) and hostiles (red) in the real world.
+    for (const a of g.actors) {
+      if (!a.alive || a === p) continue;
+      const ax = toX(a.position.x), ay = toY(a.position.z);
+      const ally = g.mode.teams && a.team === p.team;
+      if (ally) {
+        ctx.save(); ctx.translate(ax, ay); ctx.rotate(-a.yaw);
+        ctx.fillStyle = '#4cb5ff'; ctx.strokeStyle = '#07131c'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#ff4d5a';
+        ctx.beginPath(); ctx.arc(ax, ay, 4.5, 0, Math.PI * 2); ctx.fill();
+      }
     }
 
-    // Player position & arrow
-    if (p && p.alive) {
-      const px = toCanvasX(p.position.x), py = toCanvasY(p.position.z);
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(-p.yaw);
-      ctx.fillStyle = '#ffc83d';
-      ctx.strokeStyle = '#000000';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, -12); ctx.lineTo(8, 8); ctx.lineTo(0, 4); ctx.lineTo(-8, 8);
-      ctx.closePath(); ctx.stroke(); ctx.fill();
+    // Player.
+    if (p?.alive) {
+      const px = toX(p.position.x), py = toY(p.position.z);
+      ctx.save(); ctx.translate(px, py); ctx.rotate(-p.yaw);
+      ctx.fillStyle = '#ffc83d'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(8, 8); ctx.lineTo(0, 4); ctx.lineTo(-8, 8); ctx.closePath(); ctx.stroke(); ctx.fill();
       ctx.restore();
-
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '700 11px Barlow Condensed, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('YOU', px, py + 18);
+      ctx.fillStyle = '#fff'; ctx.font = '700 11px Barlow Condensed, sans-serif'; ctx.fillText('YOU', px, py + 19);
     }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(226,232,228,0.8)'; ctx.font = '600 11px Barlow Condensed, sans-serif';
+    ctx.fillText(`ZOOM ${f.v.zoom.toFixed(1)}× · CLICK: SET DROP ZONE · DRAG: PAN · WHEEL: ZOOM · RIGHT-CLICK: RESET`, 14, H - 12);
   }
 }

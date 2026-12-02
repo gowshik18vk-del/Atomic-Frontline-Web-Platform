@@ -321,6 +321,36 @@ caller passes `{ prize, is10: false }`. In that dead branch a `cosmetic` prize f
 All of the above were re-run against the **repaired** tree (the merge of the botched remote branch
 resolved to the working implementation), not just against the local branch.
 
+### End-to-end proof from a fresh clone of GitHub
+
+The published branch was cloned from scratch into a clean directory, built and booted:
+
+```
+git clone --depth 1 https://github.com/gowshik18vk-del/Atomic-Frontline.git
+node tools/qa/check_conflict_markers.mjs   -> PASS (0 markers in 227 files)
+vite build                                  -> 127 modules transformed, clean
+node tools/qa/clone_boot_test.mjs           -> CLONE BOOT TEST PASS
+```
+
+`clone_boot_test.mjs` drives the cloned build in headless Chrome and asserts the whole chain:
+
+```
+PASS game boots from the cloned repository  {hasMenu:true,hasRenderer:true,loaderGone:true,
+                                            hudEditor:true,virtualCursor:true,hudLayout:true,
+                                            multiplayer:true}
+PASS custom HUD editor is present
+PASS virtual cursor is present
+PASS multiplayer relay client is present
+PASS mode "br-solo" starts with the correct rules       {modeKey:"br-solo",battleRoyale:true,
+                                                           clashSquad:false,actors:30,state:"live"}
+PASS mode "strike-squad" starts with the correct rules  {modeKey:"strike-squad",battleRoyale:false,
+                                                           clashSquad:true,actors:8,state:"live",round:1}
+PASS event tokens are spent, not refilled    {after:180,stored:180}
+PASS no console errors
+```
+
+Before the repair the same clone could not even parse `src/main.js`, so none of this was possible.
+
 ---
 
 ## Test files added
@@ -329,7 +359,9 @@ resolved to the working implementation), not just against the local branch.
 |---|---|
 | `tools/qa/mode_flag_leak_test.mjs` | Bug #1 — mode flags across 6 consecutive matches |
 | `tools/qa/mode_probe.mjs` | Bugs #2, #5, #6 — wire-mode resolution, bot fill, round lifecycle, HUD round label |
-| `tools/qa/event_probe.mjs` | Bug #4 — token balance persistence, double-spend, claim idempotency |
+| `tools/qa/event_probe.mjs` | Bug #4 — token balance persistence, double-spend, claim idempotency, 10× reward grid |
+| `tools/qa/check_conflict_markers.mjs` | The published-branch breakage — fails the build on unresolved conflict markers |
+| `tools/qa/clone_boot_test.mjs` | End-to-end proof that a fresh GitHub clone boots and plays correctly |
 | `tools/qa/error_sweep.mjs` | Broad UI/match error sweep — every page, every mode, pause/leave, post-match |
 | `tools/qa/error_audit.mjs` | Clean-load console / network audit |
 | `tools/qa/postmatch_probe.mjs` | Post-match flow: DOM + render state after a match ends |

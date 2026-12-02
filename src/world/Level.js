@@ -43,6 +43,28 @@ export const ASHFALL_LANDMARKS = [
   { name: 'OVERPASS', x: 110, z: 76, icon: '↗' },
 ];
 
+/** The ten named regions of Ashfall Island. Every entry is authored as real geometry in buildAshfallCity. */
+export const ASHFALL_REGIONS = Object.freeze([
+  { name: 'ASHFALL CITY', x: 110, z: -88, r: 48, kind: 'city' },
+  { name: 'BLACKRIDGE', x: 2, z: -52, r: 44, kind: 'ridge' },
+  { name: 'IRONPORT', x: 244, z: -44, r: 44, kind: 'port' },
+  { name: 'SENTINEL BASE', x: 52, z: -142, r: 36, kind: 'military' },
+  { name: 'REDWOOD VALLEY', x: -26, z: 76, r: 50, kind: 'forest' },
+  { name: 'ECLIPSE DAM', x: 116, z: 134, r: 40, kind: 'dam' },
+  { name: 'SANDSTONE VILLAGE', x: 237, z: 108, r: 42, kind: 'village' },
+  { name: 'NORTHSTAR AIRPORT', x: 108, z: 16, r: 56, kind: 'airport' },
+  { name: 'CRIMSON COAST', x: 271, z: 8, r: 34, kind: 'coast' },
+  { name: 'OUTPOST 09', x: -36, z: -130, r: 32, kind: 'outpost' },
+]);
+
+/** Road network shared by the 3D asphalt strips and the tactical map. */
+export const ASHFALL_ROADS = Object.freeze([
+  [[110, -158], [110, 156]], [[-54, 0], [276, 0]],
+  [[-40, -90], [260, -90]], [[-40, 80], [260, 80]],
+  [[2, -52], [2, 132]], [[244, -90], [244, 110]],
+  [[2, -52], [110, -88]], [[110, 16], [244, -44]], [[116, 134], [237, 108]],
+]);
+
 /**
  * Prop catalogue (Poly Haven CC0, optimised to .glb w/ webp textures). Each prop becomes one InstancedMesh per
  * material part, so ~40 draw calls cover hundreds of placed props. `pick` keeps only nodes whose name matches.
@@ -887,6 +909,7 @@ export class Level {
     for (const [x, z, rot] of [[79, -48, 0.2], [142, -48, -0.1], [82, 13, 0], [145, 12, 0.1], [91, 103, 0], [159, 101, 0.2], [33, -37, -0.2], [204, 40, 0]]) {
       this.box('concreteDark', x, 0.58, z, 6.5, 1.16, 0.8, { rot, surface: 'concrete' });
     }
+    this._buildAshfallRegions();
     const team = this.spawns.ashfall;
     const face = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
     for (let i = 0; i < 4; i++) {
@@ -897,6 +920,171 @@ export class Level {
     for (const [x, z] of [[110, 0], [75, -50], [145, -50], [50, -42], [180, -42], [51, 18], [180, 20], [37, 74], [70, 93], [175, 65], [207, 96], [95, 116], [128, -130], [48, 132], [195, 128], [33, -130]]) {
       const pos = V(x, 0, z); team.ffa.push({ pos, yaw: face(pos, V(110, 0, 0)) });
     }
+  }
+
+  /**
+   * The ten named regions of Ashfall Island. Everything here is real, navigable geometry in the
+   * `ashfall` map group: elevated terrain, coastline, roads, structures, trees, rocks and cover.
+   * Decorative pieces opt out of minimap/nav registration so they stay cheap.
+   */
+  _buildAshfallRegions() {
+    const conc = 'concreteDark', steel = 'ashfallSteel', brick = 'ashfallBrick', facade = 'ashfallFacade';
+    const olive = 'dropOlive', rust = 'dropRust', ground = 'dropGround', wood = 'woodDark';
+
+    if (!this.mats.mats.ashfallWater) {
+      const water = new THREE.MeshStandardMaterial({ color: 0x29454e, roughness: 0.24, metalness: 0.34 });
+      water.name = 'ashfallWater';
+      this.mats.mats.ashfallWater = water;
+      this.mats.surfaceOf.set(water, 'water');
+    }
+    const water = 'ashfallWater';
+
+    // Ocean around the island + shallow sand shelves. The playable ground stays at y=0.
+    const sea = new THREE.PlaneGeometry(1500, 1500);
+    sea.rotateX(-Math.PI / 2); sea.translate(110, -0.62, 0);
+    this.mesh(water, sea, { cast: false });
+    for (const [x, z, w, d] of [[110, -163, 350, 10], [110, 163, 350, 10], [-63, 0, 10, 330], [283, 0, 10, 330]]) {
+      this.box(ground, x, -0.1, z, w, 0.2, d, { uv: 4, collide: false, nav: false, map: false, surface: 'sand' });
+    }
+
+    const pad = (x, z, w, d, h = 0.55, mat = conc) =>
+      this.box(mat, x, h / 2, z, w, h, d, { uv: 4, nav: false, map: false, surface: 'concrete' });
+    const hut = (x, z, w, d, h, mat = brick, rot = 0) => {
+      this.box(mat, x, h / 2, z, w, h, d, { rot, uv: 2, nav: false, map: false, surface: 'concrete' });
+      this.box(facade, x, h + 0.16, z, w + 0.7, 0.32, d + 0.7, { rot, uv: 1, nav: false, map: false, collide: false });
+    };
+    const mast = (x, z, h) => {
+      this.cyl(steel, V(x, 0, z), V(x, h, z), 0.18, 8, { nav: false });
+      this.box(steel, x, h, z, 2.6, 0.16, 0.16, { nav: false, map: false, collide: false });
+    };
+    const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+    const boulders = (cx, cz, n, spread) => {
+      for (let i = 0; i < n; i++) {
+        const s = rand(0.9, 2.6);
+        const g = rockGeo.clone();
+        g.scale(s, s * rand(0.55, 0.9), s * rand(0.8, 1.25));
+        g.rotateY(rand(0, Math.PI * 2));
+        g.translate(cx + rand(-spread, spread), s * 0.25, cz + rand(-spread, spread));
+        this.mesh(ground, g, { worldUV: 2, cast: false });
+      }
+    };
+    if (!this.mats.mats.ashfallPine) {
+      const pine = new THREE.MeshStandardMaterial({ color: 0x2c4430, roughness: 0.94 });
+      pine.name = 'ashfallPine';
+      this.mats.mats.ashfallPine = pine;
+    }
+    const trunkGeo = new THREE.CylinderGeometry(0.19, 0.29, 2.4, 6);
+    const crownGeo = new THREE.ConeGeometry(1.75, 6.8, 7);
+    const forest = (cx, cz, n, rx, rz) => {
+      for (let i = 0; i < n; i++) {
+        const x = cx + rand(-rx, rx), z = cz + rand(-rz, rz);
+        const s = rand(0.75, 1.45), y = s * 3.1;
+        const t = trunkGeo.clone(); t.scale(s, s, s); t.translate(x, y - 1.3 * s, z);
+        const c = crownGeo.clone(); c.scale(s, s, s); c.rotateY(rand(0, Math.PI * 2)); c.translate(x, y + 1.5 * s, z);
+        this.mesh(wood, t, { worldUV: 1, cast: false });
+        this.mesh('ashfallPine', c, { worldUV: 2, cast: false });
+      }
+    };
+
+    // BLACKRIDGE — walkable stepped mountain with an observation post and rock fields.
+    for (let i = 0; i < 8; i++) {
+      const h = (i + 1) * 0.55;
+      this.box(ground, 2, h / 2, -52, 74 - i * 7, h, 66 - i * 6, { uv: 5, nav: false, map: false, surface: 'dirt' });
+    }
+    pad(2, -52, 16, 14, 4.4 + 0.55, conc);
+    this.box(steel, 2, 6.6, -52, 9, 3, 9, { nav: false, map: false });
+    this.box('dropGlass', 2, 7.1, -57, 8, 1.6, 0.15, { collide: false, nav: false, map: false });
+    boulders(2, -52, 26, 34);
+    mast(-22, -34, 11);
+
+    // IRONPORT — industrial harbour: quays, gantry cranes, stacks of shipping containers.
+    pad(244, -44, 88, 82, 0.6);
+    for (const z of [-72, -44, -16, 12]) this.box(conc, 274, 0.45, z, 26, 0.9, 7, { nav: false, map: false, surface: 'concrete' });
+    for (const x of [232, 264]) for (const z of [-64, -24]) this.box(steel, x, 8, z, 1.1, 16, 1.1, { nav: false, map: false });
+    this.beam(steel, V(232, 16, -64), V(264, 16, -64), 1.4, 1.4);
+    this.beam(steel, V(232, 16, -24), V(264, 16, -24), 1.4, 1.4);
+    this.wire(V(248, 16, -64), V(248, 4, -64), 0.2, 0.06);
+    this.wire(V(248, 16, -24), V(248, 5, -24), 0.2, 0.06);
+    for (const [x, z, c] of [[222, -60, olive], [222, -56, rust], [236, -58, olive], [254, -62, rust], [254, -58, olive], [268, -50, rust], [236, -32, olive], [252, -30, rust]]) {
+      this.box(c, x, 1.4, z, 11, 2.8, 2.8, { uv: 1.6, nav: false, map: false, surface: 'metal' });
+    }
+    hut(226, -12, 20, 16, 7, facade);
+    mast(266, -8, 14);
+
+    // SENTINEL BASE — fortified compound with hangars, bunkers, radar and perimeter barriers.
+    pad(52, -142, 70, 40, 0.6);
+    hut(36, -142, 26, 18, 6, facade);
+    hut(68, -142, 22, 16, 5, brick);
+    this.box(olive, 52, 2.1, -152, 12, 4.2, 8, { uv: 2, nav: false, map: false, surface: 'metal' });
+    this.box(conc, 52, 4.4, -152, 13, 0.6, 9, { nav: false, map: false, collide: false });
+    this.cyl(steel, V(82, 0, -142), V(82, 13, -142), 0.5, 10, { nav: false });
+    this.box(steel, 82, 14, -142, 7, 7, 0.7, { rot: 0.5, nav: false, map: false, surface: 'metal' });
+    for (let x = 20; x <= 84; x += 8) this.box(conc, x, 0.7, -124, 6, 1.4, 0.8, { nav: false, map: false });
+
+    // REDWOOD VALLEY — dense conifer forest, boulder fields and two log cabins.
+    forest(-26, 76, 150, 50, 62);
+    boulders(-26, 76, 34, 48);
+    hut(-44, 58, 10, 9, 3.6, wood);
+    hut(-8, 96, 12, 10, 3.8, wood);
+
+    // ECLIPSE DAM — concrete dam wall, reservoir, spillway gates and a road bridge across the crest.
+    this.box(conc, 116, 6, 153, 98, 12, 10, { uv: 6, nav: false, map: false, surface: 'concrete' });
+    for (let x = 80; x <= 152; x += 12) {
+      this.box(steel, x, 7.5, 147.8, 1, 9, 0.8, { nav: false, map: false, surface: 'metal' });
+      this.box('dropGlass', x, 2.4, 147.6, 7, 4.6, 0.08, { collide: false, nav: false, map: false });
+    }
+    this.box(asphalt, 116, 12.4, 153, 98, 0.3, 10, { nav: false, map: false, collide: false });
+    for (const z of [148, 158]) this.box(steel, 116, 13.4, z, 98, 0.25, 0.25, { collide: false, nav: false, map: false });
+    const reservoir = new THREE.PlaneGeometry(96, 44);
+    reservoir.rotateX(-Math.PI / 2); reservoir.translate(116, 2.2, 178);
+    this.mesh(water, reservoir, { cast: false });
+    hut(72, 140, 12, 11, 6, facade);
+
+    // SANDSTONE VILLAGE — low adobe homes, courtyard walls and drying racks.
+    for (const [x, z, w, d, r] of [[226, 98, 12, 11, 0.1], [248, 96, 14, 12, -0.15], [262, 118, 13, 12, 0.2], [224, 124, 15, 13, -0.1], [246, 136, 12, 10, 0.12]]) {
+      hut(x, z, w, d, 4.2, brick, r);
+    }
+    for (const [x, z, w, d] of [[235, 110, 16, 0.7], [235, 110, 0.7, 16], [256, 110, 0.7, 18]]) {
+      this.box(facade, x, 0.9, z, w, 1.8, d, { nav: false, map: false });
+    }
+    boulders(237, 108, 16, 32);
+
+    // NORTHSTAR AIRPORT — paved runway, hangars and an air traffic control tower.
+    this.box(asphalt, 108, 0.02, 22, 150, 0.04, 22, { uv: 8, nav: false, map: false, collide: false });
+    for (let x = 42; x < 176; x += 14) this.box('paint', x, 0.04, 22, 7, 0.02, 0.5, { nav: false, map: false, collide: false });
+    for (const [x, z] of [[62, 44], [108, 44], [154, 44]]) {
+      this.box(steel, x, 3.2, z - 10, 22, 6.4, 0.5, { nav: false, map: false, surface: 'metal' });
+      this.box(steel, x - 11, 3.2, z, 0.5, 6.4, 20, { nav: false, map: false, surface: 'metal' });
+      this.box(steel, x + 11, 3.2, z, 0.5, 6.4, 20, { nav: false, map: false, surface: 'metal' });
+      this.box(facade, x, 6.7, z, 23, 0.6, 21, { nav: false, map: false, collide: false });
+    }
+    this.box(conc, 178, 8, 42, 5, 16, 5, { uv: 2, nav: false, map: false });
+    this.box('dropGlass', 178, 16.5, 42, 6.2, 1.6, 6.2, { nav: false, map: false, collide: false });
+    mast(178, 42, 22);
+
+    // CRIMSON COAST — cliffs, seawall, beach and a lighthouse on the eastern shore.
+    for (let i = 0; i < 9; i++) {
+      const z = -40 + i * 12;
+      this.box(ground, 279 - (i % 3) * 3, 3 + (i % 2) * 2, z, 10 + (i % 3) * 4, 8, 10, { uv: 3, rot: i * 0.17, nav: false, map: false, surface: 'dirt' });
+    }
+    this.box(conc, 268, 1.6, 8, 3, 3.2, 90, { nav: false, map: false });
+    this.cyl(facade, V(272, 0, 36), V(272, 13, 36), 2.1, 12, { nav: false });
+    this.box(rust, 272, 14.2, 36, 5, 1.2, 5, { nav: false, map: false });
+    this.box('dropGlass', 272, 15.2, 36, 4.4, 1.2, 4.4, { collide: false, nav: false, map: false });
+    boulders(271, 8, 20, 16);
+
+    // OUTPOST 09 — isolated forward operating base with bunkers, antenna farm and floodlights.
+    pad(-36, -130, 40, 34, 0.55);
+    hut(-46, -136, 14, 12, 4.5, olive);
+    hut(-26, -136, 14, 12, 4.5, brick);
+    this.box(olive, -36, 1.7, -119, 12, 3.4, 9, { uv: 2, nav: false, map: false, surface: 'metal' });
+    mast(-20, -122, 15);
+    mast(-50, -122, 12);
+    for (const [x, z] of [[-54, -114], [-18, -114], [-54, -146], [-18, -146]]) {
+      this.box(steel, x, 2.2, z, 0.4, 4.4, 0.4, { nav: false, map: false });
+      this.box('paint', x, 4.6, z, 1.2, 0.3, 0.8, { collide: false, nav: false, map: false });
+    }
+    boulders(-36, -130, 14, 22);
   }
 
   buildAirdropWarzone() {

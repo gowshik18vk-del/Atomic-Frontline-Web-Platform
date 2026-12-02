@@ -3,6 +3,8 @@ import { Spring, Spring3, damp, DEG, noise1, clamp } from '../core/MathUtil.js';
 import { MOVE } from './Player.js';
 import { sampleCurve, CAM_CURVES } from './CamCurves.js';
 
+const UP = new THREE.Vector3(0, 1, 0);
+
 /**
  * Additive camera layers on top of the player's true view angles:
  *  - visual recoil kick (spring), trauma-based Perlin shake, head bob, landing dip,
@@ -96,7 +98,30 @@ export class FPCamera {
     return 2 * Math.atan(Math.tan((hfov * DEG) / 2) / aspect) / DEG;
   }
 
-  update(dt, player, weapon) {
+  /** Boarding / free-fall / parachute camera poses, blended in by `view.blend`. */
+  _deploymentCamera(player, view) {
+    const pos = this._depPos || (this._depPos = new THREE.Vector3());
+    const quat = this._depQuat || (this._depQuat = new THREE.Quaternion());
+    const look = this._depLook || (this._depLook = new THREE.Vector3());
+    const m = this._depM || (this._depM = new THREE.Matrix4());
+    if (view.mode === 'aircraft' && view.plane) {
+      const plane = view.plane;
+      plane.updateMatrixWorld(true);
+      pos.copy(plane.localToWorld(new THREE.Vector3(2.6, -0.15, -1.6)));
+      look.copy(plane.localToWorld(new THREE.Vector3(7, -5.5, -24)));
+    } else {
+      const dir = view.dir && view.dir.lengthSq() > 1e-4 ? view.dir : player.forward(new THREE.Vector3());
+      const chute = view.mode === 'chute';
+      const back = chute ? 10.5 : 8.0;
+      const up = chute ? 4.4 : 2.8;
+      pos.copy(player.position).addScaledVector(dir, -back).addScaledVector(UP, up);
+      look.copy(player.position).addScaledVector(dir, 7).addScaledVector(UP, chute ? -1.4 : -3.2);
+    }
+    quat.setFromRotationMatrix(m.lookAt(pos, look, UP));
+    return { position: pos, quaternion: quat };
+  }
+
+  update(dt, player, weapon, deployView = null) {
     this.time += dt;
     const s = this.settings;
     const kick = this.kick.update(dt);
@@ -160,6 +185,17 @@ export class FPCamera {
     const vf = this.vfov(hfov, this.camera.aspect);
     const targetFov = 2 * Math.atan(Math.tan((vf * DEG) / 2) / z) / DEG;
     this.fovCurrent = damp(this.fovCurrent, targetFov, 18, dt);
+
+    // Insertion sequence: blend from the first-person eye into a cargo-door / third-person skydive
+    // camera. The blend is owned by Airdrop, so exiting and landing are smooth in both directions.
+    if (deployView && deployView.blend > 0.001) {
+      const dep = this._deploymentCamera(player, deployView);
+      const t = clamp(deployView.blend, 0, 1);
+      this.camera.position.lerp(dep.position, t);
+      this.camera.quaternion.slerp(dep.quaternion, t);
+      const widen = deployView.mode === 'freefall' ? 13 : deployView.mode === 'chute' ? 8 : 2;
+      this.fovCurrent = damp(this.fovCurrent, targetFov + widen, 10, dt);
+    }
     if (Math.abs(this.camera.fov - this.fovCurrent) > 0.01) {
       this.camera.fov = this.fovCurrent;
       this.camera.updateProjectionMatrix();

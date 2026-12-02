@@ -55,18 +55,26 @@ export class PlayerBody {
     ch.root.visible = show;
     if (!show) return;
     const a = this.actor;
+    const ad = g.airdrop;
+    const inserting = !!ad?.active && ad.phase !== 'landing';
     // Stand the body a little behind the eye so looking straight down frames the feet, not the
     // chest (and the clipped edge never comes near the near plane).
     const back = 0.1;
     a.position.set(p.position.x + Math.sin(p.yaw) * back, p.position.y, p.position.z + Math.cos(p.yaw) * back);
-    a.velocity.set(p.velocity.x, 0, p.velocity.z);
+    if (inserting) a.velocity.set(0, 0, 0);
+    else a.velocity.set(p.velocity.x, 0, p.velocity.z);
     a.yaw = p.yaw;
     a.pitch = 0;
-    this.crouch = damp(this.crouch, p.crouching || p.sliding || p.mantle ? 1 : 0, 10, dt);
-    a.crouch = this.crouch;
+    this.crouch = damp(this.crouch, inserting || p.crouching || p.sliding || p.mantle ? 1 : 0, 10, dt);
+    a.crouch = inserting ? 0 : this.crouch;
+    // Airborne pose: the character rig's jump layer gives a spread, unsupported silhouette. A
+    // parachuting soldier also keeps both arms away from the weapon while the canopy is out.
+    a.jumpY = inserting ? 0.18 : 0;
+    a.aimUp = !inserting;
     a.weapon = g.currentWeapon;
-    // Upper-body cut: just below the collarbones, following crouch/slide eye height.
-    this.clipY.value = p.position.y + p.eyeHeight.x - 0.48;
+    // During insertion the FULL body is visible (boarding view / third-person skydive); the normal
+    // first-person chest clip returns only after touchdown.
+    this.clipY.value = inserting ? 1e9 : p.position.y + p.eyeHeight.x - 0.48;
     ch.update(dt, a);
   }
 }

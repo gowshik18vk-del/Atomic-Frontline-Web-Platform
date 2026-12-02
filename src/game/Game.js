@@ -880,6 +880,9 @@ export class Game {
     const cursorUp = this.virtualCursor?.active === true;
 
     if (live) {
+      // Insertion first: aircraft/descent write velocity + position before the player controller
+      // integrates them, so steering takes effect on the same frame and the camera sees fresh state.
+      this.airdrop?.update(dt);
       this.match.update(dt);
       const w = this.currentWeapon;
       if (p.alive) {
@@ -915,16 +918,24 @@ export class Game {
           leanLeft: inp.is('leanLeft'),
           leanRight: inp.is('leanRight'),
         };
-        if (cmd.jumpPressed && this.airdrop?.active && !this.airdrop.parachuteDeployed) {
-          this.airdrop.deployParachute();
+        const ad = this.airdrop;
+        if (cmd.jumpPressed && ad?.active) {
+          if (ad.phase === 'aircraft') ad.jump();
+          else if (ad.phase === 'freefall') ad.deployParachute();
         }
         if (s.toggleAds && inp.justPressed('aim')) this._adsToggle = !this._adsToggle;
         if (s.holdCrouch && inp.justReleased('crouch') && p.crouching && !p.sliding && p.canStand()) p.crouching = false;
-        p.update(dt, cmd, w);
-        p.regen(dt);
-        if (inp.justPressed('medkit')) this.inventorySystem?.startUse('medkit');
-        if (inp.justPressed('bandage')) this.inventorySystem?.startUse('bandage');
-        if (inp.justPressed('armor')) this.inventorySystem?.startUse('armor');
+        // Aboard the aircraft Airdrop owns the player's transform; normal controller movement is
+        // suppressed until JUMP, after which the existing BR controller is used unchanged.
+        if (!ad || ad.phase !== 'aircraft') {
+          p.update(dt, cmd, w);
+          p.regen(dt);
+        }
+        if (!ad?.active) {
+          if (inp.justPressed('medkit')) this.inventorySystem?.startUse('medkit');
+          if (inp.justPressed('bandage')) this.inventorySystem?.startUse('bandage');
+          if (inp.justPressed('armor')) this.inventorySystem?.startUse('armor');
+        }
         if (inp.justPressed('map')) this.hud?.toggleTacticalMap?.();
         if (p.health < 35) {
           this._hb = (this._hb ?? 0) - dt;
@@ -957,14 +968,16 @@ export class Game {
           }
         }
         if (inp.down.has('Mouse1') && inp.pressed.has('Mouse1') && w.stats.variable) w.toggleZoom();
+        const deploying = !!this.airdrop?.active;
         const winput = {
           // Block fire AND aim while holstering: the old weapon is put in the cancellable 'equip' state, so holding
           // fire/aim would otherwise flip it back to idle and shoot / ADS from a gun that is being lowered.
           // The virtual cursor also blocks both, so clicking a HUD button never fires the weapon.
-          fire: !cursorUp && !this.match.clashBuying && inp.is('fire'), firePressed: !cursorUp && !this.match.clashBuying && inp.justPressed('fire'),
-          aim: !cursorUp && cmd.aim && !p.mantle && !this.viewmodel.holstering,
-          sprinting: p.sprinting || !!p.mantle, reloadPressed: inp.justPressed('reload'), mantling: !!p.mantle,
-          canFire: !p.mantle && p.spawnProtect <= 1.3 && !this.viewmodel.holstering,
+          // Weapons stay holstered for the whole insertion; they come back automatically on landing.
+          fire: !deploying && !cursorUp && !this.match.clashBuying && inp.is('fire'), firePressed: !deploying && !cursorUp && !this.match.clashBuying && inp.justPressed('fire'),
+          aim: !deploying && !cursorUp && cmd.aim && !p.mantle && !this.viewmodel.holstering,
+          sprinting: p.sprinting || !!p.mantle, reloadPressed: !deploying && inp.justPressed('reload'), mantling: !!p.mantle,
+          canFire: !deploying && !p.mantle && p.spawnProtect <= 1.3 && !this.viewmodel.holstering,
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
         };
         if (winput.firePressed && p.spawnProtect > 0) p.spawnProtect = 0; // firing cancels spawn protection
@@ -1014,14 +1027,14 @@ export class Game {
       this.cinematicOverview.update(dt);
       if (this.viewmodel?.holder) this.viewmodel.holder.visible = false;
     } else {
-      this.fpcam.update(dt, p, this.currentWeapon);
+      const deployView = this.airdrop?.getView?.() || null;
+      this.fpcam.update(dt, p, this.currentWeapon, deployView);
       this.renderer.camera.updateMatrixWorld();
-      this.viewmodel.holder.visible = p.alive && this.started;
-      this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: cursorUp ? { x: 0, y: 0, wheel: 0 } : m, fpcam: this.fpcam });
+      this.viewmodel.holder.visible = p.alive && this.started && !deployView;
+      this.viewmodel.update(dt, { weapon: this.currentWeapon, player: p, mouse: cursorUp || deployView ? { x: 0, y: 0, wheel: 0 } : m, fpcam: this.fpcam });
     }
     this.audio.updateListener(this.renderer.camera);
     this.effects.update(dt, this.renderer.camera);
-    this.airdrop?.update(dt);
     this.lobby?.update(dt);
     this.ambience?.update(dt);
     this.pvs?.update();

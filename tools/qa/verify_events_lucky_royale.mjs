@@ -81,13 +81,21 @@ page.on('pageerror', (err) => {
   console.error('PAGE CRASH/ERROR:', err.message);
 });
 
-// Configure guest profile with starter tokens
+// Configure guest profile with starter tokens.
+// The save key is `atomicfrontline.progression.v1.<accountId>` (SAVE_PREFIX + account id in
+// src/game/Progression.js). The old `atomicfrontline.progression.local` key was never read by the
+// game, so the "starter tokens" this script configured never existed — the run only passed because
+// the guest bootstrap granted 200 tokens.
 await page.addInitScript(() => {
   try {
     localStorage.clear();
     localStorage.setItem('atomicfrontline.guestMode', 'true');
     localStorage.setItem('atomicfrontline.callsign', 'Viper_Recon');
-    localStorage.setItem('atomicfrontline.progression.local', JSON.stringify({ eventTokens: 300, ruby: 250 }));
+    const guestUid = localStorage.getItem('atomicfrontline.guestUid') || 'guest_qa';
+    localStorage.setItem('atomicfrontline.guestUid', guestUid);
+    localStorage.setItem(`atomicfrontline.progression.v1.${guestUid}`, JSON.stringify({
+      eventTokens: 300, ruby: 250, starterTokensGranted: true, walletSeeded: true,
+    }));
   } catch (e) {
     console.error('Init script error:', e);
   }

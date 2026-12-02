@@ -131,38 +131,88 @@ export async function loadPlayerProfile(uid) {
       setTimeout(() => reject(new Error('FIRESTORE_TIMEOUT')), 3000)
     );
     const snapshot = await Promise.race([fetchPromise, timeoutPromise]);
-    return snapshot.exists() ? snapshot.data() : null;
+    if (!snapshot.exists()) return null;
+    const data = snapshot.data();
+    // The security rules only accept the canonical lower-case nickname, so the stored document
+    // cannot carry the casing the player signed in with. Re-attach the display name that was
+    // cached locally at sign-in so the operator tag keeps its original spelling.
+    let cached = null;
+    try { cached = JSON.parse(localStorage.getItem('atomicfrontline.profile.' + uid) || 'null'); } catch { /* storage unavailable */ }
+    return {
+      ...data,
+      nickname: cached?.nickname || data.nickname,
+      name: cached?.name || data.name || data.nickname,
+    };
   } catch (err) {
     console.warn('loadPlayerProfile warning (Firestore offline, disabled or timed out):', err?.message || err);
     return null;
   }
 }
 
+/**
+ * Write /players/{uid} and its /nicknames/{nicknameLower} reservation in ONE transaction.
+ *
+ * `firestore.rules` accepts a player create only when
+ *   - the document contains exactly the allow-listed keys (there is NO `name` key),
+ *   - `nicknameLower` is present and equals the (lower-case) `nickname`,
+ *   - the nickname reservation exists and is owned by the same uid — the rules read it with
+ *     `getAfter()`, so the reservation and the profile must be written together,
+ *   - `createdAt` / `lastLoginAt` are timestamps and the stats fields are numbers.
+ *
+ * The previous implementation wrote a `name` key, omitted `nicknameLower` and never reserved the
+ * nickname, so EVERY create was rejected with PERMISSION_DENIED. The error was swallowed, so
+ * /players/{uid} never existed and every later `updateDoc` (login time, settings, career) failed
+ * with NOT_FOUND.
+ */
+async function writePlayerProfile(user, nickname, avatar, settings, stats = {}) {
+  const lower = String(nickname || '').toLowerCase();
+  const playerRef = doc(db, 'players', user.uid);
+  const nickRef = doc(db, 'nicknames', lower);
+  let safeSettings = {};
+  try { safeSettings = serializePlayerSettings(settings || {}); } catch { safeSettings = {}; }
+  const data = {
+    uid: user.uid,
+    nickname: lower,
+    nicknameLower: lower,
+    avatar: AVATARS.some((item) => item.id === avatar) ? avatar : 'recon',
+    playerId: user.uid,
+    createdAt: serverTimestamp(),
+    lastLoginAt: serverTimestamp(),
+    level: Math.max(1, Math.floor(Number(stats.level) || 1)),
+    experience: Math.max(0, Math.floor(Number(stats.experience) || 0)),
+    totalMatches: Math.max(0, Math.floor(Number(stats.totalMatches) || 0)),
+    wins: Math.max(0, Math.floor(Number(stats.wins) || 0)),
+    kills: Math.max(0, Math.floor(Number(stats.kills) || 0)),
+    deaths: Math.max(0, Math.floor(Number(stats.deaths) || 0)),
+    settings: safeSettings,
+  };
+  const email = user.email || stats.email || '';
+  const photoURL = user.photoURL || stats.photoURL || '';
+  if (email) data.email = email;
+  if (photoURL) data.photoURL = photoURL;
+  return runTransaction(db, async (transaction) => {
+    const [playerSnapshot, nickSnapshot] = await Promise.all([
+      transaction.get(playerRef).catch(() => ({ exists: () => false })),
+      transaction.get(nickRef).catch(() => ({ exists: () => false }))
+    ]);
+    // Never overwrite an existing profile: the update rule forbids changing createdAt.
+    if (playerSnapshot.exists()) return playerSnapshot.data();
+    if (nickSnapshot.exists()) throw new Error('NICKNAME_TAKEN');
+    transaction.set(nickRef, { uid: user.uid, nickname: lower, nicknameLower: lower });
+    transaction.set(playerRef, data);
+    return data;
+  });
+}
+
 export async function createPlayerProfileSafe(user, profile) {
   if (!db || !user?.uid) return profile;
   try {
-    const playerRef = doc(db, 'players', user.uid);
-    const data = {
-      uid: user.uid,
-      nickname: profile.nickname || 'OPERATOR',
-      name: profile.name || profile.nickname || 'OPERATOR',
-      email: user.email || profile.email || '',
-      photoURL: user.photoURL || profile.photoURL || '',
-      avatar: profile.avatar || 'recon',
-      playerId: user.uid,
-      createdAt: serverTimestamp(),
-      lastLoginAt: serverTimestamp(),
-      level: Number(profile.level) || 1,
-      experience: Number(profile.experience) || 0,
-      totalMatches: Number(profile.totalMatches) || 0,
-      wins: Number(profile.wins) || 0,
-      kills: Number(profile.kills) || 0,
-      deaths: Number(profile.deaths) || 0,
-      settings: profile.settings || {},
-    };
-    const { setDoc } = await import('firebase/firestore');
-    await setDoc(playerRef, data, { merge: true });
-    return { ...profile, ...data };
+    const display = String(profile.nickname || profile.name || '').replace(/[^A-Za-z0-9_]/g, '').slice(0, 16);
+    // The rules only accept ^[a-z0-9_]{3,16}$, so the fallback has to be sanitised too.
+    const fallback = `soldier_${String(user.uid).replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toLowerCase() || 'x'}`;
+    const nickname = (display.length >= 3 ? display : fallback).toLowerCase();
+    const saved = await writePlayerProfile(user, nickname, profile.avatar, profile.settings, profile);
+    return { ...profile, ...saved, nickname: profile.nickname || nickname, name: profile.name || profile.nickname || nickname };
   } catch (err) {
     console.warn('createPlayerProfileSafe non-blocking warning:', err?.message || err);
     return profile;
@@ -198,26 +248,10 @@ export async function createPlayerProfile(user, nickname, avatar, settings) {
   if (!db || !user?.uid) return fallbackProfile;
 
   try {
-    const playerRef = doc(db, 'players', user.uid);
-    const nickRef = doc(db, 'nicknames', normalized.toLowerCase());
-    const saved = await runTransaction(db, async (transaction) => {
-      const [playerSnapshot, nickSnapshot] = await Promise.all([
-        transaction.get(playerRef).catch(() => ({ exists: () => false })),
-        transaction.get(nickRef).catch(() => ({ exists: () => false }))
-      ]);
-      if (playerSnapshot.exists()) return playerSnapshot.data();
-      if (nickSnapshot.exists()) throw new Error('That nickname is taken. Choose another one.');
-      const data = {
-        ...fallbackProfile,
-        createdAt: serverTimestamp(),
-        lastLoginAt: serverTimestamp(),
-      };
-      transaction.set(nickRef, { uid: user.uid, nickname: normalized, nicknameLower: normalized.toLowerCase() });
-      transaction.set(playerRef, data);
-      return data;
-    });
-    return saved;
+    const saved = await writePlayerProfile(user, normalized, avatar, settings, {});
+    return { ...fallbackProfile, ...saved, nickname: normalized, name: normalized };
   } catch (err) {
+    if (err?.message === 'NICKNAME_TAKEN') throw new Error('That nickname is taken. Choose another one.');
     console.warn('createPlayerProfile transaction skipped, saving safe profile:', err?.message || err);
     return fallbackProfile;
   }

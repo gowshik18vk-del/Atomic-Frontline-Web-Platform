@@ -168,17 +168,277 @@ try {
       : pass('completed mission cannot be claimed twice', JSON.stringify(mission));
   }
 
+  // ---------------------------------------------------------------- BUG: sign-in wiped the wallet
+  // The cloud profile only ever holds the defaults written at profile creation (ruby: 1000,
+  // pity: 0, no equippedOutfit). Copying those fields over the local state erased every Ruby the
+  // player had earned, reset the Lucky Meter and unequipped the outfit on every sign-in.
+  const wallet = await page.evaluate(() => {
+    const p = window.__game.menu.progression;
+    const saved = JSON.parse(JSON.stringify(p.data));
+    const result = {};
+
+    // 1. A signed-in player keeps the wallet they earned locally.
+    p.data.ruby = 4321;
+    p.data.pity = 5;
+    p.data.walletSeeded = true;
+    p.data.ownedOutfits = ['nightglass_recon'];
+    p.data.equippedOutfit = 'nightglass_recon';
+    p.adoptCloudWallet({ ruby: 1000, pity: 0 });
+    result.afterSignIn = { ruby: p.data.ruby, pity: p.data.pity, outfit: p.data.equippedOutfit };
+
+    // 2. A brand-new account is seeded from the cloud profile exactly once.
+    p.data.walletSeeded = false;
+    p.data.ruby = 0;
+    p.adoptCloudWallet({ ruby: 1000, pity: 0 });
+    result.seededRuby = p.data.ruby;
+    p.data.ruby = 5000;
+    p.adoptCloudWallet({ ruby: 1000, pity: 0 });
+    result.rubyAfterSecondSignIn = p.data.ruby;
+
+    // 3. A cloud outfit the player does not own must not be equipped.
+    p.data.ownedOutfits = [];
+    p.data.equippedOutfit = null;
+    p.adoptCloudWallet({ ruby: 1000, pity: 0, equippedOutfit: 'nightglass_recon' });
+    result.unownedCloudOutfit = p.data.equippedOutfit;
+
+    p.data = saved;
+    p._save();
+    return result;
+  });
+  wallet.afterSignIn?.ruby === 4321 && wallet.afterSignIn?.pity === 5 && wallet.afterSignIn?.outfit === 'nightglass_recon'
+    ? pass('signing in keeps the locally earned wallet (ruby / pity / outfit)', JSON.stringify(wallet.afterSignIn))
+    : fail('signing in keeps the locally earned wallet', JSON.stringify(wallet));
+  wallet.seededRuby === 1000 && wallet.rubyAfterSecondSignIn === 5000
+    ? pass('cloud wallet seeds a new account once and never clobbers it afterwards', JSON.stringify(wallet))
+    : fail('cloud wallet seeds a new account once', JSON.stringify(wallet));
+  wallet.unownedCloudOutfit === null
+    ? pass('cloud outfit that is not owned is not equipped', JSON.stringify({ outfit: wallet.unownedCloudOutfit }))
+    : fail('cloud outfit that is not owned is not equipped', JSON.stringify(wallet));
+
+  // ---------------------------------------------------------------- BUG: daily requisition unclaimable
+  // setAccount() used to call recordDailyLogin(), which set lastLogin = today. The Events tab's
+  // CLAIM button is driven by canClaimDailyLogin(), so it was permanently disabled and the reward
+  // was granted silently (with no toast) instead of being announced.
+  const claimable = await page.evaluate(() => {
+    const p = window.__game.menu.progression;
+    const original = p.accountId;
+    const temp = `probe_claim_${Date.now()}`;
+    const returned = p.setAccount(temp);
+    const canClaim = p.canClaimDailyLogin();
+    const lastLogin = p.data.lastLogin;
+    p.setAccount(original);
+    localStorage.removeItem(`atomicfrontline.progression.v1.${temp}`);
+    return { returned, canClaim, lastLogin, restored: p.accountId };
+  });
+  claimable.canClaim === true && claimable.returned === null
+    ? pass('a fresh account can claim the daily requisition', JSON.stringify(claimable))
+    : fail('a fresh account can claim the daily requisition', JSON.stringify(claimable));
+
+  // The CLAIM button in the Events tab must be enabled for a fresh account.
+  const claimUi = await page.evaluate(async () => {
+    const menu = window.__game.menu;
+    const p = menu.progression;
+    const original = p.accountId;
+    const temp = `probe_claimui_${Date.now()}`;
+    p.setAccount(temp);
+    menu.action('home');
+    menu.eventsTab = 'requisition';
+    menu.action('events');
+    await new Promise((r) => setTimeout(r, 700));
+    const btn = document.querySelector('[data-claim-daily]');
+    const state = { found: !!btn, disabled: btn ? btn.disabled : null, label: btn ? btn.textContent.trim() : null };
+    p.setAccount(original);
+    localStorage.removeItem(`atomicfrontline.progression.v1.${temp}`);
+    menu.eventsTab = 'draw';
+    return state;
+  });
+  claimUi.found && claimUi.disabled === false
+    ? pass('the Events tab CLAIM button is enabled for a fresh account', JSON.stringify(claimUi))
+    : fail('the Events tab CLAIM button is enabled for a fresh account', JSON.stringify(claimUi));
+
+  // ---------------------------------------------------------------- BUG: rollover destroyed an unclaimed objective
+  // refreshEventPeriods() reset every objective at the period boundary, so a mission that was
+  // finished but not yet claimed lost its progress (and its token) overnight.
+  const rollover = await page.evaluate(() => {
+    const p = window.__game.menu.progression;
+    const saved = JSON.parse(JSON.stringify(p.data));
+    // 999 is above every objective target (the highest is 15), so `progress >= target` holds.
+    p.data.eventMissions['daily-contact'].progress = 999;
+    p.data.eventMissions['daily-contact'].claimed = false;
+    p.data.eventMissions['weekly-victories'].progress = 999;
+    p.data.eventMissions['weekly-victories'].claimed = false;
+    // Pretend the last refresh happened in the previous period -> the next call is a rollover.
+    p.data.eventDailyKey = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+    const d = new Date();
+    const monday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+    monday.setUTCDate(monday.getUTCDate() - ((monday.getUTCDay() + 6) % 7));
+    monday.setUTCDate(monday.getUTCDate() - 7);
+    p.data.eventWeeklyKey = monday.toISOString().slice(0, 10);
+    p.refreshEventPeriods(Date.now());
+    const after = {
+      daily: { ...p.data.eventMissions['daily-contact'] },
+      weekly: { ...p.data.eventMissions['weekly-victories'] },
+    };
+    p.data = saved;
+    p._save();
+    return after;
+  });
+  rollover.daily?.progress >= 3 && !rollover.daily?.claimed
+    && rollover.weekly?.progress >= 2 && !rollover.weekly?.claimed
+    ? pass('a completed-but-unclaimed objective survives the period rollover', JSON.stringify(rollover))
+    : fail('a completed-but-unclaimed objective survives the period rollover', JSON.stringify(rollover));
+
+  // ---------------------------------------------------------------- BUG: Lucky Meter stuck at 7/7
+  // Once every cosmetic is owned the guarantee can never be honoured, but the meter stayed
+  // pinned at 7/7 and the UI kept advertising a guarantee.
+  const pity = await page.evaluate(() => {
+    const p = window.__game.menu.progression;
+    const saved = JSON.parse(JSON.stringify(p.data));
+    p.data.ownedSkins = ['ironveil_ak', 'redline_ak', 'longwatch_awm'];
+    p.data.ownedOutfits = ['nightglass_recon'];
+    p.data.ownedCosmetics = ['steelwall_banner', 'lastlight_emote'];
+    const remaining = p.cosmeticsRemaining();
+    p.data.pity = 7;
+    p.data.eventTokens = 30;
+    const res = p.spin(() => 0);
+    const pityAfter = p.data.pity;
+    p.data = saved;
+    p._save();
+    return { remaining, pityAfter, prizeType: res?.prize?.type, error: res?.error || null };
+  });
+  pity.remaining === false && pity.pityAfter === 0 && !pity.error
+    ? pass('the Lucky Meter retires when the cosmetic pool is exhausted', JSON.stringify(pity))
+    : fail('the Lucky Meter retires when the cosmetic pool is exhausted', JSON.stringify(pity));
+
+  // ---------------------------------------------------------------- BUG: a bad RNG voided the spin
+  // spin() indexed past the end of `eligible` with a NaN roll and threw AFTER deducting the
+  // tokens but BEFORE saving: the player lost 3 tokens, got no prize and no feedback.
+  const nanRoll = await page.evaluate(() => {
+    const p = window.__game.menu.progression;
+    const saved = JSON.parse(JSON.stringify(p.data));
+    p.data.eventTokens = 30;
+    let err = null;
+    let res = null;
+    try { res = p.spin(() => NaN); } catch (e) { err = String(e); }
+    const out = {
+      err,
+      tokens: p.data.eventTokens,
+      hasPrize: !!(res && res.prize),
+      sectorIndex: res?.sectorIndex ?? null,
+      spins: p.data.totalSpins,
+    };
+    p.data = saved;
+    p._save();
+    return out;
+  });
+  !nanRoll.err && nanRoll.hasPrize && nanRoll.tokens === 27
+    ? pass('a NaN roll awards a prize and charges exactly one spin', JSON.stringify(nanRoll))
+    : fail('a NaN roll awards a prize and charges exactly one spin', JSON.stringify(nanRoll));
+
+  // The same thing through the real button handler: no unhandled rejection, flag cleared.
+  const nanUi = await page.evaluate(async () => {
+    const menu = window.__game.menu;
+    const p = menu.progression;
+    const saved = JSON.parse(JSON.stringify(p.data));
+    p.data.eventTokens = 30;
+    const originalRandom = Math.random;
+    Math.random = () => NaN;
+    let err = null;
+    try { await menu._triggerLuckySpin(); } catch (e) { err = String(e); }
+    Math.random = originalRandom;
+    const out = { err, isSpinning: menu._isSpinning, tokens: p.data.eventTokens };
+    p.data = saved;
+    p._save();
+    return out;
+  });
+  !nanUi.err && nanUi.isSpinning === false && nanUi.tokens === 27
+    ? pass('the spin button survives a NaN roll (no crash, no lost tokens)', JSON.stringify(nanUi))
+    : fail('the spin button survives a NaN roll', JSON.stringify(nanUi));
+
+  // ---------------------------------------------------------------- BUG: the match reward was credited 2.5 s late
+  // main.js credited the reward from the 2.5 s death-animation timer, so reloading the page
+  // inside that window lost the reward entirely and a new match started inside the window was
+  // credited with the previous match's result.
+  const rewardTiming = await page.evaluate(async () => {
+    const menu = window.__game.menu;
+    const p = menu.progression;
+    const saved = JSON.parse(JSON.stringify(p.data));
+    const before = p.data.ruby;
+    menu.creditMatchReward({ won: 'VICTORY', kills: 2, score: 400 });
+    const immediate = p.data.ruby - before;
+    // Crediting the same result a second time must be impossible: creditMatchReward is called
+    // once per match end, but the card must never add the reward on top of it.
+    const cardBefore = p.data.ruby;
+    menu.showEnd({ won: 'VICTORY', kills: 2, score: 400 }, { ruby: immediate });
+    const afterCard = p.data.ruby - cardBefore;
+    document.querySelectorAll('.match-end-overlay').forEach((n) => n.remove());
+    p.data = saved;
+    p._save();
+    return { immediate, afterCard };
+  });
+  rewardTiming.immediate > 0 && rewardTiming.afterCard === 0
+    ? pass('the match reward is credited immediately and only once', JSON.stringify(rewardTiming))
+    : fail('the match reward is credited immediately and only once', JSON.stringify(rewardTiming));
+
+  // ---------------------------------------------------------------- BUG: the wheel snapped back to 0° on re-render
+  const wheelRotation = await page.evaluate(async () => {
+    const menu = window.__game.menu;
+    menu._wheelCurrentRotation = 6 * 360 + 144;
+    menu.eventsTab = 'draw';
+    menu.page = 'events';
+    // renderPage() re-renders the current page. action('events') would toggle back to 'home'
+    // because the page is already 'events'.
+    menu.renderPage();
+    await new Promise((r) => setTimeout(r, 700));
+    const wheel = document.querySelector('.lucky-royale-wheel-svg');
+    const transform = wheel?.style.transform || '';
+    // Re-render once more and make sure the rotation survives.
+    menu.renderPage();
+    await new Promise((r) => setTimeout(r, 400));
+    const wheel2 = document.querySelector('.lucky-royale-wheel-svg');
+    const transform2 = wheel2?.style.transform || '';
+    const out = { found: !!wheel2, transform, transform2 };
+    menu._wheelCurrentRotation = 0;
+    return out;
+  });
+  wheelRotation.found && /rotate\(\s*2304deg\s*\)/.test(wheelRotation.transform2) && wheelRotation.transform2 === wheelRotation.transform
+    ? pass('the wheel keeps its rotation when the page is re-rendered', JSON.stringify(wheelRotation))
+    : fail('the wheel keeps its rotation when the page is re-rendered', JSON.stringify(wheelRotation));
+
+  // ---------------------------------------------------------------- BUG: the lobby event tiles fired twice
+  // The lobby's MISSIONS / EVENTS shortcuts carry both data-act and data-event-tab, so they were
+  // handled by the delegated #menu listener AND by bindPage(): the click sound played twice and
+  // the page was rendered twice per click.
+  const tileBinding = await page.evaluate(async () => {
+    const menu = window.__game.menu;
+    menu.action('home');
+    await new Promise((r) => setTimeout(r, 600));
+    const tile = document.querySelector('#menu [data-act="events"][data-event-tab]');
+    if (!tile) return { found: false };
+    let sounds = 0;
+    const original = menu.game.audio.ui;
+    menu.game.audio.ui = (name) => { if (name === 'click') sounds++; return original?.call(menu.game.audio, name); };
+    tile.click();
+    await new Promise((r) => setTimeout(r, 500));
+    menu.game.audio.ui = original;
+    return { found: true, sounds, page: menu.page, tab: menu.eventsTab };
+  });
+  tileBinding.found && tileBinding.sounds === 1
+    ? pass('a lobby event tile plays the click sound exactly once', JSON.stringify(tileBinding))
+    : fail('a lobby event tile plays the click sound exactly once', JSON.stringify(tileBinding));
+
   // ---------------------------------------------------------------- bot-filled modes
+  // The checks above navigate to the Events tab; the mode entries live on the home screen.
+  await page.evaluate(() => window.__game.menu.action('home'));
+  await page.waitForTimeout(600);
   for (const mode of ['br-solo', 'br-squad', 'strike-squad']) {
-    const modeName = await page.evaluate((m) => {
-      const acts = [...document.querySelectorAll('#menu [data-act]')].map((b) => b.dataset.act);
-      return acts.includes(m) ? m : null;
-    }, mode);
-    if (!modeName) { console.log(`SKIP mode ${mode} (no menu entry)`); continue; }
+    const modeName = mode;
     const res = await page.evaluate(async (m) => {
       const g = window.__game;
-      g.selectedMap = m === 'strike-squad' ? 'dockyard' : 'ashfall';
-      g.menu.action(m);
+      // The mode buttons are not exposed as [data-act] tiles, so the probe used to skip every
+      // mode with "no menu entry" and this whole section never ran. Start the match through the
+      // same entry point the lobby uses instead.
+      g.startMatch(m, m === 'strike-squad' ? 'dockyard' : 'ashfall');
       await new Promise((r) => setTimeout(r, 4000));
       return {
         started: g.started, state: g.match?.state,

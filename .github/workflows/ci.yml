@@ -28,3 +28,40 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  # The December 2026 audit found that the client could never create its own /players/{uid}
+  # document: the payload violated three separate clauses of firestore.rules, so every cloud
+  # profile write failed with PERMISSION_DENIED and was silently swallowed. This job runs the
+  # rule scenarios against a real Firestore emulator so that cannot regress.
+  firestore-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the Firebase CLI
+        run: npm install --no-save --no-audit --no-fund firebase-tools@13
+
+      - name: Start the Firestore emulator
+        run: |
+          npx firebase emulators:start --only firestore --project atomic-frontline-rules-test > emulator.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sSf http://127.0.0.1:8085/ > /dev/null 2>&1; then echo "emulator is up"; exit 0; fi
+            sleep 2
+          done
+          echo "the Firestore emulator did not start"; cat emulator.log; exit 1
+
+      - name: Run the Firestore rule scenarios
+        run: node tools/qa/firestore_rules_test.mjs

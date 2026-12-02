@@ -343,10 +343,19 @@ async function boot() {
       outcome === 'VICTORY' ? 'ally' : outcome === 'DEFEAT' ? 'enemy' : ''
     );
     game.audio.ui(outcome === 'VICTORY' ? 'streak' : 'medal');
+    // Credit the reward NOW. It used to be credited from the 2.5 s timer below, so reloading the
+    // page during the death animation lost the reward entirely, and a new match started inside
+    // that window was credited with the previous match's result.
+    const payload = typeof result === 'string' ? { won: result } : (result || {});
+    const gained = menu.creditMatchReward(payload);
+    // A new match can start during the death animation. The stale timer must not tear it down.
+    const endToken = {};
+    game.matchEndToken = endToken;
     setTimeout(() => {
+      if (game.matchEndToken !== endToken) return;
       game.started = false;
       game.hud.show(false);
-      menu.showEnd(typeof result === 'string' ? { won: result } : result);
+      menu.showEnd(payload, gained);
     }, 2500);
   };
 

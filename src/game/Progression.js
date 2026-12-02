@@ -105,6 +105,7 @@ function freshState() {
     totalScore: 0,
     eventTokens: 0,
     starterTokensGranted: false,
+    walletSeeded: false,
     ownedCosmetics: [],
     equippedCosmetics: {},
     eventMissions: Object.fromEntries(EVENT_MISSIONS.map((mission) => [mission.id, { progress: 0, claimed: false }])),
@@ -141,6 +142,7 @@ function cleanState(value) {
   // New players get their starter grant from the profile bootstrap, not from a floor here.
   state.eventTokens = Math.max(0, Math.floor(Number(value.eventTokens) || 0));
   state.starterTokensGranted = value.starterTokensGranted === true;
+  state.walletSeeded = value.walletSeeded === true;
   state.ownedCosmetics = Array.isArray(value.ownedCosmetics) ? [...new Set(value.ownedCosmetics.filter((id) => EVENT_COSMETICS[id]))] : [];
   state.equippedCosmetics = {};
   for (const cosmetic of Object.values(EVENT_COSMETICS)) {
@@ -182,28 +184,39 @@ export class Progression {
     this.accountId = String(accountId || 'guest').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100);
     this.data = this._load(this.accountId);
     this.refreshEventPeriods();
-    return this.recordDailyLogin();
+    // The daily requisition is NOT granted here. It used to be, which made the Events tab's
+    // CLAIM button permanently disabled ("already claimed") and handed guests their reward with
+    // no toast at all. The player now claims it from the Events tab, where the reward is announced.
+    return null;
   }
 
   refreshEventPeriods(now = Date.now()) {
     let changed = false;
+    // A completed-but-unclaimed objective must survive the period rollover. Resetting it wiped the
+    // player's reward with no warning: finish the daily mission at 23:59 and do not press CLAIM
+    // before midnight, and the objective (and its token) were gone.
+    const roll = (mission) => {
+      if (!mission) return;
+      if (mission.claimed || mission.progress < mission.target) {
+        mission.progress = 0;
+        mission.claimed = false;
+        changed = true;
+      }
+    };
     if (!this.data.eventSeasonStart) { this.data.eventSeasonStart = now; changed = true; }
     else if (now >= this.data.eventSeasonStart + EVENT_SEASON_MS) {
       this.data.eventSeasonStart += Math.floor((now - this.data.eventSeasonStart) / EVENT_SEASON_MS) * EVENT_SEASON_MS;
-      const mission = this.data.eventMissions['shadow-strike'];
-      mission.progress = 0; mission.claimed = false; changed = true;
+      roll(this.data.eventMissions['shadow-strike']);
     }
     const today = dayKey(new Date(now));
     if (this.data.eventDailyKey !== today) {
       this.data.eventDailyKey = today;
-      const mission = this.data.eventMissions['daily-contact'];
-      mission.progress = 0; mission.claimed = false; changed = true;
+      roll(this.data.eventMissions['daily-contact']);
     }
     const week = weekKey(new Date(now));
     if (this.data.eventWeeklyKey !== week) {
       this.data.eventWeeklyKey = week;
-      const mission = this.data.eventMissions['weekly-victories'];
-      mission.progress = 0; mission.claimed = false; changed = true;
+      roll(this.data.eventMissions['weekly-victories']);
     }
     if (changed) this._save();
     return { seasonEndsAt: this.data.eventSeasonStart + EVENT_SEASON_MS, nextDailyAt: Date.parse(`${today}T00:00:00.000Z`) + 86400000, nextWeeklyAt: Date.parse(`${week}T00:00:00.000Z`) + 7 * 86400000 };
@@ -328,16 +341,26 @@ export class Progression {
     return { type: 'cosmetic', id };
   }
 
+  /**
+   * True while at least one cosmetic on the wheel is still unowned. When it is false there is
+   * nothing left for the Lucky Meter to guarantee, and the counter must not stay pinned at 7/7
+   * advertising a guarantee that can never be cashed in.
+   */
+  cosmeticsRemaining() {
+    return EVENT_WHEEL_SECTORS.some((sector) => {
+      if (!['skin', 'outfit', 'cosmetic'].includes(sector.type)) return false;
+      return sector.type === 'skin' ? !this.data.ownedSkins.includes(sector.id)
+        : sector.type === 'outfit' ? !this.data.ownedOutfits.includes(sector.id)
+          : !this.data.ownedCosmetics.includes(sector.id);
+    });
+  }
+
   spin(random = Math.random) {
     this.refreshEventPeriods();
     if (this.data.eventTokens < EVENT_SPIN_COST) return { error: `Earn ${EVENT_SPIN_COST} event tokens before spinning.` };
 
     this.data.eventTokens -= EVENT_SPIN_COST;
-    const cosmeticsRemain = EVENT_WHEEL_SECTORS.some((sector) =>
-      ['skin', 'outfit', 'cosmetic'].includes(sector.type) &&
-      !(sector.type === 'skin' ? this.data.ownedSkins.includes(sector.id)
-        : sector.type === 'outfit' ? this.data.ownedOutfits.includes(sector.id)
-          : this.data.ownedCosmetics.includes(sector.id)));
+    const cosmeticsRemain = this.cosmeticsRemaining();
     const guaranteed = this.data.pity >= 7 && cosmeticsRemain;
     const eligible = EVENT_WHEEL_SECTORS.map((sector, index) => ({ sector, index })).filter(({ sector }) => {
       if (!guaranteed) return true;
@@ -346,7 +369,18 @@ export class Progression {
       if (sector.type === 'cosmetic') return !this.data.ownedCosmetics.includes(sector.id);
       return false;
     });
-    const selected = eligible[Math.min(eligible.length - 1, Math.floor(Math.max(0, Math.min(0.999999, random())) * eligible.length))];
+    // A bad RNG (NaN, negative, or a stubbed server draw) used to index past the end of `eligible`
+    // and throw a TypeError AFTER the token deduction but BEFORE _save(): the player lost 3 tokens,
+    // got no prize and no feedback, and the click handler died with an unhandled rejection.
+    const raw = Number(random());
+    const roll = Number.isFinite(raw) ? Math.max(0, Math.min(0.999999, raw)) : 0;
+    const selected = eligible[Math.min(eligible.length - 1, Math.floor(roll * eligible.length))] || eligible[0];
+    if (!selected) {
+      // Nothing to award: give the tokens back so the spin is never charged for nothing.
+      this.data.eventTokens += EVENT_SPIN_COST;
+      this._save();
+      return { error: 'The Lucky Royale wheel is unavailable right now.', eventTokens: this.data.eventTokens };
+    }
     const { sector, index: sectorIndex } = selected;
     let prize;
     if (sector.type === 'skin') prize = this._grantSkin(sector.id);
@@ -355,10 +389,39 @@ export class Progression {
     else prize = this._grantRuby(sector.amount);
 
     const cosmeticWon = ['skin', 'outfit', 'cosmetic'].includes(prize.type);
-    this.data.pity = cosmeticWon ? 0 : Math.min(7, this.data.pity + 1);
+    // Once every cosmetic is owned the guarantee can never be honoured, so the meter resets instead
+    // of sitting at 7/7 forever.
+    this.data.pity = cosmeticWon || !cosmeticsRemain ? 0 : Math.min(7, this.data.pity + 1);
     this.data.totalSpins++;
     this._save();
     return { prize, sectorIndex, eventTokens: this.data.eventTokens, ruby: this.data.ruby, pity: this.data.pity };
+  }
+
+  /**
+   * Merge the cloud profile into the local wallet.
+   *
+   * The server never writes `ruby` / `pity` back — `firestore.rules` forbids those fields on
+   * `/players/{uid}` and no callable updates them — so `cloudProfile.ruby` is the untouched 1000
+   * from profile creation and `cloudProfile.pity` is always 0. Copying them over the local state
+   * therefore wiped every Ruby the player had earned, reset the Lucky Meter and (via
+   * `equippedOutfit`, which the cloud never sets) unequipped the outfit on every sign-in.
+   *
+   * The local wallet is the source of truth; the cloud only seeds a brand-new account, once.
+   */
+  adoptCloudWallet(cloudProfile = {}) {
+    if (!cloudProfile || typeof cloudProfile !== 'object') return;
+    const cloudRuby = Math.max(0, Math.floor(Number(cloudProfile.ruby) || 0));
+    if (!this.data.walletSeeded) {
+      this.data.ruby = Math.max(this.data.ruby || 0, cloudRuby);
+      this.data.walletSeeded = true;
+    }
+    this.data.pity = Math.max(this.data.pity || 0, Math.min(7, Math.floor(Number(cloudProfile.pity) || 0)));
+    if (cloudProfile.equippedOutfit && this.data.ownedOutfits.includes(cloudProfile.equippedOutfit)) {
+      this.data.equippedOutfit = cloudProfile.equippedOutfit;
+    }
+    if (!this.data.lastFreeSpin && typeof cloudProfile.lastFreeDraw === 'string') {
+      this.data.lastFreeSpin = cloudProfile.lastFreeDraw;
+    }
   }
 
   /**

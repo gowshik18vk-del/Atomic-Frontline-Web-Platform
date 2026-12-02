@@ -1,8 +1,10 @@
 # Atomic Frontline — Bug Audit (December 2026)
 
 Audit of the repository at `origin/main` (`1255599`) plus the uncommitted working tree.
-Every finding below was **reproduced at runtime** with a headless-Chrome Playwright probe, not just
-read from the source.
+Every finding below was **reproduced at runtime** with a headless-Chrome Playwright probe or,
+for the Firestore rules, against a **real Firestore emulator** — not just read from the source.
+
+19 findings: 3 critical, 3 high, 5 medium, 8 low/observational (+1 design observation).
 
 ---
 
@@ -225,9 +227,121 @@ on every session too).
 
 ---
 
+### 5. Every sign-in wiped the player's wallet
+
+**`src/ui/Menu.js` — `_activateProfile()`**
+
+```js
+data.ruby  = Number(cloudProfile.ruby)  || 0;
+data.pity  = Number(cloudProfile.pity)  || 0;
+data.equippedOutfit = data.ownedOutfits.includes(cloudProfile.equippedOutfit) ? … : null;
+data.lastFreeSpin   = cloudProfile.lastFreeDraw || '';
+```
+
+`cloudProfile` is the document written by the `ensurePublicProfile` Cloud Function
+(`functions/index.js:40`). It is created once with `ruby: 1000, pity: 0` and **never written
+again**: `firestore.rules` forbids the client from writing `ruby` / `pity` / `eventTokens` on
+`/players/{uid}` and no callable updates them either. The cloud values are therefore frozen
+defaults.
+
+Copying them over the local state on every sign-in meant:
+
+* **every Ruby the player had earned was deleted** (the local balance was replaced with the
+  frozen 1000),
+* **the Lucky Meter was reset** to 0/7 on every login,
+* **the equipped outfit was unequipped** — the cloud profile never carries `equippedOutfit`, so
+  the ternary always produced `null`,
+* the last free-spin marker was reset.
+
+**Reproduced** (Ruby 4321 and a 5/7 pity meter set locally, then `adoptCloudWallet({ruby:1000,
+pity:0})`): `ruby → 1000`, `pity → 0`, `equippedOutfit → null`.
+
+**Fix** — the local wallet is the source of truth and the cloud only *seeds* a brand-new
+account, once:
+
+```js
+adoptCloudWallet(cloudProfile) {
+  if (!this.data.walletSeeded) {
+    this.data.ruby = Math.max(this.data.ruby || 0, cloudRuby);
+    this.data.walletSeeded = true;
+  }
+  this.data.pity = Math.max(this.data.pity || 0, …);
+  if (cloudProfile.equippedOutfit && this.data.ownedOutfits.includes(cloudProfile.equippedOutfit)) …
+}
+```
+
+The new `walletSeeded` flag is persisted, so the seed happens exactly once per account.
+
+**Regression test**: `tools/qa/event_probe.mjs` (wallet merge assertions).
+
+---
+
+### 6. `/players/{uid}` could never be created — every cloud write was rejected
+
+**`src/auth/firebase.js` — `createPlayerProfileSafe()`, `firestore.rules`**
+
+The rules accept a player create only when
+
+* the document contains **exactly** the allow-listed keys — and there is **no `name` key** in the
+  allow-list, but the client wrote one,
+* `nicknameLower` is present and equals `nickname`,
+* a `/nicknames/{nicknameLower}` reservation owned by the same uid exists and is visible through
+  `getAfter()` — so the reservation and the profile must be written **together**,
+* `createdAt` / `lastLoginAt` are timestamps and the stat fields are numbers.
+
+The client violated three of those rules at once:
+
+| Rule | Client wrote | Result |
+|---|---|---|
+| `keys().hasOnly([…])` (rules L34-37) | `name` | rejected |
+| `nicknameLower == nickname` (rules L41) | *field missing* | rejected |
+| `getAfter(/nicknames/…)` (rules L43) | *no reservation written* | rejected |
+
+`createPlayerProfileSafe()` swallowed the `PERMISSION_DENIED` in a `catch`, so the failure was
+invisible. **/players/{uid} never existed**, which meant every later write failed too:
+`saveLoginTime()`, `savePlayerSettings()` and `savePlayerProgress()` all `updateDoc()` a document
+that was not there and failed with `NOT_FOUND` — again silently.
+
+`createPlayerProfile()` — the only function that did write the nickname reservation — was
+**never called from anywhere**, and it had the same `name`-key problem.
+
+**Verified against a real Firestore emulator** (`tools/qa/firestore_rules_test.mjs`,
+15 scenarios):
+
+```
+PASS  today: createPlayerProfileSafe payload                     [expected=DENY  actual=DENY]
+PASS  today: createPlayerProfile payload (lowercase)              [expected=DENY  actual=DENY]
+PASS  today: createPlayerProfile payload (mixed case)             [expected=DENY  actual=DENY]
+PASS  fixed: transaction create with serverTimestamp (patched client payload)  [expected=ALLOW actual=ALLOW]
+PASS  fixed: cannot create another player's profile               [expected=DENY  actual=DENY]
+PASS  fixed: cannot write ruby / pity / eventTokens               [expected=DENY  actual=DENY]
+PASS  fixed: cannot create a player profile without reserving the nickname    [expected=DENY actual=DENY]
+PASS  fixed: cannot claim a nickname reserved by another player   [expected=DENY  actual=DENY]
+PASS  fixed: owner cannot rename their profile                    [expected=DENY  actual=DENY]
+PASS  fixed: owner cannot add ruby after creation                 [expected=DENY  actual=DENY]
+PASS  fixed: owner can update lastLoginAt / stats                 [expected=ALLOW actual=ALLOW]
+PASS  fixed: owner can read their profile                         [expected=ALLOW actual=ALLOW]
+```
+
+**Fix** — one shared writer, `writePlayerProfile()`, that writes the nickname reservation and
+the profile in a **single transaction**, with a rule-compliant payload (no `name` key,
+`nicknameLower` present, lower-case canonical nickname, timestamps via `serverTimestamp()`), and
+that never overwrites an existing profile (the update rule forbids changing `createdAt`).
+
+The rules themselves were **not** changed: the fix works with the rules that are already
+deployed. The one behaviour the current rules cannot express is a *mixed-case display nickname*
+(`nicknameLower == nickname` is required), so the document stores the canonical lower-case
+nickname and `loadPlayerProfile()` re-attaches the display spelling from the locally cached
+profile.
+
+**Regression test**: `tools/qa/firestore_rules_test.mjs` (15/15 — it now also runs in CI as the
+`firestore-rules` job, against a real Firestore emulator).
+
+---
+
 ## MEDIUM
 
-### 5. The Clash Squad HUD always shows "ROUND 1"
+### 7. The Clash Squad HUD always shows "ROUND 1"
 
 **`src/ui/HUD.js:683`**
 
@@ -244,9 +358,196 @@ The round number lives in `match.clashRound`; `mode.round` was never assigned by
 
 ---
 
+### 8. The daily requisition could never be claimed
+
+**`src/game/Progression.js` — `setAccount()`**
+
+```js
+setAccount(accountId = 'guest') {
+  …
+  return this.recordDailyLogin();   // ← grants the reward and sets lastLogin = today
+}
+```
+
+`recordDailyLogin()` sets `lastLogin` to today, and `canClaimDailyLogin()` is
+`lastLogin !== today`. The Events tab's CLAIM button is driven by `canClaimDailyLogin()`, so it
+was **permanently disabled** — the reward had already been granted behind the player's back, with
+no toast (the guest path never called `showLoginReward()` at all).
+
+**Reproduced**: a fresh account rendered `CLAIM DAY 1 REQUISITION` with `disabled = true`.
+
+**Fix** — `setAccount()` no longer grants the reward; the player claims it from the Events tab,
+where the reward is announced with a toast. The now-dead `showLoginReward()` helper was removed.
+
+**Regression test**: `tools/qa/event_probe.mjs` (claimable-login assertions, incl. the DOM
+`disabled` attribute).
+
+---
+
+### 9. A completed-but-unclaimed objective was destroyed at the period rollover
+
+**`src/game/Progression.js` — `refreshEventPeriods()`**
+
+At 00:00 UTC the daily objective was reset, and on Monday 00:00 UTC the weekly one was:
+
+```js
+mission.progress = 0; mission.claimed = false;
+```
+
+Finish "CONTACT REPORT" (3 eliminations) at 23:59 and do not press CLAIM before midnight, and
+the objective — and the token it was worth — was gone with no warning. The same for the weekly
+mission across a Monday boundary.
+
+**Fix** — an objective is only reset when it has already been claimed or is still incomplete:
+
+```js
+const roll = (mission) => {
+  if (!mission) return;
+  if (mission.claimed || mission.progress < mission.target) {
+    mission.progress = 0; mission.claimed = false; changed = true;
+  }
+};
+```
+
+A completed-but-unclaimed objective now survives the rollover and can still be claimed.
+
+**Regression test**: `tools/qa/event_probe.mjs` (rollover assertion).
+
+---
+
+### 10. The Lucky Meter was stuck at 7/7 forever once the pool was exhausted
+
+**`src/game/Progression.js` — `spin()`, `src/ui/Menu.js` — Events page**
+
+The guarantee is "an unowned cosmetic after 7 currency results". Once the player owns **every**
+cosmetic on the wheel there is nothing left to guarantee, but:
+
+* `spin()` kept the counter at 7 (`this.data.pity = cosmeticWon ? 0 : Math.min(7, pity + 1)`),
+  so the next spin was treated as guaranteed and the eligible list collapsed to the unowned
+  cosmetics — which is empty, leaving `eligible[undefined]`,
+* the UI kept advertising *"Unowned cosmetic guaranteed after 7 currency results"* and showed a
+  full 7/7 bar forever.
+
+**Fix** — a new `Progression.cosmeticsRemaining()` tells the model and the UI that the pool is
+complete. `spin()` resets the meter to 0 when nothing is left to win, and the Events page shows
+`MAXED` with *"All Lucky Royale cosmetics collected"* instead of a guarantee that can never be
+honoured.
+
+**Regression test**: `tools/qa/event_probe.mjs` (pity-meter assertion).
+
+---
+
+### 11. The match reward was credited 2.5 seconds late
+
+**`src/main.js` — `game.onMatchEnd`**
+
+The reward was credited from the timer that waits for the death animation:
+
+```js
+setTimeout(() => { game.started = false; game.hud.show(false); menu.showEnd(result); }, 2500);
+```
+
+`Menu.showEnd()` was the only caller of `Progression.recordMatch()`. Two consequences:
+
+* **Reloading the page inside that 2.5 s window lost the reward entirely** — the match ended, the
+  timer had not fired yet, and the browser went away.
+* **A new match started inside that window was credited with the previous match's result**, and
+  the stale timer then set `game.started = false` and hid the HUD of the *new* match.
+
+**Fix** — the reward is credited the moment the match ends (`Menu.creditMatchReward()`), and the
+delayed UI update is guarded by a token that `Game.startMatch()` invalidates, so a stale timer can
+never tear down a newer match.
+
+**Regression test**: `tools/qa/event_probe.mjs` (reward-timing assertion).
+
+---
+
 ## LOW / OBSERVATIONS
 
-### 6. WebGL sampler/format mismatch warning
+### 12. A bad RNG voided the spin — 3 tokens lost, no prize, no feedback
+
+**`src/game/Progression.js` — `spin()`**
+
+```js
+const selected = eligible[Math.min(eligible.length - 1, Math.floor(Math.max(0, Math.min(0.999999, random())) * eligible.length))];
+const { sector, index: sectorIndex } = selected;   // ← selected can be undefined
+```
+
+`Math.min(0.999999, NaN)` is `NaN`, so `Math.floor(NaN * n)` is `NaN` and `eligible[NaN]` is
+`undefined`. The destructuring then threw a `TypeError` **after** `eventTokens -= EVENT_SPIN_COST`
+but **before** `_save()`: the tokens were gone, no prize was awarded and the click handler died
+with an unhandled rejection and no on-screen feedback.
+
+**Fix** — the roll is clamped to a finite value, an empty eligible list is impossible, and a
+defensive branch refunds the spin instead of throwing:
+
+```js
+const raw = Number(random());
+const roll = Number.isFinite(raw) ? Math.max(0, Math.min(0.999999, raw)) : 0;
+const selected = eligible[Math.min(eligible.length - 1, Math.floor(roll * eligible.length))] || eligible[0];
+if (!selected) { this.data.eventTokens += EVENT_SPIN_COST; this._save(); return { error: … }; }
+```
+
+**Regression test**: `tools/qa/event_probe.mjs` (NaN-roll assertions, model level and through the
+real button handler).
+
+### 13. The wheel snapped back to 0° on every re-render
+
+**`src/ui/Menu.js` — `_renderLuckyWheelSvg()`**
+
+`_wheelCurrentRotation` was kept across renders but only written to the SVG element as an
+inline `transform` **during** a spin. Every re-render replaced the SVG element with a fresh one,
+so the wheel visibly jumped back to 0° — switching tabs, claiming a mission, or any other render
+— and the next spin then jumped to a completely different angle.
+
+**Fix** — the stored rotation is written onto the new element when the SVG is built.
+
+**Regression test**: `tools/qa/event_probe.mjs` (rotation assertion across a re-render).
+
+### 14. The lobby's MISSIONS / EVENTS tiles fired twice
+
+**`src/ui/Menu.js` — the delegated `#menu` listener and `bindPage()`**
+
+The two lobby shortcuts carry **both** `data-act="events"` and `data-event-tab="missions"` /
+`"requisition"`. The delegated listener on `#menu` already selected the tab, played the click
+sound and navigated; `bindPage()` bound a **second** listener to the same buttons. Every click
+therefore played the click sound twice and rendered the page twice.
+
+**Fix** — `bindPage()` only binds the tab buttons that do **not** carry a `data-act` attribute
+(the Events page's own tab strip); the lobby shortcuts are handled exclusively by the delegated
+listener.
+
+**Regression test**: `tools/qa/event_probe.mjs` (click-sound count assertion).
+
+### 15. The Lucky Royale QA script seeded a localStorage key the game never reads
+
+**`tools/qa/verify_events_lucky_royale.mjs`**
+
+```js
+localStorage.setItem('atomicfrontline.progression.local', JSON.stringify({ eventTokens: 300, ruby: 250 }));
+```
+
+The real save key is `atomicfrontline.progression.v1.<accountId>` (`Progression.js:3`,
+`SAVE_PREFIX`). The script's "starter tokens" never existed — the run only passed because the
+guest bootstrap granted 200 tokens. The key is now the real one.
+
+### 16. The bot-mode section of the event probe never ran
+
+**`tools/qa/event_probe.mjs`**
+
+The probe looked for the mode buttons with
+
+```js
+const acts = [...document.querySelectorAll('#menu [data-act]')].map((b) => b.dataset.act);
+return acts.includes(m) ? m : null;      // → always null
+```
+
+but the lobby has **no** `[data-act="br-solo"]` tiles, so every mode was skipped with
+`SKIP mode br-solo (no menu entry)` and the whole section was dead — it was never counted as a
+failure, so the probe still reported "10/10 pass". The probe now starts the modes through
+`Game.startMatch()` (the same entry point the lobby uses) and they really run.
+
+### 17. WebGL sampler/format mismatch warning
 
 The Nov-30 audit (`tools/qa/shots/errors/audit.json`) recorded:
 
@@ -268,12 +569,12 @@ audit and the Round-7 sweep both record it. So the documented fix does not actua
 `docs/PERF.md` overstates the result. Worth a dedicated look; not fixed here because the blit is
 performance-critical and the correct fix needs a real GPU comparison.
 
-### 7. `MODE_ALIASES` doc-comment described behaviour that did not exist
+### 18. `MODE_ALIASES` doc-comment described behaviour that did not exist
 
 The comment said the aliases "map them onto the closest core rule set so deploying never
 dereferences an undefined mode" while the object was empty. Fixed along with #2.
 
-### 8. Dead 10× spin branch in the reward modal
+### 19. Dead 10× spin branch in the reward modal
 
 **`src/ui/Menu.js:1592`** — `_showLuckyRewardModal` still contains a 10-spin grid branch, but the only
 caller passes `{ prize, is10: false }`. In that dead branch a `cosmetic` prize falls through to
@@ -281,6 +582,30 @@ caller passes `{ prize, is10: false }`. In that dead branch a `cosmetic` prize f
 
 **Fixed** — cosmetics now render their real name and count as high-value rewards.
 **Regression test**: `tools/qa/event_probe.mjs` (10/10 pass, incl. a 10-prize grid assertion).
+
+### 20. Two different Lucky Royale economies coexist — the server one is dead code
+
+**`functions/index.js` — `atomicDraw`, `src/services/firebaseServices.js` — `EconomyService.draw`**
+
+The repository contains a server-authoritative draw **and** a completely separate client-side one,
+with different rules:
+
+| | live client wheel (`Progression.spin`) | orphaned server draw (`atomicDraw`) |
+|---|---|---|
+| cost | 3 **event tokens** | 250 **Ruby** |
+| pity threshold | 7 | 9 |
+| outcome table | 10 equal sectors | 1000 buckets (50 % / 30 % / 15 % / …) |
+| storage | `localStorage` | `/users/{uid}` |
+| callers | `Menu._triggerLuckySpin()` | **none** |
+
+`EconomyService.draw` is exported but has no caller, so the server path never runs; the deployed
+wheel is the client one. The two tables cannot be reconciled without re-designing the wheel.
+
+**Not fixed here** — making the server authoritative is a feature change (a new wheel, a token
+ledger on the server, a deployment), not a defect fix, and it cannot be validated in this
+environment (the Cloud Functions are not deployed). It is reported here so the divergence is
+visible; the immediate exploitability is limited because Ruby has no spend sink and the token
+balance only buys spins.
 
 ---
 
@@ -297,7 +622,7 @@ caller passes `{ prize, is10: false }`. In that dead branch a `cosmetic` prize f
 * **Daily-login and mission claims** — both reject a second claim. Correct.
 * **Pity / guarantee mechanic** — after 7 consecutive currency results the next spin is guaranteed an
   unowned cosmetic; duplicates convert to 300 Ruby and correctly do *not* reset the pity counter.
-  Correct.
+  Correct. (The exhausted-pool case was a bug — see #10.)
 * **LocalHUD crosshair / cursor modules** — no regressions; `cursor_test.mjs` 18/18 and
   `hud_editor_test.mjs` 25/25 still pass.
 
@@ -310,7 +635,8 @@ caller passes `{ prize, is10: false }`. In that dead branch a `cosmetic` prize f
 | `tools/qa/check_conflict_markers.mjs` | **PASS** — 0 markers in 227 tracked source files |
 | `tools/qa/mode_flag_leak_test.mjs` | **5/5 pass** |
 | `tools/qa/mode_probe.mjs` | **11/11 pass** |
-| `tools/qa/event_probe.mjs` | **10/10 pass** |
+| `tools/qa/event_probe.mjs` | **28/28 pass** |
+| `tools/qa/firestore_rules_test.mjs` | **15/15 pass** against a real Firestore emulator |
 | `tools/qa/fix_smoke.mjs` | **all pass** (11 checks, no regressions) |
 | `tools/qa/cursor_test.mjs` | **18/18 pass** (no regressions) |
 | `tools/qa/hud_editor_test.mjs` | **25/25 pass** (no regressions) |
@@ -358,8 +684,9 @@ Before the repair the same clone could not even parse `src/main.js`, so none of 
 | File | Covers |
 |---|---|
 | `tools/qa/mode_flag_leak_test.mjs` | Bug #1 — mode flags across 6 consecutive matches |
-| `tools/qa/mode_probe.mjs` | Bugs #2, #5, #6 — wire-mode resolution, bot fill, round lifecycle, HUD round label |
-| `tools/qa/event_probe.mjs` | Bug #4 — token balance persistence, double-spend, claim idempotency, 10× reward grid |
+| `tools/qa/mode_probe.mjs` | Bugs #2, #7 — wire-mode resolution, bot fill, round lifecycle, HUD round label |
+| `tools/qa/event_probe.mjs` | Bugs #4, #5, #8, #9, #10, #11, #12, #13, #14, #16 — token balance, wallet merge, daily claim, mission rollover, pity meter, reward timing, NaN roll, wheel rotation, double-bound tiles, bot modes |
+| `tools/qa/firestore_rules_test.mjs` | Bug #6 — the /players create denial and the patched client payload, against a real Firestore emulator |
 | `tools/qa/check_conflict_markers.mjs` | The published-branch breakage — fails the build on unresolved conflict markers |
 | `tools/qa/clone_boot_test.mjs` | End-to-end proof that a fresh GitHub clone boots and plays correctly |
 | `tools/qa/error_sweep.mjs` | Broad UI/match error sweep — every page, every mode, pause/leave, post-match |

@@ -356,17 +356,19 @@ export class Menu {
     }
     this.operatorProfile = normalized;
     this.pendingSquadCode = new URLSearchParams(location.search).get('squad')?.trim().toUpperCase() || '';
-    const loginReward = this.progression.setAccount(normalized.id);
+    this.progression.setAccount(normalized.id);
     if (cloudProfile) {
-      this.progression.data.ruby = Number(cloudProfile.ruby) || 0;
+      // The cloud profile only ever holds the defaults written at profile creation: `ruby: 1000`,
+      // `pity: 0`, and no `equippedOutfit` at all (firestore.rules forbids the client from writing
+      // ruby/pity and no callable updates them). Copying those fields over the local state wiped
+      // every Ruby the player had earned, reset the Lucky Meter and unequipped the outfit on every
+      // sign-in. adoptCloudWallet() seeds a brand-new account once and then leaves the local wallet
+      // alone.
+      this.progression.adoptCloudWallet(cloudProfile);
       this.progression.data.ownedSkins = [...new Set([...this.progression.data.ownedSkins, ...(Array.isArray(cloudProfile.ownedSkins) ? cloudProfile.ownedSkins : [])])];
       this.progression.data.ownedOutfits = [...new Set([...this.progression.data.ownedOutfits, ...(Array.isArray(cloudProfile.ownedOutfits) ? cloudProfile.ownedOutfits : [])])];
-      this.progression.data.equippedOutfit = this.progression.data.ownedOutfits.includes(cloudProfile.equippedOutfit) ? cloudProfile.equippedOutfit : null;
-      this.progression.data.pity = Number(cloudProfile.pity) || 0;
-      this.progression.data.lastFreeSpin = cloudProfile.lastFreeDraw || '';
       this.progression._save();
     }
-    if (loginReward) this.showLoginReward(loginReward);
     this.authState = 'authenticated';
     this.authMessage = '';
     if (profile.level) this.s.career.xp = Number(profile.experience || this.s.career.xp || 0);
@@ -1248,6 +1250,9 @@ export class Menu {
 
     const today = d.lastLogin === new Date().toISOString().slice(0, 10);
     const canClaimDaily = p.canClaimDailyLogin();
+    // When every Lucky Royale cosmetic is owned the guarantee can never be honoured, so the meter
+    // must not keep advertising it with a permanently full 7/7 bar.
+    const cosmeticPoolExhausted = !p.cosmeticsRemaining();
 
     const rewards7 = [
       { day: 1, name: 'Redline Protocol · KR-47', type: 'skin', perk: 'Epic Finish · 4% Recoil Reduction', icon: 'weapon', color: '#ff4d4d' },
@@ -1325,12 +1330,14 @@ export class Menu {
               <div class="lucky-meter-header">
                 <div>
                   <span class="lucky-meter-title">LUCKY METER</span>
-                  <small>Unowned cosmetic guaranteed after 7 currency results</small>
+                  <small>${cosmeticPoolExhausted
+                    ? 'All Lucky Royale cosmetics collected — every spin now pays Ruby or converts a duplicate.'
+                    : 'Unowned cosmetic guaranteed after 7 currency results'}</small>
                 </div>
-                <strong class="lucky-meter-score">${d.pity || 0} / 7</strong>
+                <strong class="lucky-meter-score">${cosmeticPoolExhausted ? 'MAXED' : `${d.pity || 0} / 7`}</strong>
               </div>
               <div class="lucky-meter-track">
-                <div class="lucky-meter-fill" style="width: ${((d.pity || 0) / 7) * 100}%"></div>
+                <div class="lucky-meter-fill" style="width: ${cosmeticPoolExhausted ? 100 : ((d.pity || 0) / 7) * 100}%"></div>
               </div>
             </div>
 
@@ -1342,7 +1349,7 @@ export class Menu {
                 <span class="btn-spin-text">${this._isSpinning ? 'SPINNING' : 'SPIN FOR REWARDS'}</span>
                 <small class="btn-spin-cost">▣ ${EVENT_SPIN_COST} EARNED TOKENS · ${d.eventTokens} AVAILABLE</small>
               </button>
-              <p class="event-token-note">Complete match missions to earn tokens. Regular spins use equal odds across ten sectors; after seven currency results, the next spin guarantees an unowned cosmetic. Duplicate cosmetics convert to Ruby. No paid spins.</p>
+              <p class="event-token-note">Complete match missions to earn tokens. Regular spins use equal odds across ten sectors; after seven currency results, the next spin guarantees an unowned cosmetic. Duplicate cosmetics convert to Ruby. No paid spins.${cosmeticPoolExhausted ? ' You already own every cosmetic on the wheel, so the Lucky Meter is retired.' : ''}</p>
             </div>
 
             <!-- ODDS & REWARDS PREVIEW -->
@@ -1473,6 +1480,11 @@ export class Menu {
     const sectors = EVENT_WHEEL_SECTORS;
     const cx = 180, cy = 180, r = 168, innerR = 46;
     const anglePerSector = 360 / sectors.length;
+    // The SVG is rebuilt on every render, so the rotation the player last saw has to be written
+    // back onto the new element. Without this the wheel snapped back to 0° whenever the page was
+    // re-rendered (switching tabs, claiming a mission, ...) and the next spin jumped.
+    const rotation = this._wheelCurrentRotation || 0;
+    const rotateStyle = rotation ? ` style="transform: rotate(${rotation}deg);"` : '';
     const colors = ['#c49b55', '#3b5358', '#b85640', '#52656a', '#829092', '#435257', '#72b6c7', '#8c947e', '#c3a36a', '#34454a'];
     let paths = '', labels = '';
     for (let i = 0; i < sectors.length; i++) {
@@ -1499,7 +1511,7 @@ export class Menu {
       const [x,y] = [cx + 173 * Math.cos((j * 18 - 90) * Math.PI / 180), cy + 173 * Math.sin((j * 18 - 90) * Math.PI / 180)];
       studs += `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="2.2" fill="${j % 2 === 0 ? '#d4b15d' : '#ffffff'}"/>`;
     }
-    return `<svg class="lucky-royale-wheel-svg" viewBox="0 0 360 360" width="360" height="360" aria-label="Ten sector earned event reward wheel"><defs><radialGradient id="hubGrad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#2a3339"/><stop offset="85%" stop-color="#14181b"/><stop offset="100%" stop-color="#0b0e10"/></radialGradient><filter id="goldGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3" result="blur"/><feComposite in="SourceGraphic" in2="blur" operator="over"/></filter></defs><circle cx="${cx}" cy="${cy}" r="178" fill="#0d1113" stroke="rgba(201,151,56,.6)" stroke-width="2"/><circle cx="${cx}" cy="${cy}" r="172" fill="#14191c" stroke="#d4b15d" stroke-width="2"/>${studs}<g class="wheel-sectors-group">${paths}</g><g class="wheel-labels-group">${labels}</g><circle cx="${cx}" cy="${cy}" r="46" fill="url(#hubGrad)" stroke="#d4b15d" stroke-width="2.5" filter="url(#goldGlow)"/><circle cx="${cx}" cy="${cy}" r="38" fill="#13171a" stroke="rgba(212,177,93,.4)" stroke-width="1.5"/><text x="${cx}" y="174" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-weight="900" font-size="11" fill="#d4b15d">FIELD</text><text x="${cx}" y="190" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-weight="900" font-size="11" fill="#fff">DRAW</text></svg>`;
+    return `<svg class="lucky-royale-wheel-svg"${rotateStyle} viewBox="0 0 360 360" width="360" height="360" aria-label="Ten sector earned event reward wheel"><defs><radialGradient id="hubGrad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#2a3339"/><stop offset="85%" stop-color="#14181b"/><stop offset="100%" stop-color="#0b0e10"/></radialGradient><filter id="goldGlow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="3" result="blur"/><feComposite in="SourceGraphic" in2="blur" operator="over"/></filter></defs><circle cx="${cx}" cy="${cy}" r="178" fill="#0d1113" stroke="rgba(201,151,56,.6)" stroke-width="2"/><circle cx="${cx}" cy="${cy}" r="172" fill="#14191c" stroke="#d4b15d" stroke-width="2"/>${studs}<g class="wheel-sectors-group">${paths}</g><g class="wheel-labels-group">${labels}</g><circle cx="${cx}" cy="${cy}" r="46" fill="url(#hubGrad)" stroke="#d4b15d" stroke-width="2.5" filter="url(#goldGlow)"/><circle cx="${cx}" cy="${cy}" r="38" fill="#13171a" stroke="rgba(212,177,93,.4)" stroke-width="1.5"/><text x="${cx}" y="174" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-weight="900" font-size="11" fill="#d4b15d">FIELD</text><text x="${cx}" y="190" text-anchor="middle" font-family="'Rajdhani',sans-serif" font-weight="900" font-size="11" fill="#fff">DRAW</text></svg>`;
   }
 
   async _triggerLuckySpin() {
@@ -1640,11 +1652,6 @@ export class Menu {
     });
   }
 
-  showLoginReward(reward) {
-    if (reward.type === 'ruby') this.showRubyToast(reward.amount, 'DAILY REQUISITION');
-    else this.showRubyToast(0, `${EVENT_SKINS[reward.id]?.name || 'ARMORY SKIN'} UNLOCKED`);
-  }
-
   showRubyToast(amount, label = 'ELIMINATION REQUISITION') {
     let toast = document.getElementById('progressionToast');
     if (!toast) { toast = document.createElement('div'); toast.id = 'progressionToast'; toast.className = 'progression-toast'; document.body.appendChild(toast); }
@@ -1757,8 +1764,12 @@ export class Menu {
 
     m.querySelectorAll('[data-dismiss-nightglass]').forEach((button) => button.addEventListener('click', () => button.closest('.nightglass-arrival')?.remove()));
 
-    // Events & Lucky Royale Tab Navigation
-    m.querySelectorAll('[data-event-tab]').forEach((button) => button.addEventListener('click', () => {
+    // Events & Lucky Royale Tab Navigation.
+    // Tiles that ALSO carry a data-act attribute (the lobby's MISSIONS / EVENTS shortcuts) are
+    // handled by the delegated #menu listener above, which already selects the tab, plays the
+    // click sound and navigates. Binding them here as well ran the click handler twice: the
+    // sound played twice and the page was rendered twice per click.
+    m.querySelectorAll('[data-event-tab]:not([data-act])').forEach((button) => button.addEventListener('click', () => {
       this.eventsTab = button.dataset.eventTab;
       g.audio?.ui('click');
       this.renderPage();
@@ -2338,13 +2349,31 @@ export class Menu {
     this._gunPreviewModel = model;
   }
 
-  showEnd(result) {
+  /**
+   * Credit the reward of a finished match.
+   *
+   * This is called the moment the match ends, not from the 2.5 s timer that waits for the death
+   * animation. Crediting it from the timer meant that reloading the page inside that window lost
+   * the reward entirely, and that a new match started inside the window was credited with the
+   * previous match's result.
+   */
+  creditMatchReward(payload = {}) {
+    const victory = payload.won === 'VICTORY' || payload.won === true || payload.placement === 1;
+    const kills = payload.kills || 0;
+    const score = payload.score || kills * 100;
+    const gained = this.progression.recordMatch({ kills, score, won: victory });
+    return { ...gained, kills, score, victory };
+  }
+
+  showEnd(result, credited = null) {
     // Match.end passes a structured result. Accept old string callers during hot reloads too.
     const payload = typeof result === 'string' ? { won: result } : (result || {});
     const victory = payload.won === 'VICTORY' || payload.won === true || payload.placement === 1;
     const kills = payload.kills || 0;
     const score = payload.score || kills * 100;
-    const gained = this.progression.recordMatch({ kills, score, won: victory });
+    // The reward is normally credited by creditMatchReward() the moment the match ended; fall
+    // back to crediting it here for callers that do not have a pre-computed reward.
+    const gained = credited || this.creditMatchReward(payload);
 
     // A match can only end once, but guard against a stale card surviving a fast restart/reload.
     document.querySelectorAll('.match-end-overlay').forEach((node) => node.remove());

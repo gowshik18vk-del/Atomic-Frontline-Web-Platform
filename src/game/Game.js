@@ -441,6 +441,8 @@ export class Game {
   startMatch(modeKey, mapKey) {
     // Normalise squad/BR lobby keys (strike-squad, br-*) before they reach the rule table or the wave manager.
     const mode = resolveModeKey(modeKey);
+    // Invalidate a pending "match ended" timer: it must not tear down the match we are starting.
+    this.matchEndToken = null;
     this.input.clear();
     if (mapKey) this.selectedMap = mapKey;
     this.level.setMap(this.selectedMap);

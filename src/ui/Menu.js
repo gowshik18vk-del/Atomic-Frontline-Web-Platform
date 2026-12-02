@@ -2100,7 +2100,11 @@ export class Menu {
         let v = el.type === 'checkbox' ? el.checked : el.type === 'range' ? parseFloat(el.value) : el.value;
         s[key] = v;
         if (key === 'botCount') s.botCountAuto = false;
-        if (el.type === 'range') el.style.setProperty('--p', `${((v - el.min) / (max - min)) * 100}%`);
+        if (el.type === 'range') {
+          const lo = parseFloat(el.min), hi = parseFloat(el.max);
+          const pct = hi > lo ? ((v - lo) / (hi - lo)) * 100 : 0;
+          el.style.setProperty('--p', `${Math.max(0, Math.min(100, pct))}%`);
+        }
         const lbl = m.querySelector(`[data-val="${key}"]`);
         if (lbl) lbl.textContent = key === 'volume' ? Math.round(v * 100) : key === 'renderScale' || key === 'sharpness' ? Math.round(v * 100) + '%' : v;
         if (key === 'volume') g.audio.setVolume(v);

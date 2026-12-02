@@ -6,6 +6,9 @@ for the Firestore rules, against a **real Firestore emulator** — not just read
 
 19 findings: 3 critical, 3 high, 5 medium, 8 low/observational (+1 design observation).
 
+**Second pass (after the owner's C-130 / skydive feature was merged back in): 3 more findings —
+1 critical, 2 high. See "Second pass" below.**
+
 ---
 
 ## 🔴 CRITICAL — the published `main` branch does not compile
@@ -609,6 +612,119 @@ balance only buys spins.
 
 ---
 
+## Second pass — auditing the merged C-130 / skydive feature
+
+After the fixes above were pushed, the repository owner published a new feature commit
+`ee106df` ("feat(br): add C-130 insertion, skydive/parachute flow and tactical drop selection").
+Merging it back into the repaired branch immediately broke the game, and the audit continued into
+the code that commit touched. Three further defects were found and fixed.
+
+### 21. 🔴 CRITICAL — the merged feature did not boot at all (`asphalt is not defined`)
+
+`src/world/Level.js`, in the new `_buildAshfallRegions()` region builder, used a **bare
+identifier** where a material key was expected:
+
+```js
+this.box(asphalt, 116, 12.4, 153, 98, 0.3, 10, { ... });   // ECLIPSE DAM crest road
+this.box(asphalt, 108, 0.02, 22, 150, 0.04, 22, { ... });   // NORTHSTAR AIRPORT runway
+```
+
+`asphalt` is not a variable — the local aliases in that function are
+`conc / steel / brick / facade / olive / rust / ground / wood`, and the material key is the
+**string** `'asphalt'` (declared in `src/world/Materials.js`). Every other call site in the file
+uses the quoted form, e.g. `this.box('asphalt', 110, 0.015, 0, 14, 0.02, 280, …)`.
+
+**Effect.** The bundler does not resolve free identifiers, so `vite build` stayed **green** and
+CI stayed green — but the very first frame of the world build threw:
+
+```
+[error] Game initialization failed: ReferenceError: asphalt is not defined
+    at Level._buildAshfallRegions
+    at Level.buildAshfallCity
+    at Level.build
+```
+
+The game never got past the loading screen (stuck at **80 %**, "INITIALIZATION FAULT"), and the
+menu was never created. For anyone cloning `main` this was the same total failure as the old
+conflict-marker breakage, just with a green build badge.
+
+**Fixed** by quoting the material key, matching the rest of the file.
+
+**New guard.** `tools/qa/undefined_refs_test.mjs` parses every file in `src/`, `functions/` and
+`server/` with acorn and runs a real scope analysis (eslint-scope), then fails on any identifier
+that resolves to no binding and is not a platform global. It is wired into CI as
+`npm run check:refs` and into `npm run check`. Self-tested: a fixture containing exactly the
+`asphalt` defect is reported as
+`FAIL src/__undefined_refs_selftest.js:3:13 unresolved identifier 'asphalt'`.
+
+### 22. 🔴 HIGH — every slider in the Settings screen was dead
+
+`src/ui/Menu.js`, the range-input handler:
+
+```js
+if (el.type === 'range') el.style.setProperty('--p', `${((v - el.min) / (max - min)) * 100}%`);
+```
+
+`el.min` / `el.max` are the input element's own bounds, but `max` / `min` on the right-hand side
+are **free identifiers** — there is no global `max`/`min` in JavaScript (`Math.max` is a different
+thing). Every `input` event on a range slider therefore threw:
+
+```
+pageerror: max is not defined
+```
+
+Because the throw happened on the **first statement of the handler body that touches the range
+branch**, everything after it was skipped:
+
+| Skipped line | Consequence |
+|---|---|
+| `el.style.setProperty('--p', …)` | the slider fill never moved |
+| `lbl.textContent = …` | the numeric readout froze at the old value |
+| `g.audio.setVolume(v)` | **Master volume could not be changed** |
+| `g.renderer.applySettings()` | render scale / sharpness never applied |
+| `g.effects?.applySettings()` | FX intensity never applied |
+| `saveSettings(s)` | **the setting was never persisted** |
+| `this.persistSettingsToCloud()` | the setting never reached the cloud profile |
+
+So every slider in Settings (sensitivity, ADS sensitivity, cursor sensitivity, cursor size, FOV,
+viewmodel FOV, FX intensity, sharpness, render scale, master volume, bots per team) was inert and
+nothing it changed was ever saved.
+
+**Fixed** by reading the bounds off the element (`parseFloat(el.min)` / `parseFloat(el.max)`) and
+clamping the computed percentage to `0…100`.
+
+**New guard.** `tools/qa/settings_slider_test.mjs` boots the real game, opens Settings, drives four
+sliders and asserts that the handler does not throw, that the fill percentage and the label are
+**recomputed** (compared against their pre-input values, not merely "is a percentage"), that the
+in-memory state updates and that the value is written to `localStorage`. Against the unfixed code
+it reports `5 FAILURES` including `pageerror: max is not defined`; against the fixed code it is
+**21/21 pass**.
+
+### 23. 🔴 HIGH — the `sendInvite` Cloud Function always threw
+
+`functions/index.js`:
+
+```js
+const { id: squadId, data } = await squadFor(uid);
+…
+const inviteId = `${id}_${uid}_${toUid}`, now = Date.now(), inviteRef = db.doc(`invites/${inviteId}`), previous = await inviteRef.get();
+```
+
+The destructuring **renames** `id` to `squadId` (`{ id: squadId }`), so the bare `id` on the next
+line does not exist in that scope. Every squad invite failed with
+`ReferenceError: id is not defined` before the invite document was ever written.
+
+The same helper is destructured correctly elsewhere — `const { ref, data, id } = await squadFor(uid)`
+in `removeMember`, `setMode` and `setReady` — which is why only `sendInvite` was affected.
+
+**Fixed** by using `squadId` in the invite id.
+
+**Note.** This one is not reachable from the local test suite (the Cloud Functions are not deployed
+in this environment), so it was found by the new static scope analysis rather than by a runtime
+probe. That is exactly the gap `undefined_refs_test.mjs` was added to close.
+
+---
+
 ## Also checked and found correct
 
 * **BR bot-fill arithmetic** — `br-solo` produces exactly 30 actors in 30 teams; `br-squad` produces
@@ -632,11 +748,13 @@ balance only buys spins.
 
 | Suite | Result |
 |---|---|
-| `tools/qa/check_conflict_markers.mjs` | **PASS** — 0 markers in 227 tracked source files |
+| `tools/qa/check_conflict_markers.mjs` | **PASS** — 0 markers in 229 tracked source files |
+| `tools/qa/undefined_refs_test.mjs` | **PASS** — no unresolved identifiers in 77 files (src/, functions/, server/) |
 | `tools/qa/mode_flag_leak_test.mjs` | **5/5 pass** |
 | `tools/qa/mode_probe.mjs` | **11/11 pass** |
 | `tools/qa/event_probe.mjs` | **28/28 pass** |
 | `tools/qa/firestore_rules_test.mjs` | **15/15 pass** against a real Firestore emulator |
+| `tools/qa/settings_slider_test.mjs` | **21/21 pass** (5 failures against the unfixed slider handler) |
 | `tools/qa/fix_smoke.mjs` | **all pass** (11 checks, no regressions) |
 | `tools/qa/cursor_test.mjs` | **18/18 pass** (no regressions) |
 | `tools/qa/hud_editor_test.mjs` | **25/25 pass** (no regressions) |
@@ -688,6 +806,8 @@ Before the repair the same clone could not even parse `src/main.js`, so none of 
 | `tools/qa/event_probe.mjs` | Bugs #4, #5, #8, #9, #10, #11, #12, #13, #14, #16 — token balance, wallet merge, daily claim, mission rollover, pity meter, reward timing, NaN roll, wheel rotation, double-bound tiles, bot modes |
 | `tools/qa/firestore_rules_test.mjs` | Bug #6 — the /players create denial and the patched client payload, against a real Firestore emulator |
 | `tools/qa/check_conflict_markers.mjs` | The published-branch breakage — fails the build on unresolved conflict markers |
+| `tools/qa/undefined_refs_test.mjs` | Bugs #21, #23 — scope analysis that fails on any identifier which resolves to no binding (also runs in CI) |
+| `tools/qa/settings_slider_test.mjs` | Bug #22 — the Settings range sliders update, relabel and persist |
 | `tools/qa/clone_boot_test.mjs` | End-to-end proof that a fresh GitHub clone boots and plays correctly |
 | `tools/qa/error_sweep.mjs` | Broad UI/match error sweep — every page, every mode, pause/leave, post-match |
 | `tools/qa/error_audit.mjs` | Clean-load console / network audit |

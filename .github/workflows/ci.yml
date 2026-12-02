@@ -26,6 +26,14 @@ jobs:
       - name: Check for unresolved conflict markers
         run: node tools/qa/check_conflict_markers.mjs
 
+      # The same audit found a commit that shipped two call sites using a bare `asphalt`
+      # identifier where a material key was expected. The bundler accepted it, the build was
+      # green, and the game only died at runtime ("asphalt is not defined", stuck at 80% boot).
+      # This step resolves every identifier in src/, functions/ and server/ with a real scope
+      # analysis and fails on anything that does not resolve.
+      - name: Check for unresolved identifiers
+        run: node tools/qa/undefined_refs_test.mjs
+
       - name: Build
         run: npm run build
 

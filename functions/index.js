@@ -89,7 +89,7 @@ exports.sendInvite = onCall(async (req) => {
   const { id: squadId, data } = await squadFor(uid); if (data.hostUid !== uid) fail('permission-denied', 'Only the host can invite players.');
   if (Object.keys(data.members || {}).length >= data.maxSize) fail('resource-exhausted', 'Your squad is full.');
   const friend = await db.doc(`friends/${uid}/list/${toUid}`).get(); if (!friend.exists) fail('permission-denied', 'Add this player as a friend first.');
-  const inviteId = `${id}_${uid}_${toUid}`, now = Date.now(), inviteRef = db.doc(`invites/${inviteId}`), previous = await inviteRef.get();
+  const inviteId = `${squadId}_${uid}_${toUid}`, now = Date.now(), inviteRef = db.doc(`invites/${inviteId}`), previous = await inviteRef.get();
   const previousAt = previous.data()?.createdAt?.toMillis?.() || 0;
   if (previous.exists && (previous.data().status === 'pending' && previous.data().expiresAt > now || now - previousAt < 30_000)) fail('resource-exhausted', 'An invite is already pending or was sent recently.');
   await inviteRef.set({ fromUid: uid, toUid, squadId, status: 'pending', createdAt: FieldValue.serverTimestamp(), expiresAt: now + 60_000 });

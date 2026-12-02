@@ -27,6 +27,16 @@ server.stdout.on('data', (d) => {
 });
 server.stderr.on('data', (d) => console.error('[SERVER ERROR]', d.toString().trim()));
 
+// `server.kill()` on Windows only terminates the cmd.exe wrapper that `shell: true` spawned — the
+// vite node child survives and keeps the port. A stale listener then breaks the next run (the new
+// --strictPort server fails to bind while the probe happily talks to the zombie). Kill the tree.
+const killServerTree = () => {
+  try {
+    if (process.platform === 'win32') spawn('taskkill', ['/PID', String(server.pid), '/T', '/F'], { stdio: 'ignore' });
+    else server.kill('SIGTERM');
+  } catch { /* already gone */ }
+};
+
 // Wait for server to become responsive
 let serverReady = false;
 for (let i = 0; i < 30; i++) {
@@ -43,7 +53,7 @@ for (let i = 0; i < 30; i++) {
 
 if (!serverReady) {
   console.error('[FAIL] Preview server failed to start on port ' + PORT);
-  server.kill();
+  killServerTree();
   process.exit(1);
 }
 
@@ -303,7 +313,7 @@ await capture('07_returned_to_lobby.png', 'Lobby screen after returning from Eve
 
 // Teardown
 await browser.close();
-server.kill();
+killServerTree();
 
 console.log('=== VERIFICATION SUMMARY ===');
 console.log(`- Page Errors: ${pageErrors.length}`);

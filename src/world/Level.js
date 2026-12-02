@@ -1033,7 +1033,7 @@ export class Level {
       this.box(steel, x, 7.5, 147.8, 1, 9, 0.8, { nav: false, map: false, surface: 'metal' });
       this.box('dropGlass', x, 2.4, 147.6, 7, 4.6, 0.08, { collide: false, nav: false, map: false });
     }
-    this.box(asphalt, 116, 12.4, 153, 98, 0.3, 10, { nav: false, map: false, collide: false });
+    this.box('asphalt', 116, 12.4, 153, 98, 0.3, 10, { nav: false, map: false, collide: false });
     for (const z of [148, 158]) this.box(steel, 116, 13.4, z, 98, 0.25, 0.25, { collide: false, nav: false, map: false });
     const reservoir = new THREE.PlaneGeometry(96, 44);
     reservoir.rotateX(-Math.PI / 2); reservoir.translate(116, 2.2, 178);
@@ -1050,7 +1050,7 @@ export class Level {
     boulders(237, 108, 16, 32);
 
     // NORTHSTAR AIRPORT — paved runway, hangars and an air traffic control tower.
-    this.box(asphalt, 108, 0.02, 22, 150, 0.04, 22, { uv: 8, nav: false, map: false, collide: false });
+    this.box('asphalt', 108, 0.02, 22, 150, 0.04, 22, { uv: 8, nav: false, map: false, collide: false });
     for (let x = 42; x < 176; x += 14) this.box('paint', x, 0.04, 22, 7, 0.02, 0.5, { nav: false, map: false, collide: false });
     for (const [x, z] of [[62, 44], [108, 44], [154, 44]]) {
       this.box(steel, x, 3.2, z - 10, 22, 6.4, 0.5, { nav: false, map: false, surface: 'metal' });

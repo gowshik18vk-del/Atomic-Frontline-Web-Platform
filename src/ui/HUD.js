@@ -169,7 +169,7 @@ export class HUD {
         <div class="vc-bars"><i></i><i></i><i></i><i></i></div>
       </div>
       <div id="airdropHud" class="airdrop-hud" style="display:none">
-        <div class="ad-plane-banner"><span id="adPhase">C-130 INGRESS</span> · <span id="adRemaining">30</span> DEPLOYED</div>
+        <div class="ad-plane-banner"><span id="adPhase">C-130 INGRESS</span> · <span id="adRemaining">30</span> ALIVE</div>
         <div class="ad-alt-box">
           <span class="ad-alt-lbl">ALTITUDE AGL</span>
           <strong class="ad-alt-num" id="adAltNum">— M</strong>

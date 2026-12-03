@@ -7,6 +7,14 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
 
 /**
+ * The Ashfall island's collidable ground box. `src/world/Level.js` builds it as a single
+ * `ashfallRubble` box 340 x 320 centred on x=110 / z=0, so the solid ground spans
+ * x in [-60, 280] and z in [-160, 160]. Everything outside is ocean (visual only, no collider),
+ * so a landing outside these bounds drops the player into the void.
+ */
+const ISLAND = Object.freeze({ minX: -56, maxX: 276, minZ: -156, maxZ: 156 });
+
+/**
  * Configurable insertion corridor across the playable island. The same point list drives the 3D
  * aircraft, the tactical-map flight route and the aircraft marker, so the two can never drift apart.
  */
@@ -44,7 +52,7 @@ export class Airdrop {
     this.exitT = 0;
     this.landT = 0;
     this._groundProbe = 0;
-    this._prompt = '';
+    this._promptText = '';
 
     this.plane = null;
     this.chute = null;
@@ -296,7 +304,10 @@ export class Airdrop {
     this.landT = 0;
     this.groundY = 0;
     this._groundProbe = 0;
+    // The drop zone is per-match: a target chosen in the previous match must not survive, or the
+    // next insertion is silently steered toward a marker the player picked minutes ago.
     if (target) this.setLandingTarget(target.x, target.z);
+    else this.clearLandingTarget();
 
     const p = this.game.player;
     // Full reset: startDrop bypasses Player.spawn, so every stale movement/animation flag must be cleared
@@ -373,6 +384,10 @@ export class Airdrop {
     this.landT = 0;
     this.parachuteDeployed = false;
     const p = this.game.player;
+    // The ocean has no collider, so a landing outside the island would drop the player into the
+    // void (fall-damage death below the map). Keep the touchdown on solid ground.
+    p.position.x = clamp(p.position.x, ISLAND.minX, ISLAND.maxX);
+    p.position.z = clamp(p.position.z, ISLAND.minZ, ISLAND.maxZ);
     p.deploymentState = 'landing';
     p.deploymentImmunity = Math.max(p.deploymentImmunity, 3);
     p.velocity.set(0, 0, 0);
@@ -478,43 +493,36 @@ export class Airdrop {
       for (const st of this.strobes) st.intensity = flash ? 3.6 : 0.25;
     }
 
+    // Steering input is read in BOTH phases. The free-fall prompt promises "STEER WITH WASD", but
+    // the free fall used to keep the aircraft's 30 m/s exit speed unchanged for the whole descent,
+    // which carried the player ~100 m past the drop zone they had just selected.
+    const inp = this.game.input;
+    let steerX = (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0);
+    let steerZ = (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0);
+    if (inp.touchActive && inp.moveVector) {
+      steerX = inp.moveVector.x;
+      steerZ = -inp.moveVector.y;
+    }
+    const fwd = p.forward(this._tmp.clone());
+    const rgt = p.right(new THREE.Vector3());
+
     if (this.phase === 'freefall') {
       this.exitT += dt;
       this.viewBlend = damp(this.viewBlend, 1, 4.5, dt);
       // Terminal velocity: keeps a believable, controllable skydive over a 168 m corridor.
       if (p.velocity.y < -46) p.velocity.y = -46;
+      // Free-fall steering. Damping toward the steer vector bleeds off the exit speed, and the
+      // drop-zone guidance below pulls the glide onto the marker.
+      const { tx, tz } = this._steerTarget(fwd, rgt, steerX, steerZ, 20, 14, 26);
+      p.velocity.x = damp(p.velocity.x, tx, 3.0, dt);
+      p.velocity.z = damp(p.velocity.z, tz, 3.0, dt);
       if (this.altitude <= 55 && this.altitude > 1.5) this.deployParachute();
     } else {
       this.viewBlend = damp(this.viewBlend, 1, 6, dt);
-      const inp = this.game.input;
-      let steerX = (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0);
-      let steerZ = (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0);
-      if (inp.touchActive && inp.moveVector) {
-        steerX = inp.moveVector.x;
-        steerZ = -inp.moveVector.y;
-      }
-      const fwd = p.forward(this._tmp.clone());
-      const rgt = p.right(new THREE.Vector3());
-      const glide = 16.5, strafe = 11.5;
-      const tx = fwd.x * steerZ * glide + rgt.x * steerX * strafe;
-      const tz = fwd.z * steerZ * glide + rgt.z * steerX * strafe;
+      const { tx, tz } = this._steerTarget(fwd, rgt, steerX, steerZ, 16.5, 11.5, 26);
       p.velocity.x = damp(p.velocity.x, tx, 3.4, dt);
       p.velocity.z = damp(p.velocity.z, tz, 3.4, dt);
       p.velocity.y = damp(p.velocity.y, -6.8, 4.5, dt);
-
-      // Passive guidance toward the selected drop zone: skilled players can always override it,
-      // but a player who selects a destination and does nothing still lands in the right area.
-      if (this.landingTarget && Math.abs(steerX) + Math.abs(steerZ) < 0.01) {
-        const dx = this.landingTarget.x - p.position.x, dz = this.landingTarget.z - p.position.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 2) {
-          const assist = clamp(dist / 60, 0.15, 1) * 9 * dt;
-          p.velocity.x += (dx / dist) * assist;
-          p.velocity.z += (dz / dist) * assist;
-          const sp = Math.hypot(p.velocity.x, p.velocity.z);
-          if (sp > 18) { p.velocity.x *= 18 / sp; p.velocity.z *= 18 / sp; }
-        }
-      }
 
       if (this.chute) {
         this.chute.position.copy(p.position).addScaledVector(UP, 4.5);
@@ -528,6 +536,32 @@ export class Airdrop {
 
     // Ground contact. AGL comes from a downward physics ray, so elevated roads/overpasses count.
     if ((p.grounded && this.altitude < 1.6) || (this.altitude <= 0.85 && this.time > 2)) this.touchdown();
+  }
+
+  /**
+   * Desired horizontal velocity for the current descent phase.
+   *
+   * A skilled player always wins: their WASD input defines the direction. When they are not
+   * steering and a drop zone is selected, the glide is pointed at that zone instead, so the
+   * behaviour the HUD promises ("a player who selects a destination and does nothing still lands
+   * in the right area") actually holds.
+   */
+  _steerTarget(fwd, rgt, steerX, steerZ, glide, strafe, maxSpeed) {
+    let tx = fwd.x * steerZ * glide + rgt.x * steerX * strafe;
+    let tz = fwd.z * steerZ * glide + rgt.z * steerX * strafe;
+    if (this.landingTarget && Math.abs(steerX) + Math.abs(steerZ) < 0.01) {
+      const p = this.game.player;
+      const dx = this.landingTarget.x - p.position.x, dz = this.landingTarget.z - p.position.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist > 1.5) {
+        const speed = Math.min(maxSpeed, dist * 1.1);
+        tx = (dx / dist) * speed;
+        tz = (dz / dist) * speed;
+      } else {
+        tx = 0; tz = 0;
+      }
+    }
+    return { tx, tz };
   }
 
   _resolveGround() {

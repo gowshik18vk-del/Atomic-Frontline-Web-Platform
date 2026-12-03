@@ -443,6 +443,13 @@ export class Game {
     const mode = resolveModeKey(modeKey);
     // Invalidate a pending "match ended" timer: it must not tear down the match we are starting.
     this.matchEndToken = null;
+    // A Battle Royale insertion may still be in progress from the previous match — the player left
+    // the match or it ended while they were still aboard the aircraft. `Airdrop.cancel()` is only
+    // ever called from inside `Airdrop.update()` (when the player dies mid-descent), so without
+    // this the stale insertion keeps owning the player's transform: `spawnPlayer()` skips
+    // `startDrop()` because `airdrop.active` is still true, and then the game loop teleports the
+    // player back into a flying C-130 at 168 m in the middle of a match that never asked for one.
+    this.airdrop?.cancel();
     this.input.clear();
     if (mapKey) this.selectedMap = mapKey;
     this.level.setMap(this.selectedMap);
@@ -924,6 +931,10 @@ export class Game {
         if (cmd.jumpPressed && ad?.active) {
           if (ad.phase === 'aircraft') ad.jump();
           else if (ad.phase === 'freefall') ad.deployParachute();
+          // The insertion owns the vertical motion, so the ground jump must not fire in the same
+          // frame: `_jump()` overwrote the -3 m/s exit velocity with an upward hop.
+          cmd.jumpPressed = false;
+          cmd.jumpHeld = false;
         }
         if (s.toggleAds && inp.justPressed('aim')) this._adsToggle = !this._adsToggle;
         if (s.holdCrouch && inp.justReleased('crouch') && p.crouching && !p.sliding && p.canStand()) p.crouching = false;

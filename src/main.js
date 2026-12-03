@@ -334,6 +334,10 @@ async function boot() {
 
   game.onMatchEnd = (result) => {
     const outcome = typeof result === 'string' ? result : result?.won || 'DEFEAT';
+    // The match is over: end any Battle Royale insertion that is still running. A Battle Royale
+    // match can end while the player is still aboard the aircraft (the bots fight it out without
+    // them), and the stale insertion would otherwise survive into the next match.
+    game.airdrop?.cancel();
     game.paused = true;
     game.input.unlock();
     game.hud.banner(

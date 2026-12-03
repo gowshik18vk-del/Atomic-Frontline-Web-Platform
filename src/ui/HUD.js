@@ -909,21 +909,25 @@ export class HUD {
     if (!active) return;
     if (this.el.altNum) this.el.altNum.textContent = `${Math.max(0, Math.round(altitude))} M`;
     const phase = info?.phase || 'aircraft';
-    const label = {
-      aircraft: 'C-130 INGRESS · SELECT DROP ZONE',
+    let label = {
+      aircraft: info?.pilotMode ? 'PILOT CONTROL · [P] AUTOPILOT' : 'C-130 INGRESS · [P] PILOT · [SPACE] JUMP',
       freefall: 'FREE FALL · STEER',
       chute: 'PARACHUTE · GLIDING',
       landing: 'TOUCHDOWN',
     }[phase] || 'AIRDROP';
+    if (phase === 'aircraft' && info?.pilotMode) {
+      const stallTxt = info.stalling ? ' · ⚠ STALL' : '';
+      label = `IAS ${info.airspeed ?? 0} KT · THR ${info.throttle ?? 0}% · GEAR ${info.gear ? 'DN' : 'UP'}${info.flaps ? ' · FLAPS' : ''}${stallTxt}`;
+    }
     if (this.el.adPhase) this.el.adPhase.textContent = label;
     if (this.el.adRemaining) this.el.adRemaining.textContent = info?.remaining ?? 0;
-    if (this.el.btnJump) this.el.btnJump.style.display = phase === 'aircraft' ? '' : 'none';
+    if (this.el.btnJump) this.el.btnJump.style.display = (phase === 'aircraft' && !info?.pilotMode) ? '' : 'none';
     if (this.el.btnDeployChute) this.el.btnDeployChute.style.display = phase === 'freefall' ? '' : 'none';
     if (this.el.adTarget) {
       const t = info?.target;
       this.el.adTarget.textContent = t
         ? `DROP ZONE ${REGION_AT(t.x, t.z)} · ${Math.round(info.distance || 0)} M · RIGHT-CLICK MAP TO CLEAR`
-        : 'DROP ZONE: NOT SELECTED · OPEN MAP [M] AND CLICK A LOCATION';
+        : (info?.pilotMode ? 'WASD PITCH/ROLL · Q/E RUDDER · SHIFT/C THROTTLE · G GEAR · B FLAPS · V CAM' : 'DROP ZONE: NOT SELECTED · OPEN MAP [M] AND CLICK A LOCATION');
     }
   }
 
@@ -1053,7 +1057,8 @@ export class HUD {
     const cv = this.el.tacticalMapCanvas;
     const W = cv.width, H = cv.height;
     const v = this.tacticalView;
-    const minX = -60, maxX = 280, minZ = -160, maxZ = 160;
+    const b = this.game.level?.getMapBounds?.(this.game.selectedMap) || { minX: -60, maxX: 280, minZ: -160, maxZ: 160 };
+    const minX = b.minX, maxX = b.maxX, minZ = b.minZ, maxZ = b.maxZ;
     const base = Math.min((W - 80) / (maxX - minX), (H - 80) / (maxZ - minZ));
     const s = base * v.zoom;
     const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
@@ -1083,13 +1088,19 @@ export class HUD {
     // Island landmass + surrounding water. Extents match the playable BR ground exactly.
     const lx = toX(f.minX), ly = toY(f.minZ), lw = (f.maxX - f.minX) * s, lh = (f.maxZ - f.minZ) * s;
     ctx.fillStyle = '#10202a'; ctx.fillRect(lx - 22, ly - 22, lw + 44, lh + 44);
-    ctx.fillStyle = '#1a211e'; ctx.fillRect(lx, ly, lw, lh);
+    const topo = g.selectedMap === 'ashfall' ? g.level?.ashfallWorld?.getTacticalMapCanvas?.() : null;
+    if (topo) {
+      ctx.drawImage(topo, lx, ly, lw, lh);
+    } else {
+      ctx.fillStyle = '#1a211e'; ctx.fillRect(lx, ly, lw, lh);
+    }
     ctx.strokeStyle = 'rgba(122,158,166,0.55)'; ctx.lineWidth = 2; ctx.strokeRect(lx, ly, lw, lh);
 
-    // Grid: 40 m cells with military A-F / 1-8 references.
+    // Grid: adaptive cell size (160m on 1.28km Ashfall, 40m on Airdrop Warzone)
+    const step = (f.maxX - f.minX) > 600 ? 160 : 40;
     ctx.lineWidth = 1;
     let col = 0;
-    for (let x = f.minX; x <= f.maxX; x += 40, col++) {
+    for (let x = f.minX; x <= f.maxX; x += step, col++) {
       const px = toX(x);
       ctx.strokeStyle = 'rgba(214,164,61,0.13)';
       ctx.beginPath(); ctx.moveTo(px, ly); ctx.lineTo(px, ly + lh); ctx.stroke();
@@ -1097,7 +1108,7 @@ export class HUD {
       ctx.fillText(String.fromCharCode(65 + col), px + 4, ly - 8);
     }
     let row = 0;
-    for (let z = f.minZ; z <= f.maxZ; z += 40, row++) {
+    for (let z = f.minZ; z <= f.maxZ; z += step, row++) {
       const py = toY(z);
       ctx.strokeStyle = 'rgba(214,164,61,0.13)';
       ctx.beginPath(); ctx.moveTo(lx, py); ctx.lineTo(lx + lw, py); ctx.stroke();

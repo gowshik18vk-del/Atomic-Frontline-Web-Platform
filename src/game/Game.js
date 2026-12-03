@@ -34,6 +34,7 @@ import { HudLayoutApplier } from './HudLayoutApplier.js';
 import { DEG, clamp, rand } from '../core/MathUtil.js';
 import { AimRecoil } from './weapons/Recoil.js';
 import { Airdrop } from './Airdrop.js';
+import { VehicleManager } from './VehiclePhysics.js';
 import { Lobby } from './Lobby.js';
 import { LootDrops } from './LootDrops.js';
 import { CinematicOverview } from './CinematicOverview.js';
@@ -200,6 +201,7 @@ export class Game {
     };
     this.match = new Match(this);
     this.airdrop = new Airdrop(this);
+    this.vehicles = new VehicleManager(this);
     this.lobby = new Lobby(this);
     this.lootDrops = new LootDrops(this);
     this.cinematicOverview = new CinematicOverview(this);
@@ -242,11 +244,28 @@ export class Game {
    */
   async warmShaders(onProgress, budgetMs = 90000) {
     const R = this.renderer, rr = R.renderer, sm = rr.shadowMap;
+    // Temporarily reveal ashfall terrain/water/aircraft/sky during warmup so their D3D11 shaders
+    // compile behind the loading screen instead of hitching when a Battle Royale match starts.
+    const ashGrp = this.level?.mapGroups?.ashfall;
+    const ashWasVis = ashGrp?.visible ?? false;
+    const skySys = this.level?.skySystem;
+    const skyWasVis = skySys?.mesh?.visible ?? false;
+    const planeWasVis = this.airdrop?.plane?.visible ?? false;
+    if (ashGrp) ashGrp.visible = true;
+    if (skySys) skySys.setVisible(true);
+    if (this.airdrop?.plane) this.airdrop.plane.visible = true;
+
     const meshes = [];
     R.scene.traverse((o) => {
       if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.visible) meshes.push(o);
     });
-    if (!meshes.length) { this.perf.mark('shaders compiled'); return; }
+    if (!meshes.length) {
+      if (ashGrp) ashGrp.visible = ashWasVis;
+      if (skySys) skySys.setVisible(skyWasVis);
+      if (this.airdrop?.plane) this.airdrop.plane.visible = planeWasVis;
+      this.perf.mark('shaders compiled');
+      return;
+    }
     const prevAuto = sm.autoUpdate;
     const t0 = performance.now();
     // Shadow maps were primed in init; do not re-render them for every chunk.
@@ -273,6 +292,9 @@ export class Game {
       console.warn('shader warmup failed', error);
     } finally {
       for (const o of meshes) o.visible = true;
+      if (ashGrp) ashGrp.visible = ashWasVis;
+      if (skySys) skySys.setVisible(skyWasVis);
+      if (this.airdrop?.plane) this.airdrop.plane.visible = planeWasVis;
       sm.autoUpdate = prevAuto;
       this.perf.mark('shaders compiled');
     }
@@ -460,7 +482,8 @@ export class Game {
     if (isBattleRoyaleMap(this.selectedMap)) this.spawnManager?.reset();
     else this.spawnManager?.reset();
     if (isBattleRoyaleMap(this.selectedMap)) {
-      this.zoneCircle?.start(new THREE.Vector2(110, 0));
+      const mb = this.level.getMapBounds(this.selectedMap);
+      this.zoneCircle?.start(new THREE.Vector2(mb.centerX, mb.centerZ), mb.initialRadius || 160);
     } else {
       this.zoneCircle?.stop();
     }
@@ -922,14 +945,17 @@ export class Game {
         };
         const ad = this.airdrop;
         if (cmd.jumpPressed && ad?.active) {
-          if (ad.phase === 'aircraft') ad.jump();
+          if (ad.phase === 'aircraft' && !ad.isGroundedAircraft()) ad.jump();
           else if (ad.phase === 'freefall') ad.deployParachute();
+        }
+        if (inp.justPressed('interact') && !ad?.active) {
+          if (this.vehicles?.activeVehicle) this.vehicles.tryToggle(p);
+          else if (!ad?.boardRunwayAircraft?.()) this.vehicles?.tryToggle(p);
         }
         if (s.toggleAds && inp.justPressed('aim')) this._adsToggle = !this._adsToggle;
         if (s.holdCrouch && inp.justReleased('crouch') && p.crouching && !p.sliding && p.canStand()) p.crouching = false;
-        // Aboard the aircraft Airdrop owns the player's transform; normal controller movement is
-        // suppressed until JUMP, after which the existing BR controller is used unchanged.
-        if (!ad || ad.phase !== 'aircraft') {
+        // Aboard aircraft or vehicle, their fixed-timestep physics owns the player's transform.
+        if ((!ad || ad.phase !== 'aircraft') && !this.vehicles?.activeVehicle) {
           p.update(dt, cmd, w);
           p.regen(dt);
         }
@@ -1019,6 +1045,7 @@ export class Game {
       this.inventorySystem?.update(dt);
       this.spawnManager?.update(dt);
       this.zoneCircle?.update(dt);
+      this.vehicles?.update(dt, inp);
       this.uavTime = Math.max(0, this.uavTime - dt);
     }
     if (this.started && !this.paused) this.physics.step(dt);
@@ -1029,7 +1056,7 @@ export class Game {
       this.cinematicOverview.update(dt);
       if (this.viewmodel?.holder) this.viewmodel.holder.visible = false;
     } else {
-      const deployView = this.airdrop?.getView?.() || null;
+      const deployView = this.airdrop?.getView?.() || this.vehicles?.getView?.() || null;
       this.fpcam.update(dt, p, this.currentWeapon, deployView);
       this.renderer.camera.updateMatrixWorld();
       this.viewmodel.holder.visible = p.alive && this.started && !deployView;
@@ -1039,6 +1066,7 @@ export class Game {
     this.effects.update(dt, this.renderer.camera);
     this.lobby?.update(dt);
     this.ambience?.update(dt);
+    this.level?.update?.(dt, this.renderer.camera, this.ambience?.wind, this.renderer.features);
     this.pvs?.update();
     this.botOcclusion.update(); // perf: hide fully wall-occluded bots (shadow proxies keep casting)
     this.lightPool?.update(dt);

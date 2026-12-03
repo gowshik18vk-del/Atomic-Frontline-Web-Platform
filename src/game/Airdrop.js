@@ -1,29 +1,28 @@
 import * as THREE from 'three';
 import { damp, clamp } from '../core/MathUtil.js';
 import { MOVE } from './Player.js';
+import { FlightPhysics } from './FlightPhysics.js';
+import { AircraftModel } from './AircraftModel.js';
 
 const FWD = new THREE.Vector3(0, 0, -1);
 const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
 
 /**
- * Configurable insertion corridor across the playable island. The same point list drives the 3D
- * aircraft, the tactical-map flight route and the aircraft marker, so the two can never drift apart.
+ * Configurable insertion corridor across the playable island.
+ * Scaled dynamically when the level expands (e.g. Ashfall 1.2 km island).
  */
 export const DEFAULT_FLIGHT_PATH = Object.freeze([
-  V(4, 168, -172), V(72, 168, -130), V(152, 168, -82), V(172, 168, 4),
-  V(104, 168, 82), V(98, 168, 148), V(222, 168, 176),
+  V(-220, 210, -320), V(-60, 210, -180), V(110, 210, -20), V(260, 210, 140), V(440, 210, 320),
 ]);
 
 function V(x, y, z) { return new THREE.Vector3(x, y, z); }
 
 /**
- * Complete battle-royale insertion: boarding + aircraft ingress, jump/exit, third-person free fall,
- * steerable parachute and a controlled hand-off to the existing ground controller.
- *
- * Lifecycle (p.deploymentState mirrors the phase for the existing damage/fall guards):
- *   idle -> aircraft -> deployment(freefall) -> airborne(chute) -> landing -> on-foot
- * No match state is reset by this class: Match, zone, loot and bots keep running throughout.
+ * Complete battle-royale insertion + player-controllable 6-DOF aircraft system:
+ *  - Fixed-timestep (60 Hz) aerodynamic C-130J insertion & autopilot corridor flight
+ *  - Optional manual Pilot Mode ([P] aboard C-130 or [F] to board parked AF-29 on Northstar runway)
+ *  - Wind-coupled skydive free fall, steerable parachute, and seamless touchdown hand-off.
  */
 export class Airdrop {
   constructor(game) {
@@ -31,209 +30,98 @@ export class Airdrop {
     this.scene = game.renderer.scene;
 
     this.active = false;
-    this.phase = 'idle';
+    this.phase = 'idle'; // 'idle' | 'aircraft' | 'freefall' | 'chute' | 'landing'
+    this.pilotMode = false;
+    this.cockpitView = false;
     this.parachuteDeployed = false;
-    this.altitude = 168;
+    this.altitude = 210;
     this.groundY = 0;
     this.time = 0;
-    this.flightT = 0;
-    this.flightSpeed = 30; // metres / second along the corridor
+    this.waypointIdx = 1;
+    this.flightSpeed = 54;
     this.flightPath = DEFAULT_FLIGHT_PATH.map((p) => p.clone());
     this.landingTarget = null;
     this.viewBlend = 0;
     this.exitT = 0;
     this.landT = 0;
     this._groundProbe = 0;
-    this._prompt = '';
+    this._promptText = '';
 
-    this.plane = null;
+    // Flight physics & detailed 3D C-130J model
+    this.flightPhys = new FlightPhysics('c130');
+    this.aircraftModel = new AircraftModel('c130', (m) => game.materials?.applyUnify?.(m, 'prop'));
+    this.plane = this.aircraftModel.root;
+    this.plane.visible = false;
+    this.scene.add(this.plane);
+    this.aircraftModel.attachContrails(this.scene);
+
+    // Compatibility references for any tests/code reading propellers or strobes
+    this.propellers = this.aircraftModel.propellers;
+    this.strobes = this.aircraftModel.strobes;
+
+    // Flyable AF-29 Peregrine parked at Northstar Airport (spawned on Ashfall map)
+    this.reconPhys = new FlightPhysics('recon');
+    this.reconModel = new AircraftModel('recon', (m) => game.materials?.applyUnify?.(m, 'prop'));
+    this.reconModel.root.visible = false;
+    this.scene.add(this.reconModel.root);
+    this.reconModel.attachContrails(this.scene);
+    this.activeAircraft = 'c130'; // 'c130' | 'recon'
+
     this.chute = null;
-    this.propellers = [];
-    this.strobes = [];
     this._planeVel = new THREE.Vector3();
     this._dir = new THREE.Vector3(0, 0, -1);
     this._followDir = new THREE.Vector3(0, 0, -1);
     this._tmp = new THREE.Vector3();
 
-    this._rebuildPath();
-    this._createPlane();
     this._createParachute();
   }
 
-  // ------------------------------------------------------------------ flight corridor
-  _rebuildPath() {
-    const pts = this.flightPath;
-    this._segLens = [];
-    this._pathLen = 0;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const len = pts[i].distanceTo(pts[i + 1]);
-      this._segLens.push(len);
-      this._pathLen += len;
-    }
+  get currentPhys() {
+    return this.activeAircraft === 'recon' ? this.reconPhys : this.flightPhys;
   }
 
-  /** Replace the ingress corridor. `points` is an array of THREE.Vector3 (or {x,y,z}). */
-  setFlightPath(points, speed = this.flightSpeed) {
+  get currentModel() {
+    return this.activeAircraft === 'recon' ? this.reconModel : this.aircraftModel;
+  }
+
+  get planePos() {
+    return this.currentModel?.root ? this.currentModel.root.position : null;
+  }
+
+  isGroundedAircraft() {
+    return this.active && this.phase === 'aircraft' && this.currentPhys.grounded;
+  }
+
+  // ------------------------------------------------------------------ flight corridor & airport plane
+  setFlightPath(points, speed = 54) {
     if (!Array.isArray(points) || points.length < 2) return;
     this.flightPath = points.map((p) => (p.isVector3 ? p.clone() : V(p.x, p.y, p.z)));
-    this.flightSpeed = Math.max(6, speed);
-    this._rebuildPath();
+    this.flightSpeed = Math.max(24, speed);
   }
 
   getFlightPath() { return this.flightPath.map((p) => p.clone()); }
-  get planePos() { return this.plane ? this.plane.position : null; }
 
-  /** Position + tangent at normalised distance `u` (0..1) along the corridor. */
-  samplePath(u) {
-    let d = clamp(u, 0, 1) * this._pathLen;
-    for (let i = 0; i < this._segLens.length; i++) {
-      const len = this._segLens[i];
-      if (d <= len || i === this._segLens.length - 1) {
-        const t = len > 0 ? clamp(d / len, 0, 1) : 0;
-        return {
-          pos: this.flightPath[i].clone().lerp(this.flightPath[i + 1], t),
-          dir: this.flightPath[i + 1].clone().sub(this.flightPath[i]).normalize(),
-        };
-      }
-      d -= len;
-    }
-    return { pos: this.flightPath[0].clone(), dir: FWD.clone() };
+  /** Place the flyable AF-29 Peregrine on Northstar Airport runway when Ashfall is active. */
+  spawnRunwayAircraft(pos, yaw = -Math.PI / 2) {
+    this.reconPhys.reset(pos, yaw, 0, true);
+    this.reconModel.root.visible = true;
+    this.reconModel.syncFromPhysics(this.reconPhys, this.time, false, false);
   }
 
-  /** Set the selected drop zone from a tactical-map click or squad waypoint. */
+  hideRunwayAircraft() {
+    if (this.reconModel) {
+      this.reconModel.root.visible = false;
+      this.reconModel.detachContrails();
+    }
+  }
+
   setLandingTarget(x, z) {
-    this.landingTarget = V(clamp(x, -45, 265), 0, clamp(z, -145, 145));
+    const b = this.game.level?.getMapBounds?.() || { minX: -500, maxX: 720, minZ: -600, maxZ: 600 };
+    this.landingTarget = V(clamp(x, b.minX, b.maxX), 0, clamp(z, b.minZ, b.maxZ));
     return this.landingTarget.clone();
   }
 
   clearLandingTarget() { this.landingTarget = null; }
-
-  // ------------------------------------------------------------------ 3D aircraft
-  _createPlane() {
-    const plane = new THREE.Group();
-    plane.name = 'C130_Transport';
-
-    const matBody = new THREE.MeshStandardMaterial({ color: 0x4a5443, roughness: 0.62, metalness: 0.28 });
-    const matBelly = new THREE.MeshStandardMaterial({ color: 0x2e352b, roughness: 0.7, metalness: 0.3 });
-    const matCockpit = new THREE.MeshStandardMaterial({ color: 0x101a1e, roughness: 0.12, metalness: 0.9 });
-    const matWing = new THREE.MeshStandardMaterial({ color: 0x3c4636, roughness: 0.58, metalness: 0.3 });
-    const matInterior = new THREE.MeshStandardMaterial({ color: 0x4c4a3c, roughness: 0.9, side: THREE.DoubleSide });
-    const matBlade = new THREE.MeshStandardMaterial({ color: 0x15181a, roughness: 0.55, metalness: 0.4 });
-    const matStripe = new THREE.MeshStandardMaterial({ color: 0xb9a66d, roughness: 0.7, emissive: 0x1a1608 });
-
-    const add = (geo, mat, x, y, z) => {
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(x, y, z);
-      plane.add(m);
-      return m;
-    };
-
-    // Fuselage: cylindrical body + tapered nose + belly + tail cone.
-    const fuseGeo = new THREE.CylinderGeometry(2.4, 2.1, 28, 18);
-    fuseGeo.rotateX(Math.PI / 2);
-    add(fuseGeo, matBody, 0, 0, 0);
-    const belly = new THREE.CylinderGeometry(2.15, 2.15, 25, 18, 1, true, Math.PI, Math.PI);
-    belly.rotateX(Math.PI / 2);
-    add(belly, matBelly, 0, -0.3, 0);
-    const noseGeo = new THREE.SphereGeometry(2.4, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-    noseGeo.rotateX(-Math.PI / 2);
-    add(noseGeo, matCockpit, 0, 0, -14);
-    const tailCone = new THREE.CylinderGeometry(0.5, 2.1, 5, 14);
-    tailCone.rotateX(Math.PI / 2);
-    add(tailCone, matBody, 0, 0.2, 15.5);
-
-    // Cockpit glazing (four panels).
-    for (const x of [-1.15, 1.15]) {
-      const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.1), matCockpit);
-      glass.position.set(x, 0.85, -12.6);
-      glass.rotation.set(-0.35, x < 0 ? -0.35 : 0.35, 0);
-      plane.add(glass);
-    }
-
-    // Wings with slight dihedral + flaps + wingtip lights housings.
-    for (const s of [-1, 1]) {
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(19.5, 0.42, 5.2), matWing);
-      wing.position.set(s * 9.9, 1.15, -1.2);
-      wing.rotation.z = s * 0.045;
-      plane.add(wing);
-      const flap = new THREE.Mesh(new THREE.BoxGeometry(8.5, 0.16, 1.25), matBelly);
-      flap.position.set(s * 11.8, 1.25, 1.7);
-      plane.add(flap);
-    }
-
-    // Empennage.
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.34, 6.1, 5.4), matWing);
-    fin.position.set(0, 4.15, 11.5);
-    plane.add(fin);
-    const stab = new THREE.Mesh(new THREE.BoxGeometry(14, 0.35, 3.2), matWing);
-    stab.position.set(0, 4.8, 12.6);
-    plane.add(stab);
-
-    // Four turboprops: nacelle, spinner and FOUR real blades each (spinning is now visible).
-    const engineGeo = new THREE.CylinderGeometry(0.85, 0.78, 4.2, 14);
-    engineGeo.rotateX(Math.PI / 2);
-    const bladeGeo = new THREE.BoxGeometry(0.22, 3.9, 0.09);
-    for (const x of [-12, -5.5, 5.5, 12]) {
-      add(engineGeo, matBody, x, 0.35, -2.7);
-      const hub = new THREE.Group();
-      hub.position.set(x, 0.35, -4.9);
-      for (let b = 0; b < 4; b++) {
-        const blade = new THREE.Mesh(bladeGeo, matBlade);
-        blade.rotation.z = (b / 4) * Math.PI * 2;
-        hub.add(blade);
-      }
-      const spinner = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.9, 10), matStripe);
-      spinner.rotation.x = -Math.PI / 2;
-      spinner.position.z = -0.45;
-      hub.add(spinner);
-      plane.add(hub);
-      this.propellers.push(hub);
-    }
-
-    // Cargo bay: floor, ribs, troop benches and the open rear ramp (real interior geometry).
-    add(new THREE.BoxGeometry(3.8, 0.12, 17), matInterior, 0, -1.45, 2.5);
-    for (let z = -4; z < 12; z += 3) {
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.9, 0.22), matInterior);
-      rib.position.set(1.9, 0.05, z);
-      plane.add(rib);
-      const rib2 = rib.clone(); rib2.position.x = -1.9; plane.add(rib2);
-    }
-    for (const z of [-2, 2, 6, 10]) {
-      for (const s of [-1, 1]) {
-        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.12, 2.5), matInterior);
-        seat.position.set(s * 1.25, -1.1, z);
-        plane.add(seat);
-      }
-    }
-    const ramp = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.15, 4.2), matBelly);
-    ramp.position.set(0, -1.15, 14.5);
-    ramp.rotation.x = 0.32;
-    plane.add(ramp);
-
-    // Fuselage identification stripe.
-    const stripe = new THREE.Mesh(new THREE.BoxGeometry(4.82, 0.16, 0.6), matStripe);
-    stripe.position.set(0, 0.9, -8);
-    plane.add(stripe);
-
-    // Navigation beacons: emissive bulb + a pooled point light.
-    const beacon = (color, x, y, z) => {
-      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color }));
-      bulb.position.set(x, y, z);
-      plane.add(bulb);
-      const light = new THREE.PointLight(color, 2.5, 26);
-      light.position.copy(bulb.position);
-      plane.add(light);
-      this.strobes.push(light);
-    };
-    beacon(0xff2b2b, -19.8, 1.25, -1.2);
-    beacon(0x35ff5a, 19.8, 1.25, -1.2);
-    beacon(0xffffff, 0, 7.3, 13.6);
-
-    plane.position.copy(DEFAULT_FLIGHT_PATH[0]);
-    plane.visible = false;
-    this.scene.add(plane);
-    this.plane = plane;
-  }
 
   // ------------------------------------------------------------------ 3D parachute
   _createParachute() {
@@ -247,7 +135,6 @@ export class Airdrop {
     });
     chute.add(new THREE.Mesh(canopyGeo, matCanopy));
 
-    // Alternating olive panels + a centre military star for a readable canopy from below.
     const panelMat = new THREE.MeshStandardMaterial({ color: 0x2f3a2a, roughness: 0.9, side: THREE.DoubleSide });
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
@@ -288,9 +175,12 @@ export class Airdrop {
     clearTimeout(this._landTimer);
     this.active = true;
     this.phase = 'aircraft';
+    this.activeAircraft = 'c130';
+    this.pilotMode = false;
+    this.cockpitView = false;
     this.parachuteDeployed = false;
     this.time = 0;
-    this.flightT = 0;
+    this.waypointIdx = 1;
     this.viewBlend = 0;
     this.exitT = 0;
     this.landT = 0;
@@ -298,9 +188,20 @@ export class Airdrop {
     this._groundProbe = 0;
     if (target) this.setLandingTarget(target.x, target.z);
 
+    // Sync flight corridor from level if the map defines a custom corridor
+    const lvlPath = this.game.level?.getFlightPath?.();
+    if (lvlPath && lvlPath.length >= 2) this.setFlightPath(lvlPath, 56);
+
+    const startPt = this.flightPath[0];
+    const nextPt = this.flightPath[1] || startPt.clone().add(FWD);
+    const dir = nextPt.clone().sub(startPt).setY(0).normalize();
+    const yaw = Math.atan2(-dir.x, -dir.z);
+    this.flightPhys.reset(startPt, yaw, this.flightSpeed, false);
+    this.aircraftModel.attachContrails(this.scene);
+    this.plane.visible = true;
+    this.aircraftModel.syncFromPhysics(this.flightPhys, 0, true, false);
+
     const p = this.game.player;
-    // Full reset: startDrop bypasses Player.spawn, so every stale movement/animation flag must be cleared
-    // (a previous life can end mid-mantle/slide and otherwise snaps the player back to the old ledge).
     p.alive = true;
     p.health = p.maxHealth;
     p.grounded = false;
@@ -317,20 +218,84 @@ export class Airdrop {
     p.deploymentState = 'aircraft';
     p.deploymentImmunity = 12.0;
 
-    this._updateAircraft(0);
+    this._syncPlayerToAircraft();
     if (this.chute) {
       this.chute.visible = false;
       this.chute.scale.setScalar(1);
     }
     this._setHud(true);
     this.game.audio?.ui('streak');
+    this._prompt('C-130J INBOUND · [SPACE] JUMP · [P] PILOT FLIGHT · [M] DROP MAP', 4500);
   }
 
-  /** Exit the aircraft. The JUMP control is intentionally separate from the parachute control. */
+  /** Board the parked AF-29 Peregrine on Northstar runway (or exit it if parked). */
+  boardRunwayAircraft() {
+    if (this.active || !this.reconModel.root.visible) return false;
+    const p = this.game.player;
+    if (!p?.alive) return false;
+    if (p.position.distanceTo(this.reconPhys.position) > 7.5) return false;
+
+    this.active = true;
+    this.phase = 'aircraft';
+    this.activeAircraft = 'recon';
+    this.pilotMode = true;
+    this.cockpitView = false;
+    this.parachuteDeployed = false;
+    this.viewBlend = 1;
+    p.deploymentState = 'aircraft';
+    p.deploymentImmunity = 6.0;
+    this.reconModel.attachContrails(this.scene);
+    this._syncPlayerToAircraft();
+    this._setHud(true);
+    this._prompt('AF-29 PEREGRINE · [SHIFT/C] THROTTLE · [WASD] PITCH/ROLL · [Q/E] RUDDER · [G] GEAR · [F] EXIT', 5500);
+    return true;
+  }
+
+  exitRunwayAircraft() {
+    if (!this.active || this.phase !== 'aircraft' || this.activeAircraft !== 'recon') return false;
+    if (!this.reconPhys.grounded && this.reconPhys.airspeed > 12) {
+      return this.jump(); // mid-air exit deploys into skydive!
+    }
+    const p = this.game.player;
+    const sideExit = this.reconModel.root.localToWorld(this._tmp.set(-3.2, 0.4, -0.5)).clone();
+    const gSample = this._sampleGround(sideExit.x, sideExit.z);
+    sideExit.y = Math.max(sideExit.y, gSample.height + 0.1);
+    p.position.copy(sideExit);
+    p.velocity.set(0, 0, 0);
+    p.grounded = true;
+    p.deploymentState = 'on-foot';
+    p._syncBody?.();
+    this.active = false;
+    this.phase = 'idle';
+    this.pilotMode = false;
+    this.viewBlend = 0;
+    this.game.hud?.setAirdrop(false);
+    this.game.hud?.prompt('');
+    return true;
+  }
+
+  togglePilotMode() {
+    if (!this.active || this.phase !== 'aircraft' || this.activeAircraft !== 'c130') return false;
+    this.pilotMode = !this.pilotMode;
+    this._prompt(
+      this.pilotMode
+        ? 'PILOT CONTROL ACTIVE · [WASD] PITCH/ROLL · [Q/E] YAW · [SHIFT/C] THROTTLE · [G] GEAR · [V] CAM · [P] AUTOPILOT'
+        : 'AUTOPILOT ENGAGED · [SPACE] PARATROOP JUMP',
+      4000,
+    );
+    return this.pilotMode;
+  }
+
   jump() {
     if (!this.active || this.phase !== 'aircraft') return false;
+    if (this.activeAircraft === 'recon' && this.reconPhys.grounded && this.reconPhys.groundSpeed < 8) {
+      return this.exitRunwayAircraft();
+    }
     const p = this.game.player;
+    const phys = this.currentPhys;
+    const model = this.currentModel;
     this.phase = 'freefall';
+    this.pilotMode = false;
     this.exitT = 0;
     this.parachuteDeployed = false;
     p.deploymentState = 'deployment';
@@ -338,15 +303,15 @@ export class Airdrop {
     p.grounded = false;
     p.wasGrounded = false;
 
-    // Step out of the starboard paratroop door with the aircraft's momentum + a small outward push.
-    const door = this.plane.localToWorld(this._tmp.set(2.6, -0.55, -1.5)).clone();
+    const exitOffset = this.activeAircraft === 'c130' ? this._tmp.set(0, -1.2, 13.5) : this._tmp.set(0, 1.4, -0.5);
+    const door = model.root.localToWorld(exitOffset).clone();
     p.position.copy(door);
-    p.velocity.copy(this._planeVel).addScaledVector(this._right(), 3.2).setY(-3);
+    p.velocity.copy(phys.velocity).multiplyScalar(0.55).addScaledVector(this._right(), 3.2).setY(-3);
     p.yaw = Math.atan2(-this._dir.x, -this._dir.z);
     p._syncBody?.();
     this.game.audio?.click('cloth', null, 1.1);
     this.game.audio?.ui('streak');
-    this._prompt('FREE FALL · STEER WITH WASD · SPACE TO DEPLOY', 2500);
+    this._prompt('FREE FALL · STEER WITH WASD · SPACE TO DEPLOY PARACHUTE', 2500);
     return true;
   }
 
@@ -384,23 +349,29 @@ export class Airdrop {
     this._prompt('TOUCHDOWN · WEAPONS HOT', 1800);
   }
 
-  /** Abort an in-progress insertion (e.g. the player died mid-descent). */
   cancel() {
     clearTimeout(this._landTimer);
     this.active = false;
     this.phase = 'idle';
+    this.pilotMode = false;
     this.parachuteDeployed = false;
     this.viewBlend = 0;
     if (this.chute) this.chute.visible = false;
     if (this.plane) this.plane.visible = false;
+    this.aircraftModel?.detachContrails();
     this.game.hud?.setAirdrop(false);
   }
 
   // ------------------------------------------------------------------ per frame
   update(dt) {
+    // Even if player is on foot, keep parked/flying recon plane synced to ground if visible
+    if (this.reconModel?.root?.visible && (!this.active || this.activeAircraft !== 'recon')) {
+      const wind = this.game.ambience?.wind || null;
+      this.reconPhys.step(dt, { throttleSet: 0, brake: true }, wind, (x, z) => this._sampleGround(x, z));
+      this.reconModel.syncFromPhysics(this.reconPhys, this.time + dt, false, false);
+    }
+
     if (!this.active) return;
-    // Freeze the drop while paused/out of a match: input is cleared on unlock and steering would
-    // otherwise bleed momentum into zero and touchdown would fire mid-pause.
     if (!this.game.started || this.game.paused) return;
     const p = this.game.player;
     if (!p.alive) { this.cancel(); return; }
@@ -420,45 +391,105 @@ export class Airdrop {
         this.viewBlend = 0;
         this.game.hud?.setAirdrop(false);
         this.game.hud?.prompt('');
-        if (this.plane) this.plane.visible = false;
+        if (this.plane && this.activeAircraft === 'c130') {
+          this.plane.visible = false;
+          this.aircraftModel.detachContrails();
+        }
       }
     }
     this._setHud(this.active);
   }
 
-  _updateAircraft(dt) {
-    const p = this.game.player;
-    this.flightT = Math.min(1, this.flightT + (this.flightSpeed * dt) / Math.max(1, this._pathLen));
-    const { pos, dir } = this.samplePath(this.flightT);
-    this._dir.copy(dir);
+  _readPilotInputs(phys) {
+    const inp = this.game.input;
+    const pitch = (inp.is('back') ? 1 : 0) - (inp.is('forward') ? 1 : 0);
+    const roll = (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0);
+    const yaw = (inp.is('leanLeft') ? 1 : 0) - (inp.is('leanRight') ? 1 : 0);
+    const throttleDelta = (inp.is('sprint') ? 0.85 : 0) - (inp.is('crouch') ? 0.85 : 0);
+    const brake = inp.is('jump') && phys.grounded;
 
-    if (this.plane) {
-      this.plane.visible = true;
-      this.plane.position.copy(pos);
-      this.plane.quaternion.setFromUnitVectors(FWD, dir);
-      // Bank gently into direction changes; read the tangent a short distance ahead.
-      const ahead = this.samplePath(Math.min(1, this.flightT + 0.012)).dir;
-      const turn = clamp(ahead.x - dir.x, -0.4, 0.4);
-      this.plane.rotateZ(turn * 0.7);
-      this.plane.updateMatrixWorld(true);
-      this._planeVel.copy(dir).multiplyScalar(this.flightSpeed);
-      for (const prop of this.propellers) prop.rotation.z += 42 * dt;
-      const flash = Math.sin(this.time * 9) > 0.55;
-      for (const st of this.strobes) st.intensity = flash ? 3.6 : 0.25;
-      if (this.flightT >= 1) this.flightT = 0; // loop the corridor if the player stays aboard
+    if (inp.pressed?.has('KeyG')) {
+      phys.gearTarget = phys.gearTarget > 0.5 ? 0 : 1;
+      this._prompt(`LANDING GEAR ${phys.gearTarget ? 'DOWN' : 'RETRACTED'}`, 1400);
+    }
+    if (inp.pressed?.has('KeyB')) {
+      phys.flaps = phys.flaps > 0.5 ? 0 : 1;
+      this._prompt(`FLAPS ${phys.flaps ? 'EXTENDED (TAKEOFF/LAND)' : 'RETRACTED'}`, 1400);
+    }
+    if (inp.pressed?.has('KeyV')) {
+      this.cockpitView = !this.cockpitView;
+    }
+    return { pitch, roll, yaw, throttleDelta, brake };
+  }
+
+  _updateAircraft(dt) {
+    const inp = this.game.input;
+    if (this.activeAircraft === 'c130' && inp.pressed?.has('KeyP')) {
+      this.togglePilotMode();
+    }
+    if (this.activeAircraft === 'recon' && inp.justPressed?.('interact') && this.time > 0.3) {
+      this.exitRunwayAircraft();
+      return;
     }
 
-    // The player rides inside the cargo bay until JUMP; the body is placed at the open door.
-    const door = this.plane.localToWorld(this._tmp.set(2.6, -0.55, -1.5));
-    p.position.copy(door);
-    p.velocity.copy(this._planeVel);
-    p.yaw = Math.atan2(-dir.x, -dir.z);
+    const phys = this.currentPhys;
+    const model = this.currentModel;
+    const wind = this.game.ambience?.wind || null;
+    let ctrl;
+    if (this.pilotMode) {
+      ctrl = this._readPilotInputs(phys);
+    } else {
+      const target = this.flightPath[this.waypointIdx] || this.flightPath[0];
+      if (phys.position.distanceTo(target) < 42) {
+        this.waypointIdx++;
+        if (this.waypointIdx >= this.flightPath.length) {
+          this.waypointIdx = 1;
+          const startPt = this.flightPath[0];
+          const d = this.flightPath[1].clone().sub(startPt).setY(0).normalize();
+          phys.reset(startPt, Math.atan2(-d.x, -d.z), this.flightSpeed, false);
+        }
+      }
+      ctrl = phys.computeAutopilot(target, this.flightSpeed);
+    }
+
+    phys.step(dt, ctrl, wind, (x, z) => this._sampleGround(x, z));
+
+    // Keep aircraft inside generous world airspace so player can always turn back
+    const b = this.game.level?.getMapBounds?.() || { minX: -520, maxX: 740, minZ: -640, maxZ: 640 };
+    const pad = 260;
+    if (phys.position.x < b.minX - pad || phys.position.x > b.maxX + pad || phys.position.z < b.minZ - pad || phys.position.z > b.maxZ + pad) {
+      const cx = (b.minX + b.maxX) * 0.5, cz = (b.minZ + b.maxZ) * 0.5;
+      const toCenter = _tmpVec(cx - phys.position.x, 0, cz - phys.position.z).normalize();
+      const targetYaw = Math.atan2(-toCenter.x, -toCenter.z);
+      phys.orientation.slerp(new THREE.Quaternion().setFromAxisAngle(UP, targetYaw), Math.min(1, dt * 1.5));
+    }
+
+    model.root.visible = true;
+    const rampOpen = this.activeAircraft === 'c130' && !this.pilotMode;
+    model.syncFromPhysics(phys, this.time, rampOpen, this.time > 1.0);
+
+    this._dir.set(0, 0, -1).applyQuaternion(phys.orientation).normalize();
+    this._planeVel.copy(phys.velocity);
+    this._syncPlayerToAircraft();
+    this._resolveGround();
+    this.altitude = Math.max(0, phys.position.y - this.groundY);
+  }
+
+  _syncPlayerToAircraft() {
+    const p = this.game.player;
+    const phys = this.currentPhys;
+    const model = this.currentModel;
+    model.root.updateMatrixWorld(true);
+    const localSeat = this.activeAircraft === 'c130'
+      ? (this.pilotMode ? this._tmp.set(0, 0.75, -12.4) : this._tmp.set(0, -0.6, 8.2))
+      : this._tmp.set(0, 0.35, -2.2);
+    const seat = model.root.localToWorld(localSeat);
+    p.position.copy(seat);
+    p.velocity.copy(phys.velocity);
+    p.yaw = Math.atan2(-this._dir.x, -this._dir.z);
     p.pitch = 0;
     p.grounded = false;
     p._syncBody?.();
-
-    this.altitude = Math.max(0, pos.y);
-    this._resolveGround();
   }
 
   _updateDescent(dt) {
@@ -466,23 +497,26 @@ export class Airdrop {
     this._resolveGround();
     this.altitude = Math.max(0, p.position.y - this.groundY);
 
-    // Passengers and the aircraft keep moving; the plane simply flies out of the insertion corridor.
-    if (this.plane && this.plane.visible) {
-      this.flightT = Math.min(1, this.flightT + (this.flightSpeed * dt) / Math.max(1, this._pathLen));
-      const { pos, dir } = this.samplePath(this.flightT);
-      this.plane.position.copy(pos);
-      this.plane.quaternion.setFromUnitVectors(FWD, dir);
-      this.plane.updateMatrixWorld(true);
-      for (const prop of this.propellers) prop.rotation.z += 42 * dt;
-      const flash = Math.sin(this.time * 9) > 0.55;
-      for (const st of this.strobes) st.intensity = flash ? 3.6 : 0.25;
+    // Keep C-130 flying cleanly out along the corridor on autopilot
+    if (this.plane && this.plane.visible && this.activeAircraft === 'c130') {
+      const target = this.flightPath[Math.min(this.waypointIdx, this.flightPath.length - 1)];
+      if (this.flightPhys.position.distanceTo(target) < 42 && this.waypointIdx < this.flightPath.length - 1) {
+        this.waypointIdx++;
+      }
+      const ctrl = this.flightPhys.computeAutopilot(target, this.flightSpeed);
+      this.flightPhys.step(dt, ctrl, this.game.ambience?.wind, (x, z) => this._sampleGround(x, z));
+      this.aircraftModel.syncFromPhysics(this.flightPhys, this.time, true, true);
     }
 
+    const wind = this.game.ambience?.wind;
     if (this.phase === 'freefall') {
       this.exitT += dt;
       this.viewBlend = damp(this.viewBlend, 1, 4.5, dt);
-      // Terminal velocity: keeps a believable, controllable skydive over a 168 m corridor.
-      if (p.velocity.y < -46) p.velocity.y = -46;
+      if (wind) {
+        p.velocity.x += wind.x * 0.15 * dt;
+        p.velocity.z += wind.z * 0.15 * dt;
+      }
+      if (p.velocity.y < -48) p.velocity.y = -48;
       if (this.altitude <= 55 && this.altitude > 1.5) this.deployParachute();
     } else {
       this.viewBlend = damp(this.viewBlend, 1, 6, dt);
@@ -495,24 +529,24 @@ export class Airdrop {
       }
       const fwd = p.forward(this._tmp.clone());
       const rgt = p.right(new THREE.Vector3());
-      const glide = 16.5, strafe = 11.5;
-      const tx = fwd.x * steerZ * glide + rgt.x * steerX * strafe;
-      const tz = fwd.z * steerZ * glide + rgt.z * steerX * strafe;
+      const glide = 18.0, strafe = 12.0;
+      const wx = wind ? wind.x * 0.35 : 0;
+      const wz = wind ? wind.z * 0.35 : 0;
+      const tx = fwd.x * steerZ * glide + rgt.x * steerX * strafe + wx;
+      const tz = fwd.z * steerZ * glide + rgt.z * steerX * strafe + wz;
       p.velocity.x = damp(p.velocity.x, tx, 3.4, dt);
       p.velocity.z = damp(p.velocity.z, tz, 3.4, dt);
       p.velocity.y = damp(p.velocity.y, -6.8, 4.5, dt);
 
-      // Passive guidance toward the selected drop zone: skilled players can always override it,
-      // but a player who selects a destination and does nothing still lands in the right area.
       if (this.landingTarget && Math.abs(steerX) + Math.abs(steerZ) < 0.01) {
         const dx = this.landingTarget.x - p.position.x, dz = this.landingTarget.z - p.position.z;
         const dist = Math.hypot(dx, dz);
         if (dist > 2) {
-          const assist = clamp(dist / 60, 0.15, 1) * 9 * dt;
+          const assist = clamp(dist / 60, 0.15, 1) * 9.5 * dt;
           p.velocity.x += (dx / dist) * assist;
           p.velocity.z += (dz / dist) * assist;
           const sp = Math.hypot(p.velocity.x, p.velocity.z);
-          if (sp > 18) { p.velocity.x *= 18 / sp; p.velocity.z *= 18 / sp; }
+          if (sp > 19) { p.velocity.x *= 19 / sp; p.velocity.z *= 19 / sp; }
         }
       }
 
@@ -526,18 +560,25 @@ export class Airdrop {
       }
     }
 
-    // Ground contact. AGL comes from a downward physics ray, so elevated roads/overpasses count.
     if ((p.grounded && this.altitude < 1.6) || (this.altitude <= 0.85 && this.time > 2)) this.touchdown();
+  }
+
+  _sampleGround(x, z) {
+    if (this.game.level?.sampleGround) {
+      return this.game.level.sampleGround(x, z);
+    }
+    return { height: 0, onRunway: false, surface: 'dirt' };
   }
 
   _resolveGround() {
     this._groundProbe -= 1;
     if (this._groundProbe > 0) return;
-    this._groundProbe = 6; // ~10 Hz at 60 fps
+    this._groundProbe = 4;
     const p = this.game.player;
-    const o = new THREE.Vector3(p.position.x, p.position.y + 1.2, p.position.z);
-    const hit = this.game.physics?.raycast(o, DOWN, 400, 1);
-    this.groundY = hit ? hit.point.y : 0;
+    const sample = this._sampleGround(p.position.x, p.position.z);
+    const o = new THREE.Vector3(p.position.x, p.position.y + 1.5, p.position.z);
+    const hit = this.game.physics?.raycast(o, DOWN, 500, 1);
+    this.groundY = Math.max(sample.height, hit ? hit.point.y : -10);
   }
 
   _right() {
@@ -545,10 +586,20 @@ export class Airdrop {
     return p.right(new THREE.Vector3()).setY(0).normalize();
   }
 
-  /** Camera description consumed by FPCamera; keeps the third-person view in sync with the world. */
   getView() {
     if (!this.active) return null;
-    if (this.phase === 'aircraft') return { mode: 'aircraft', plane: this.plane, blend: 1, dir: this._dir };
+    if (this.phase === 'aircraft') {
+      return {
+        mode: 'aircraft',
+        plane: this.currentModel.root,
+        phys: this.currentPhys,
+        pilotMode: this.pilotMode,
+        cockpit: this.cockpitView,
+        kind: this.activeAircraft,
+        blend: 1,
+        dir: this._dir,
+      };
+    }
     if (this.phase === 'freefall' || this.phase === 'chute' || this.phase === 'landing') {
       const p = this.game.player;
       if (Math.hypot(p.velocity.x, p.velocity.z) > 2) {
@@ -573,8 +624,15 @@ export class Airdrop {
   _setHud(active) {
     const hud = this.game.hud;
     if (!hud?.setAirdrop) return;
+    const phys = this.currentPhys;
     hud.setAirdrop(active, this.altitude, {
       phase: this.phase,
+      pilotMode: this.pilotMode,
+      airspeed: phys ? Math.round(phys.airspeed * 1.94384) : 0, // knots
+      throttle: phys ? Math.round(phys.throttle * 100) : 0,
+      gear: phys ? phys.gearTarget > 0.5 : true,
+      flaps: phys ? phys.flaps > 0.5 : false,
+      stalling: phys ? phys.stalling : false,
       remaining: this.game.actors?.reduce((n, a) => n + (a.alive ? 1 : 0), 0) ?? 0,
       target: this.landingTarget,
       distance: this.landingTarget
@@ -583,3 +641,5 @@ export class Airdrop {
     });
   }
 }
+
+function _tmpVec(x, y, z) { return new THREE.Vector3(x, y, z); }

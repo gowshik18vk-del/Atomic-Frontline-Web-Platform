@@ -236,6 +236,19 @@ export class Physics {
     }
   }
 
+  /** Add a Rapier heightfield collider tied to the active map key. */
+  addHeightfield(nrows, ncols, heights, scale, center, data = {}, group = G.WORLD) {
+    const body = this.world.createRigidBody(
+      this.R.RigidBodyDesc.fixed().setTranslation(center.x, center.y, center.z),
+    );
+    const desc = this.R.ColliderDesc.heightfield(nrows, ncols, heights, scale)
+      .setCollisionGroups(groups(group, 0xffff));
+    const c = this.world.createCollider(desc, body);
+    this.tag(c, data);
+    if (this.mapKey) this.mapColliders.push({ collider: c, mapKey: this.mapKey, groups: groups(group, 0xffff) });
+    return c;
+  }
+
   // Static collider that exactly matches a mesh's oriented bounding box.
   addMeshBox(mesh, data = {}) {
     mesh.updateWorldMatrix(true, false);

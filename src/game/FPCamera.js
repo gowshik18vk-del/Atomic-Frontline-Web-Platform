@@ -98,8 +98,8 @@ export class FPCamera {
     return 2 * Math.atan(Math.tan((hfov * DEG) / 2) / aspect) / DEG;
   }
 
-  /** Boarding / free-fall / parachute camera poses, blended in by `view.blend`. */
-  _deploymentCamera(player, view) {
+  /** Boarding / pilot / free-fall / parachute camera poses, blended in by `view.blend`. */
+  _deploymentCamera(player, view, dt = 0.016) {
     const pos = this._depPos || (this._depPos = new THREE.Vector3());
     const quat = this._depQuat || (this._depQuat = new THREE.Quaternion());
     const look = this._depLook || (this._depLook = new THREE.Vector3());
@@ -107,17 +107,57 @@ export class FPCamera {
     if (view.mode === 'aircraft' && view.plane) {
       const plane = view.plane;
       plane.updateMatrixWorld(true);
-      pos.copy(plane.localToWorld(new THREE.Vector3(2.6, -0.15, -1.6)));
-      look.copy(plane.localToWorld(new THREE.Vector3(7, -5.5, -24)));
+      if (view.pilotMode) {
+        const isRecon = view.kind === 'recon';
+        if (view.cockpit) {
+          const seatPos = isRecon ? new THREE.Vector3(0, 0.95, -2.1) : new THREE.Vector3(0, 0.95, -13.0);
+          const seatLook = isRecon ? new THREE.Vector3(0, 0.7, -40) : new THREE.Vector3(0, 0.6, -45);
+          pos.copy(plane.localToWorld(seatPos));
+          look.copy(plane.localToWorld(seatLook));
+          const upW = new THREE.Vector3(0, 1, 0).applyQuaternion(plane.quaternion);
+          quat.setFromRotationMatrix(m.lookAt(pos, look, upW));
+        } else {
+          const chaseOff = isRecon ? new THREE.Vector3(0, 4.2, 16.5) : new THREE.Vector3(0, 10.5, 38);
+          const chaseLook = isRecon ? new THREE.Vector3(0, 0.5, -24) : new THREE.Vector3(0, 0.8, -36);
+          const desiredPos = plane.localToWorld(chaseOff);
+          if (!this._chaseInit) {
+            this._chasePos = desiredPos.clone();
+            this._chaseInit = true;
+          }
+          this._chasePos.lerp(desiredPos, 1 - Math.exp(-8.5 * Math.min(dt, 0.05)));
+          pos.copy(this._chasePos);
+          look.copy(plane.localToWorld(chaseLook));
+          const upW = new THREE.Vector3(0, 1, 0).applyQuaternion(plane.quaternion).lerp(UP, 0.45).normalize();
+          quat.setFromRotationMatrix(m.lookAt(pos, look, upW));
+        }
+        return { position: pos, quaternion: quat };
+      }
+      this._chaseInit = false;
+      pos.copy(plane.localToWorld(new THREE.Vector3(4.2, -0.4, 15.5)));
+      look.copy(plane.localToWorld(new THREE.Vector3(1.5, -4.5, -20)));
+      quat.setFromRotationMatrix(m.lookAt(pos, look, UP));
+    } else if (view.mode === 'vehicle' && view.vehicle) {
+      const veh = view.vehicle;
+      veh.updateMatrixWorld(true);
+      const desiredPos = veh.localToWorld(new THREE.Vector3(0, 2.7, 6.8));
+      if (!this._chaseInit) {
+        this._chasePos = desiredPos.clone();
+        this._chaseInit = true;
+      }
+      this._chasePos.lerp(desiredPos, 1 - Math.exp(-9 * Math.min(dt, 0.05)));
+      pos.copy(this._chasePos);
+      look.copy(veh.localToWorld(new THREE.Vector3(0, 1.1, -12)));
+      quat.setFromRotationMatrix(m.lookAt(pos, look, UP));
     } else {
+      this._chaseInit = false;
       const dir = view.dir && view.dir.lengthSq() > 1e-4 ? view.dir : player.forward(new THREE.Vector3());
       const chute = view.mode === 'chute';
       const back = chute ? 10.5 : 8.0;
       const up = chute ? 4.4 : 2.8;
       pos.copy(player.position).addScaledVector(dir, -back).addScaledVector(UP, up);
       look.copy(player.position).addScaledVector(dir, 7).addScaledVector(UP, chute ? -1.4 : -3.2);
+      quat.setFromRotationMatrix(m.lookAt(pos, look, UP));
     }
-    quat.setFromRotationMatrix(m.lookAt(pos, look, UP));
     return { position: pos, quaternion: quat };
   }
 
@@ -189,12 +229,16 @@ export class FPCamera {
     // Insertion sequence: blend from the first-person eye into a cargo-door / third-person skydive
     // camera. The blend is owned by Airdrop, so exiting and landing are smooth in both directions.
     if (deployView && deployView.blend > 0.001) {
-      const dep = this._deploymentCamera(player, deployView);
+      const dep = this._deploymentCamera(player, deployView, dt);
       const t = clamp(deployView.blend, 0, 1);
       this.camera.position.lerp(dep.position, t);
       this.camera.quaternion.slerp(dep.quaternion, t);
-      const widen = deployView.mode === 'freefall' ? 13 : deployView.mode === 'chute' ? 8 : 2;
+      const airSpeedFov = deployView.phys ? clamp((deployView.phys.airspeed - 30) * 0.25, 0, 14) : 0;
+      const widen = deployView.mode === 'freefall' ? 13 : deployView.mode === 'chute' ? 8 : deployView.pilotMode ? 4 + airSpeedFov : 2;
       this.fovCurrent = damp(this.fovCurrent, targetFov + widen, 10, dt);
+      if (deployView.phys?.stalling) this.addTrauma(0.03 * dt * 60);
+    } else {
+      this._chaseInit = false;
     }
     if (Math.abs(this.camera.fov - this.fovCurrent) > 0.01) {
       this.camera.fov = this.fovCurrent;

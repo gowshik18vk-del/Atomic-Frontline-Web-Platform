@@ -159,18 +159,22 @@ export const QUALITY_PRESETS = [
   { // Low: genuinely cheap. One-tap PCF, no AO / god rays / probe / viewmodel shadow, 2 point lights, lite materials.
     name: 'Low', ao: null, aoHalf: true, godRays: 0, bloom: true, bloomLevels: 3, lens: false, shadow: 512, pcfLite: true,
     probe: 0, vmShadow: 0, lights: 2, unify: 'lite', pip: 256, pipEvery: 2, smaa: false, particles: true, fog: true,
+    viewDist: 900, terrainLodScale: 0.7, foliageDensity: 0.35, waterQuality: 0, cloudQuality: 0,
   },
-  { // Medium (default on Apple / integrated GPUs).
+  { // Medium (default on Apple / integrated GPUs like Ryzen 7 7730U Radeon iGPU).
     name: 'Medium', ao: 'Low', aoHalf: true, godRays: 20, bloom: true, bloomLevels: 4, lens: true, shadow: 1024, pcfLite: false,
     probe: 4, vmShadow: 512, lights: 4, unify: 'full', pip: 384, pipEvery: 2, smaa: true, particles: true, fog: true,
+    viewDist: 1400, terrainLodScale: 1.0, foliageDensity: 0.65, waterQuality: 1, cloudQuality: 1,
   },
   {
     name: 'High', ao: 'Medium', aoHalf: true, godRays: 36, bloom: true, bloomLevels: 5, lens: true, shadow: 2048, pcfLite: false,
     probe: 2, vmShadow: 1024, lights: 6, unify: 'full', pip: 512, pipEvery: 1, smaa: true, particles: true, fog: true,
+    viewDist: 1900, terrainLodScale: 1.35, foliageDensity: 1.0, waterQuality: 2, cloudQuality: 2,
   },
   {
     name: 'Ultra', ao: 'High', aoHalf: false, godRays: 48, bloom: true, bloomLevels: 7, lens: true, shadow: 4096, pcfLite: false,
     probe: 2, vmShadow: 1024, lights: 8, unify: 'full', pip: 768, pipEvery: 1, smaa: true, particles: true, fog: true,
+    viewDist: 2400, terrainLodScale: 1.6, foliageDensity: 1.25, waterQuality: 2, cloudQuality: 2,
   },
 ];
 /** Pixel-ratio cap per quality. With FSR on it caps the *internal* ratio (the expensive part); the output is native. */
@@ -226,7 +230,7 @@ export class Renderer {
     r.info.autoReset = false;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(80, 1, 0.05, 1500);
+    this.camera = new THREE.PerspectiveCamera(80, 1, 0.08, 1900);
     this.scene.add(this.camera);
 
     // Viewmodel lives in its own scene so it never clips into walls and has its own FOV.
@@ -389,7 +393,7 @@ export class Renderer {
     // AMD Radeon (TM) Graphics iGPU at 960x600: AO on = 23.6 ms/frame (29.6 fps), AO off = 12.7 ms (44.4 fps), and
     // AO off + probe off = 10.9 ms (59.5 fps). Lowering the AO *quality* or resolution barely helped (23.2 ms /
     // 24.8 ms) — only removing the pass did — so the iGPU default drops it and keeps the rest of the look.
-    if (this.gpuInfo?.integrated && s.qualityAuto !== false) { f.ao = null; f.probe = 0; f.vmShadow = 0; }
+    if ((this.gpuInfo?.integrated || this.gpuInfo?.software) && (s.qualityAuto !== false || q <= 1)) { f.ao = null; f.probe = 0; f.vmShadow = 0; }
     const lvl = s.qualityAuto !== false && s.adaptiveQuality !== false ? Math.min(ADAPTIVE_STEPS.length, s.adaptiveLevel | 0) : 0;
     for (let i = 0; i < lvl; i++) Object.assign(f, ADAPTIVE_STEPS[i].apply(f, s));
     return Object.assign(f, this.bench);
@@ -444,6 +448,9 @@ export class Renderer {
     if (s.dynamicRes === false && mode !== 'dynamic') this.dynScale = 1;
     if (mode === 'dynamic' && this._lastMode !== 'dynamic' && !(window.__qaFixedDt || navigator.webdriver)) this.dynScale = 0.77;
     this._lastMode = mode;
+    if (f.viewDist && this.camera.far !== f.viewDist) {
+      this.camera.far = f.viewDist;
+    }
     this.resize();
     this.onFeatures?.(f);
   }

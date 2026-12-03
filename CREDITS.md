@@ -19,3 +19,16 @@
 ## General asset policy
 
 Only no-cost, explicitly usable assets were considered. No ripped game files, paid packages, or subscription assets are included. Poly Haven states that its assets are CC0 and can be downloaded without an account or paywall: https://polyhaven.com/license
+
+## AAA World & Physics Engineering References (Phase 2 Audit, $0)
+
+| Repository / Dependency | License | Integration Status |
+| --- | --- | --- |
+| [mrdoob/three.js](https://github.com/mrdoob/three.js) (`three ^0.186.1`) | MIT | Existing runtime 3D renderer, WebGL2 shaders, instancing, LOD, and post-processing. |
+| [dimforge/rapier](https://github.com/dimforge/rapier) (`@dimforge/rapier3d-compat ^0.21.0`) | Apache-2.0 | Existing WASM physics engine; extended with Ashfall 160x160 terrain heightfield collider and 4-wheel raycast vehicle queries. |
+| [donmccurdy/glTF-Transform](https://github.com/donmccurdy/glTF-Transform) | MIT | Existing pipeline optimization dependency; retained untouched. |
+| [zeux/meshoptimizer](https://github.com/zeux/meshoptimizer) | MIT | Available via `three/examples/jsm/libs/meshopt_decoder.module.js`; retained without duplicating binaries. |
+| [IceCreamYou/THREE.Terrain](https://github.com/IceCreamYou/THREE.Terrain) (`three.terrain.js ^3.1.1`) | MIT | Installed via npm and executed at runtime in `src/world/TerrainGen.js` (`TerrainNS.PerlinLayers`, `TerrainNS.Smooth`, `createSeededRandom`) for Ashfall terrain synthesis. |
+| [webgl-games/flight-sim](https://github.com/webgl-games/flight-sim) | MIT | Evaluated reference (`FlightSimulator.tsx`, app-only Next.js project — not cloned as a duplicate app) for fixed-timestep 6-DOF quaternion aerodynamics in `src/game/FlightPhysics.js`. |
+| **Procedural PBR & GLSL Systems** | Original / $0 | Procedural riveted aluminum aircraft (`src/game/AircraftModel.js`), chunked 3-LOD terrain (`src/world/TerrainGen.js`), connected roads & bridges (`src/world/RoadNetwork.js`), instanced foliage (`src/world/Vegetation.js`), dynamic sky/FBM clouds (`src/world/SkySystem.js`), animated ocean/river shader (`src/world/WaterSystem.js`), and 4x4 suspension (`src/game/VehiclePhysics.js`). |
+

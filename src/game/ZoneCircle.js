@@ -63,15 +63,15 @@ export class ZoneCircle {
     this.game.renderer.scene.add(this.barrierGroup);
   }
 
-  start(mapCenter = new THREE.Vector2(110, 0)) {
+  start(mapCenter = new THREE.Vector2(110, 0), initialRadius = 160) {
     this.active = true;
     this.center.copy(mapCenter);
     this.nextCenter.copy(mapCenter);
-    this.currentRadius = 160;
-    // Phase 1 must collapse to phases[0] (110 m, 5 dps). Leaving targetRadius at 160 made the first shrink a
-    // 160->160 no-op, then setupNextPhase (phase already incremented to 2) jumped straight to phases[1] (65 m),
-    // skipping the entire first ring. These values align phase 1 with the table used for phases 2-4.
-    this.targetRadius = 110;
+    this.currentRadius = initialRadius;
+    this.initialRadius = initialRadius;
+    this._scaleBase = initialRadius;
+    // Phase 1 collapses to ~68% of initialRadius (110m on 160m map, 380m on 560m map).
+    this.targetRadius = Math.round(initialRadius * 0.6875);
     this.phase = 1;
     this.phaseDuration = 45;
     this.phaseTimer = this.phaseDuration;
@@ -130,11 +130,12 @@ export class ZoneCircle {
   }
 
   setupNextPhase() {
+    const k = (this._scaleBase || 160) / 160;
     const phases = [
-      { radius: 110, wait: 40, shrinkTime: 35, dps: 5 },
-      { radius: 65,  wait: 35, shrinkTime: 30, dps: 8 },
-      { radius: 32,  wait: 25, shrinkTime: 25, dps: 12 },
-      { radius: 12,  wait: 20, shrinkTime: 20, dps: 18 },
+      { radius: Math.round(110 * k), wait: 40, shrinkTime: 35, dps: 5 },
+      { radius: Math.round(65 * k),  wait: 35, shrinkTime: 30, dps: 8 },
+      { radius: Math.round(32 * k),  wait: 25, shrinkTime: 25, dps: 12 },
+      { radius: Math.round(12 * k),  wait: 20, shrinkTime: 20, dps: 18 },
     ];
 
     const idx = Math.min(phases.length - 1, this.phase - 1);
@@ -197,7 +198,7 @@ export class ZoneCircle {
     if (!this.barrierMesh) return;
     this.barrierGroup.position.set(this.center.x, 0, this.center.y);
     const scale = Math.max(0.01, this.currentRadius / 160);
-    this.barrierMesh.scale.set(scale, 1, scale);
+    this.barrierMesh.scale.set(scale, this._scaleBase > 200 ? 3.2 : 1, scale);
     this.ringMesh.scale.set(scale, scale, 1);
 
     // Pulse barrier color when shrinking

@@ -36,6 +36,7 @@
     "n8ao": "^2.0.1",
     "postprocessing": "^6.39.5",
     "three": "^0.186.1",
+    "three.terrain.js": "^3.1.1",
     "ws": "^8.23.0"
   },
   "overrides": {

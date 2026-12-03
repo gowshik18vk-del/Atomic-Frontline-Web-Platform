@@ -74,6 +74,7 @@ export class Navigation {
 
   constructor(level) {
     this.level = level;
+    this.terrainAgents = new Set();
   }
 
   build() {
@@ -108,6 +109,11 @@ export class Navigation {
   }
 
   addAgent(pos) {
+    if (this.level.activeMap !== 'dockyard') {
+      const ag = new TerrainAgent(this.level, pos);
+      this.terrainAgents.add(ag);
+      return ag;
+    }
     return this.crowd.addAgent(pos, {
       radius: 0.4, height: 1.8, maxAcceleration: 9, maxSpeed: 4.4, // human-like starts/stops/reversals
       collisionQueryRange: 2.5, pathOptimizationRange: 12, separationWeight: 1.5,
@@ -116,17 +122,43 @@ export class Navigation {
     });
   }
 
-  removeAgent(agent) { this.crowd.removeAgent(agent); }
+  removeAgent(agent) {
+    if (agent instanceof TerrainAgent) {
+      this.terrainAgents.delete(agent);
+      return;
+    }
+    this.crowd.removeAgent(agent);
+  }
 
-  update(dt) { this.crowd.update(Math.min(dt, 0.05)); }
+  update(dt) {
+    const stepDt = Math.min(dt, 0.05);
+    if (this.level.activeMap !== 'dockyard') {
+      for (const ag of this.terrainAgents) ag.step(stepDt);
+      return;
+    }
+    this.crowd.update(stepDt);
+  }
 
   closest(p) {
+    if (this.level.activeMap !== 'dockyard') {
+      const g = this.level.sampleGround?.(p.x, p.z);
+      return new THREE.Vector3(p.x, g ? Math.max(g.height, -0.4) : p.y, p.z);
+    }
     const r = this.query.findClosestPoint({ x: p.x, y: p.y, z: p.z }, { halfExtents: this.halfExtents });
     if (!r.success) return null;
     return new THREE.Vector3(r.point.x, r.point.y, r.point.z);
   }
 
   randomPointAround(p, radius) {
+    if (this.level.activeMap !== 'dockyard') {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = (0.3 + Math.random() * 0.7) * radius;
+      const x = p.x + Math.cos(ang) * dist;
+      const z = p.z + Math.sin(ang) * dist;
+      const g = this.level.sampleGround?.(x, z);
+      if (g && g.height < -0.5) return null;
+      return new THREE.Vector3(x, g ? g.height : p.y, z);
+    }
     const near = this.query.findNearestPoly({ x: p.x, y: p.y, z: p.z }, { halfExtents: this.halfExtents });
     if (!near.success) return null;
     const r = this.query.findRandomPointAroundCircle({ x: p.x, y: p.y, z: p.z }, radius, { startRef: near.nearestRef });
@@ -155,5 +187,82 @@ export class Navigation {
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0x00ffaa, wireframe: true, transparent: true, opacity: 0.4 }));
     m.position.y = 0.05;
     return m;
+  }
+}
+
+/**
+ * Terrain-following crowd agent proxy for expanded open-world BR maps (Ashfall / Airdrop),
+ * supporting target steering, direct strafe velocities, terrain height tracking, and obstacle avoidance.
+ */
+class TerrainAgent {
+  constructor(level, pos) {
+    this.level = level;
+    this._pos = new THREE.Vector3(pos.x, pos.y, pos.z);
+    this._vel = new THREE.Vector3();
+    this._reqVel = new THREE.Vector3();
+    this._target = null;
+    this._velMode = false;
+    this.maxSpeed = 4.4;
+    this._rayDir = new THREE.Vector3();
+    this._rayOrig = new THREE.Vector3();
+    this._steerFlip = Math.random() < 0.5 ? 1 : -1;
+  }
+
+  position() { return { x: this._pos.x, y: this._pos.y, z: this._pos.z }; }
+  velocity() { return { x: this._vel.x, y: this._vel.y, z: this._vel.z }; }
+  updateParameters(p) { if (p?.maxSpeed !== undefined) this.maxSpeed = p.maxSpeed; }
+  teleport(p) { this._pos.set(p.x, p.y, p.z); this._vel.set(0, 0, 0); }
+
+  requestMoveVelocity(v) {
+    this._velMode = true;
+    this._reqVel.set(v.x || 0, 0, v.z || 0);
+  }
+
+  requestMoveTarget(t) {
+    this._velMode = false;
+    this._target = new THREE.Vector3(t.x, t.y, t.z);
+  }
+
+  step(dt) {
+    let wantX = 0, wantZ = 0;
+    if (this._velMode) {
+      wantX = this._reqVel.x;
+      wantZ = this._reqVel.z;
+    } else if (this._target) {
+      const dx = this._target.x - this._pos.x;
+      const dz = this._target.z - this._pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.6) {
+        wantX = (dx / d) * this.maxSpeed;
+        wantZ = (dz / d) * this.maxSpeed;
+      }
+    }
+    const sp = Math.hypot(wantX, wantZ);
+    if (sp > this.maxSpeed && sp > 1e-4) {
+      wantX *= this.maxSpeed / sp;
+      wantZ *= this.maxSpeed / sp;
+    }
+    // Obstacle avoidance raycast ahead at chest height
+    if (sp > 0.3 && this.level.game?.physics) {
+      this._rayOrig.set(this._pos.x, this._pos.y + 1.0, this._pos.z);
+      this._rayDir.set(wantX / sp, 0, wantZ / sp);
+      const hit = this.level.game.physics.raycast(this._rayOrig, this._rayDir, 1.8, 1);
+      if (hit && Math.abs(hit.normal.y) < 0.5) {
+        const sx = -this._rayDir.z * this._steerFlip;
+        const sz = this._rayDir.x * this._steerFlip;
+        wantX = sx * this.maxSpeed * 0.85;
+        wantZ = sz * this.maxSpeed * 0.85;
+      }
+    }
+
+    const k = 1 - Math.exp(-9 * dt);
+    this._vel.x += (wantX - this._vel.x) * k;
+    this._vel.z += (wantZ - this._vel.z) * k;
+
+    const nx = this._pos.x + this._vel.x * dt;
+    const nz = this._pos.z + this._vel.z * dt;
+    const g = this.level.sampleGround?.(nx, nz);
+    const groundY = g ? Math.max(g.height, -0.45) : 0;
+    this._pos.set(nx, groundY, nz);
   }
 }

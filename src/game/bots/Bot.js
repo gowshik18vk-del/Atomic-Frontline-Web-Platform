@@ -309,8 +309,9 @@ export class Bot {
     dt = dt > 0 ? Math.min(dt, 0.1) : 0;
     this.time += dt;
     if (this.corpse) { this.corpse.update(dt, CORPSE); if (!this.corpse.root.visible) this.corpse = null; }
-    if (!this.spareModel && this.model) {
-      // Second body for corpse hand-off (built once, off the hot path of the first death).
+    const _g = this.game;
+    if (!this.spareModel && this.model && (this.health < this.maxHealth || (_g.frame % 29) === (_g.bots.indexOf(this) % 29))) {
+      // Second body for corpse hand-off (staggered 1 bot/frame off the frame-1 hot path).
       this.spareModel = this.model.tpl.instance(this.team);
       this.spareModel.root.visible = false;
       this.model.root.parent?.add(this.spareModel.root);

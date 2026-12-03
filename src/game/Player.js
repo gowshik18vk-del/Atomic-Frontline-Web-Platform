@@ -281,8 +281,21 @@ export class Player {
       this._accelerate(vh, wish, wishSpeed, MOVE.airAccel * 8, dt, maxSpeed);
     }
     this.velocity.x = vh.x; this.velocity.z = vh.z;
-    // Gravity in two half-steps around the move (exact parabola => true 1.05 m jump at any frame rate).
-    this.velocity.y -= MOVE.gravity * dt * 0.5;
+    // Water buoyancy & wading drag on open-world maps with water bodies
+    const inWater = this.game.level?.activeMap === 'ashfall' && this.position.y < (this.game.level.ashfallWorld?.bounds?.seaLevel ?? -0.75) - 0.15;
+    if (inWater) {
+      const seaY = this.game.level.ashfallWorld.bounds.seaLevel;
+      const depth = clamp((seaY - this.position.y) / 1.4, 0, 1);
+      this.velocity.x *= (1 - depth * 0.35 * dt * 10);
+      this.velocity.z *= (1 - depth * 0.35 * dt * 10);
+      // Buoyancy offsets gravity smoothly when submerged; holding Jump swims upward
+      this.velocity.y += MOVE.gravity * depth * 1.12 * dt;
+      if (cmd.jumpHeld && this.position.y < seaY - 0.45) this.velocity.y = Math.max(this.velocity.y, 2.6);
+      this.velocity.y *= Math.max(0, 1 - 3.2 * dt);
+    } else {
+      // Gravity in two half-steps around the move (exact parabola => true 1.05 m jump at any frame rate).
+      this.velocity.y -= MOVE.gravity * dt * 0.5;
+    }
 
     // --- Height (crouch / slide) ---
     const targetH = this.sliding ? MOVE.slideHeight : this.crouching ? MOVE.crouchHeight : MOVE.standHeight;
@@ -303,7 +316,7 @@ export class Player {
 
     this.stepOffset = damp(this.stepOffset, 0, 16, dt);
     this._move(dt);
-    if (!this.grounded) this.velocity.y -= MOVE.gravity * dt * 0.5;
+    if (!this.grounded && !inWater) this.velocity.y -= MOVE.gravity * dt * 0.5;
     this._footsteps(dt);
 
     // Noise radius for AI hearing.

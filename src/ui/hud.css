@@ -296,6 +296,35 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 
 #fps { position: absolute; right: 10px; bottom: 6px; font: 11px monospace; color: rgba(255, 255, 255, 0.6); text-shadow: 0 1px 2px #000; }
 
+/* Always-on FPS readout: visible from boot (loading, menu and in-match), pinned to the bottom edge. */
+#fpsCounter {
+  position: fixed;
+  left: 50%;
+  bottom: max(6px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 150;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  background: rgba(6, 8, 11, 0.5);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
+  font: 600 11px/1.25 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 1px 2px #000;
+  font-variant-numeric: tabular-nums;
+}
+#fpsCounter.mid { color: rgba(255, 210, 120, 0.95); }
+#fpsCounter.low { color: rgba(255, 110, 110, 0.98); }
+
+/* Legacy in-HUD readout superseded by the always-on bottom counter. */
+#hud #fps { display: none !important; }
+
 /* =====================================================================================
    MENUS
    ===================================================================================== */

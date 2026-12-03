@@ -16,6 +16,43 @@ const settings = loadSettings();
 const canvas = document.getElementById('game');
 const loading = document.getElementById('loading');
 
+// Always-on FPS readout pinned to the bottom of the screen. Runs independently of the match loop so it is
+// visible from boot (loading screen, menus and gameplay) instead of only after a match starts.
+const fpsCounterEl = document.getElementById('fpsCounter');
+let fpsFrames = 0;
+let fpsT0 = performance.now();
+function updateFpsCounter(now) {
+  fpsFrames++;
+  const elapsed = now - fpsT0;
+  if (elapsed < 500) return;
+  const fps = (fpsFrames * 1000) / elapsed;
+  const ms = elapsed / fpsFrames;
+  if (fpsCounterEl) {
+    const show = settings.fpsCounter !== false;
+    fpsCounterEl.style.display = show ? 'flex' : 'none';
+    if (show) {
+      const g = window.__game;
+      const scale = g?.renderer?.internalSize?.scale ?? g?.renderer?.dynScale ?? 1;
+      const calls = g?.renderer?.renderer?.info?.render?.calls;
+      fpsCounterEl.textContent = calls == null
+        ? `${Math.round(fps)} FPS \u00b7 ${ms.toFixed(1)} ms`
+        : `${Math.round(fps)} FPS \u00b7 ${ms.toFixed(1)} ms \u00b7 ${Math.round(scale * 100)}% res \u00b7 ${calls} draws`;
+      fpsCounterEl.classList.toggle('low', fps < 30);
+      fpsCounterEl.classList.toggle('mid', fps >= 30 && fps < 50);
+    }
+  }
+  fpsFrames = 0;
+  fpsT0 = now;
+}
+function fpsLoop(now) {
+  updateFpsCounter(now);
+  requestAnimationFrame(fpsLoop);
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) { fpsFrames = 0; fpsT0 = performance.now(); }
+});
+requestAnimationFrame(fpsLoop);
+
 // Loading screen UI references
 const barFill = document.getElementById('loaderBarFill');
 const progressTrack = document.getElementById('loaderProgressTrack');

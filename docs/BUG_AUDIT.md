@@ -9,6 +9,9 @@ for the Firestore rules, against a **real Firestore emulator** — not just read
 **Second pass (after the owner's C-130 / skydive feature was merged back in): 3 more findings —
 1 critical, 2 high. See "Second pass" below.**
 
+**Third pass (the insertion state machine itself): 6 more findings — 2 critical, 2 high, 1 medium,
+1 low. Fixed on the branch `fix/airdrop-insertion`. See "Third pass" below.**
+
 ---
 
 ## 🔴 CRITICAL — the published `main` branch does not compile
@@ -725,6 +728,126 @@ probe. That is exactly the gap `undefined_refs_test.mjs` was added to close.
 
 ---
 
+## Third pass — auditing the insertion (skydive / parachute) state machine
+
+The C-130 feature ships a whole state machine — `idle → aircraft → deployment (free fall) →
+airborne (canopy) → landing → on-foot` — and the audit went after it specifically. Six further
+defects were found, all reproduced at runtime with a headless-Chrome probe against the published
+build (`tools/qa/airdrop_test.mjs`, **7 failures before the fix, 11/11 after**).
+
+The fixes are published on the branch **`fix/airdrop-insertion`** (`a04e587`), based on the
+published `main` (`e8b7984`). They are deliberately *not* merged into `main` yet because the
+working tree is in the middle of a larger rewrite of the world and aircraft systems
+(`AshfallWorld`, `TerrainGen`, `AircraftModel`, `FlightPhysics`, `RoadNetwork`, …) that touches the
+same files.
+
+### 24. 🔴 CRITICAL — jumping out of the aircraft threw `TypeError: this._prompt is not a function`
+
+`src/game/Airdrop.js` defines a method `_prompt(text, ms)` — but the constructor also does:
+
+```js
+this._prompt = '';
+```
+
+The instance field **shadows the prototype method**, so every call to it fails:
+
+| Call site | When |
+|---|---|
+| `Airdrop.jump()` (L349) | the player leaves the aircraft |
+| `Airdrop.deployParachute()` (L366) | the canopy opens |
+| `Airdrop.touchdown()` (L384) | the player lands |
+
+The phase transition happens *before* the throw, so the insertion still appears to work, but the
+exception aborts the rest of the frame in `src/main.js`'s update loop and is logged as an uncaught
+error on every jump, canopy deploy and landing.
+
+**Fixed** by initialising `this._promptText` — the field the method actually reads.
+
+*Note:* the scope analyser in `undefined_refs_test.mjs` cannot see this one: `_prompt` *does*
+resolve, to the (shadowed) instance property. It was found by the runtime probe.
+
+### 25. 🔴 CRITICAL — the insertion survived the match and hijacked the next one
+
+`Airdrop.cancel()` is only ever called from inside `Airdrop.update()` — when the player dies
+mid-descent. Nothing cancels the insertion when a match is **left** or **ends** while the player is
+still aboard the aircraft, so `airdrop.active` stays `true` across matches:
+
+* `Game.spawnPlayer()` evaluates `const deploying = isBattleRoyaleMap(this.selectedMap) && !this.airdrop?.active;`
+  → `false`, so the new match starts **without** an insertion …
+* … while the game loop still calls `airdrop.update(dt)`, which is still in the `aircraft` phase.
+  `_updateAircraft()` keeps writing the player's transform to the flying C-130, and `Game.js`
+  suppresses the ground controller while `ad.phase === 'aircraft'`.
+
+**Reproduced** (published build): start a Battle Royale match → leave it → start a TDM:
+
+```
+FAIL a TDM match is not hijacked by a stale insertion
+     {"active":true,"phase":"aircraft","y":167.45,"mode":"tdm","map":"dockyard"}
+```
+
+The player is teleported back into a C-130 at 167 m in a mode that never asked for one, and cannot
+move until they jump out again. The same happens after leaving mid-free fall.
+
+**Fixed** by cancelling the insertion in `Game.startMatch()`, in `Menu.action('leave')` and in the
+`onMatchEnd` handler.
+
+### 26. 🔴 HIGH — the selected drop zone was ignored; the landing was 146.9 m off target
+
+`Airdrop.jump()` gave the player the aircraft's full 30 m/s horizontal speed:
+
+```js
+p.velocity.copy(this._planeVel).addScaledVector(this._right(), 3.2).setY(-3);
+```
+
+The free fall then read **no input at all** — even though the on-screen prompt says
+`FREE FALL · STEER WITH WASD · SPACE TO DEPLOY` — and the canopy's "passive guidance" could only
+add ~9 m/s² against a velocity that was being damped toward zero at 3.4 s⁻¹, so the equilibrium
+pull toward the target was only ≈2.6 m/s.
+
+**Reproduced**: select Northstar Airport (110, 16) on the tactical map, jump, and the landing was
+**146.9 m away** — the HUD's own distance readout never reached zero.
+
+**Fixed**: the free fall now reads the steering input and damps the horizontal velocity toward it,
+and a new `_steerTarget()` helper points the glide at the selected drop zone whenever the player is
+not steering (manual input always wins). The same landing is now **0.6 m** from the marker.
+
+### 27. 🔴 HIGH — the player could land outside the island and fall through the world
+
+The ocean has **no collider** (`this.mesh(water, sea, …)` and the sand shelves are built with
+`collide: false`), and the only collidable Ashfall ground is a single `ashfallRubble` box 340 × 320
+centred on x=110 / z=0 (`src/world/Level.js`). A landing outside that box leaves the player
+standing on nothing at y=0; once the phase flips to `on-foot` the fall guards in `Player.js`
+(`position.y < -50`) kill them with a "Fall damage" card below the map.
+
+**Fixed** by clamping the touchdown to the island's ground box.
+
+### 28. 🟡 MEDIUM — the drop zone survived into the next match
+
+`startDrop()` only overwrote `landingTarget` when a target was passed, and `Game.spawnPlayer()`
+passes none — so the marker chosen in the previous match was still selected, still shown in the HUD
+banner (`DROP ZONE <region> · <distance> M`) and still steering the next drop.
+
+**Fixed** by clearing the target in `startDrop()` when no new one is supplied.
+
+### 29. 🟢 LOW — two smaller defects in the same feature
+
+* **Leaving the aircraft also fired the ground jump.** The space press consumed by the insertion
+  was still handed to the player controller in the same frame, and `Player._jump()` overwrote the
+  intended −3 m/s exit velocity with an upward hop (≈ +6.5 m/s) plus the ground-jump cloth sound.
+  Fixed by clearing the jump command when the insertion consumes it.
+* **The HUD banner said "DEPLOYED" but showed the alive count.** `Airdrop._setHud()` feeds the
+  *living*-actor count into `#adRemaining`, so the banner read "27 DEPLOYED" once three bots were
+  eliminated. The label now reads "ALIVE".
+
+### New guard
+
+`tools/qa/airdrop_test.mjs` drives the insertion through start → jump → canopy → landing and
+across three match boundaries, asserting that the insertion never survives a match, that the
+landing stays on the island and that it lands on the selected drop zone. Against the published
+build it reports **7 FAILURES**; against the fixed branch it is **11/11 pass**.
+
+---
+
 ## Also checked and found correct
 
 * **BR bot-fill arithmetic** — `br-solo` produces exactly 30 actors in 30 teams; `br-squad` produces
@@ -748,8 +871,9 @@ probe. That is exactly the gap `undefined_refs_test.mjs` was added to close.
 
 | Suite | Result |
 |---|---|
-| `tools/qa/check_conflict_markers.mjs` | **PASS** — 0 markers in 229 tracked source files |
+| `tools/qa/check_conflict_markers.mjs` | **PASS** — 0 markers in 231 tracked source files |
 | `tools/qa/undefined_refs_test.mjs` | **PASS** — no unresolved identifiers in 77 files (src/, functions/, server/) |
+| `tools/qa/airdrop_test.mjs` | **11/11 pass** on `fix/airdrop-insertion` (**7 failures** against the published build) |
 | `tools/qa/mode_flag_leak_test.mjs` | **5/5 pass** |
 | `tools/qa/mode_probe.mjs` | **11/11 pass** |
 | `tools/qa/event_probe.mjs` | **28/28 pass** |
@@ -771,8 +895,9 @@ The published branch was cloned from scratch into a clean directory, built and b
 
 ```
 git clone --depth 1 https://github.com/gowshik18vk-del/Atomic-Frontline.git
-node tools/qa/check_conflict_markers.mjs   -> PASS (0 markers in 227 files)
-vite build                                  -> 127 modules transformed, clean
+node tools/qa/check_conflict_markers.mjs   -> PASS (0 markers in 231 files)
+node tools/qa/undefined_refs_test.mjs       -> PASS (no unresolved identifiers in 77 files)
+vite build                                  -> clean, 4.0s
 node tools/qa/clone_boot_test.mjs           -> CLONE BOOT TEST PASS
 ```
 
@@ -794,6 +919,8 @@ PASS no console errors
 ```
 
 Before the repair the same clone could not even parse `src/main.js`, so none of this was possible.
+The same test was re-run after the C-130 merge — it is what exposed the `asphalt is not defined`
+boot crash (finding #21), and it passes again now that the crash is fixed.
 
 ---
 
@@ -808,6 +935,7 @@ Before the repair the same clone could not even parse `src/main.js`, so none of 
 | `tools/qa/check_conflict_markers.mjs` | The published-branch breakage — fails the build on unresolved conflict markers |
 | `tools/qa/undefined_refs_test.mjs` | Bugs #21, #23 — scope analysis that fails on any identifier which resolves to no binding (also runs in CI) |
 | `tools/qa/settings_slider_test.mjs` | Bug #22 — the Settings range sliders update, relabel and persist |
+| `tools/qa/airdrop_test.mjs` | Bugs #24-#29 — the Battle Royale insertion: no exceptions, no state leak across matches, the landing stays on the island and hits the selected drop zone |
 | `tools/qa/clone_boot_test.mjs` | End-to-end proof that a fresh GitHub clone boots and plays correctly |
 | `tools/qa/error_sweep.mjs` | Broad UI/match error sweep — every page, every mode, pause/leave, post-match |
 | `tools/qa/error_audit.mjs` | Clean-load console / network audit |

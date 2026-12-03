@@ -471,7 +471,12 @@ export class Menu {
 
   open(paused = false, page = null) {
     this.paused = paused;
+    // Opening the lobby (or any non-pause menu) must clear the game's pause flag. Abort / end-match
+    // used to leave game.paused = true behind the lobby, so the next menu action ran on a paused sim.
+    if (!paused) this.game.paused = false;
     this.page = page || (paused ? 'home' : (this.operatorProfile ? 'home' : 'login'));
+    // A gameplay cursor must never remain active above a full-screen menu, where it can swallow normal UI input.
+    this.game.input?.dismissCursor();
     this.el.classList.add('on');
     this.el.classList.toggle('paused', paused);
     this.renderPage();
@@ -549,7 +554,10 @@ export class Menu {
 
     if (this.page !== 'gunsmith') this._stopGunPreview();
 
-    if (this.paused) {
+    // Only the pause home page is the pause card. Settings/Controls must still render while the
+    // simulation is paused; previously every action kept drawing pauseHtml(), so those buttons
+    // appeared to do nothing.
+    if (this.paused && this.page === 'home') {
       m.innerHTML = this.pauseHtml();
     } else {
       const pages = {
@@ -1916,12 +1924,13 @@ export class Menu {
     if (copyPartyBtn) {
       copyPartyBtn.addEventListener('click', () => {
         const code = g.multiplayer?.currentParty?.code || 'AF-7492';
-        try {
-          navigator.clipboard.writeText(code);
-          this.showRubyToast(0, `CODE ${code} COPIED TO CLIPBOARD!`);
-        } catch {
-          this.showRubyToast(0, `SQUAD CODE: ${code}`);
-        }
+        const copied = () => this.showRubyToast(0, `CODE ${code} COPIED TO CLIPBOARD!`);
+        const fallback = () => this.showRubyToast(0, `SQUAD CODE: ${code}`);
+        // writeText() is ASYNC: the old try/catch never saw its rejection, so a denied clipboard
+        // permission surfaced as an unhandled "Write permission denied" console error while the
+        // toast claimed success. Catch the promise and show the code inline as the fallback.
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(copied, fallback);
+        else fallback();
         g.audio?.ui('click');
       });
     }
@@ -2232,6 +2241,55 @@ export class Menu {
       this.page = 'login';
       this.renderPage();
     }));
+
+    if (this.page === 'create-profile') {
+      const form = m.querySelector('[data-player-form]');
+      const nickInput = m.querySelector('#playerNickname');
+      const status = m.querySelector('[data-nick-status]');
+      const previewName = m.querySelector('[data-preview-name]');
+      const previewAvatar = m.querySelector('[data-preview-avatar]');
+      // Avatar picker: keep the preview glyph and the selection in sync.
+      m.querySelectorAll('input[name="avatar"]').forEach((radio) => radio.addEventListener('change', () => {
+        this.selectedAvatar = radio.value;
+        if (previewAvatar) previewAvatar.textContent = AVATARS.find((a) => a.id === radio.value)?.symbol || 'AF';
+      }));
+      // Live callsign feedback — the status line always promised availability checking "as you type",
+      // but nothing was ever bound to the input.
+      nickInput?.addEventListener('input', () => {
+        const value = nickInput.value.trim();
+        if (previewName) previewName.textContent = value ? value.toUpperCase() : 'YOUR CALLSIGN';
+        if (!status) return;
+        if (!/^[A-Za-z0-9_]{3,16}$/.test(value)) {
+          status.textContent = '3-16 CHARACTERS — LETTERS, NUMBERS, UNDERSCORE';
+          return;
+        }
+        checkNicknameAvailable(value)
+          .then((ok) => { status.textContent = ok ? `${value.toUpperCase()} IS AVAILABLE` : `${value.toUpperCase()} IS TAKEN`; })
+          .catch(() => { status.textContent = 'AVAILABILITY CHECK UNAVAILABLE — YOU CAN STILL CONFIRM'; });
+      });
+      // The form had NO submit handler at all: CONFIRM OPERATOR (or Enter in the callsign field)
+      // natively submitted and RELOADED the whole game, losing every bit of state. Route the submit
+      // through the same profile creation + activation path the Google sign-in flow uses.
+      form?.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        const message = m.querySelector('[data-auth-message]');
+        const setMsg = (text) => { this.authMessage = text; if (message) message.textContent = text; };
+        if (!this.authUser) {
+          setMsg('SIGN IN WITH A PROVIDER FIRST — PROFILES BELONG TO AN ACCOUNT.');
+          return;
+        }
+        try {
+          const profile = await createPlayerProfile(this.authUser, nickInput?.value.trim(), this.selectedAvatar, this.s);
+          try {
+            localStorage.setItem('atomicfrontline.profile.' + this.authUser.uid, JSON.stringify(profile));
+            localStorage.setItem('atomicfrontline.callsign', profile.nickname || profile.name);
+          } catch { /* private mode — the session still works from memory */ }
+          await this._activateProfile(profile, this.authUser);
+        } catch (error) {
+          setMsg(String(error?.message || error).toUpperCase());
+        }
+      });
+    }
   }
 
   // ---------------------------------------------------------------- 3D Armory Weapon Preview

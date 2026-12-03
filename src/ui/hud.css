@@ -6380,3 +6380,83 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   .match-end-actions { justify-content: stretch; }
   .match-end-btn { width: 100%; }
 }
+
+/* ---------- Elite Pass (season track) ---------- */
+.pass-page { max-width: 1120px; }
+.pass-hero {
+  display: grid; grid-template-columns: 1.15fr 1fr auto; gap: 16px; align-items: center;
+  padding: 18px 20px; margin-bottom: 14px;
+  background: linear-gradient(150deg, rgba(24, 20, 12, 0.92), rgba(8, 11, 14, 0.96) 62%);
+  border: 1px solid rgba(224, 184, 96, 0.42); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  clip-path: var(--cut);
+}
+.pass-hero-title { display: grid; gap: 4px; }
+.pass-kicker { font: 700 10px var(--font); letter-spacing: 0.28em; color: var(--gold); }
+.pass-hero-title h2 { margin: 0; font: 600 34px/1 var(--font2); letter-spacing: 0.14em; }
+.pass-season-timer { font: 700 11px var(--font); letter-spacing: 0.08em; color: var(--dim); }
+.pass-season-timer span { color: var(--gold2); }
+.pass-progress { display: grid; gap: 7px; }
+.pass-progress-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.pass-progress-head strong { font: 600 20px var(--font2); letter-spacing: 0.1em; }
+.pass-progress-head strong i { font-style: normal; color: var(--faint); font-size: 14px; }
+.pass-progress-head span { font: 700 9px var(--font); letter-spacing: 0.14em; color: var(--dim); }
+.pass-progress-track { height: 10px; background: rgba(255, 255, 255, 0.07); clip-path: var(--cut-s); overflow: hidden; }
+.pass-progress-track i { display: block; height: 100%; background: linear-gradient(90deg, #b98a1e, var(--gold) 55%, var(--gold2)); box-shadow: 0 0 12px rgba(255, 200, 61, 0.45); }
+.pass-premium { display: grid; gap: 6px; justify-items: end; }
+.pass-premium-buy {
+  display: grid; gap: 2px; justify-items: center; padding: 9px 18px; cursor: pointer;
+  color: #17130b; background: linear-gradient(160deg, var(--gold2), var(--gold)); border: none;
+  clip-path: var(--cut-s); font-family: var(--font); transition: filter 0.12s;
+}
+.pass-premium-buy:hover { filter: brightness(1.08); }
+.pass-premium-buy small { font: 700 8px var(--font); letter-spacing: 0.2em; opacity: 0.8; }
+.pass-premium-buy strong { font: 600 15px var(--font2); letter-spacing: 0.1em; }
+.pass-premium-active {
+  font: 700 12px var(--font); letter-spacing: 0.2em; color: var(--gold);
+  border: 1px solid var(--gold); padding: 9px 16px; clip-path: var(--cut-s);
+}
+.pass-wallet { font: 700 10px var(--font); letter-spacing: 0.12em; color: var(--faint); }
+.pass-track {
+  display: grid; grid-auto-flow: column; grid-auto-columns: 132px; gap: 10px;
+  overflow-x: auto; padding: 2px 2px 14px; scrollbar-width: thin;
+  scrollbar-color: rgba(255, 200, 61, 0.4) transparent;
+}
+.pass-tier { display: grid; gap: 6px; }
+.pass-tier-num { text-align: center; font: 700 12px var(--font); letter-spacing: 0.18em; color: var(--faint); }
+.pass-tier.reached .pass-tier-num { color: var(--gold); }
+.pass-cell {
+  display: grid; gap: 4px; justify-items: center; text-align: center; align-content: start;
+  min-height: 92px; padding: 10px 8px 9px; cursor: default;
+  background: rgba(9, 12, 15, 0.8); border: 1px solid var(--line); clip-path: var(--cut-s);
+  font-family: var(--font);
+}
+.pass-cell small { font: 700 8px var(--font); letter-spacing: 0.22em; color: var(--faint); }
+.pass-cell.premium small { color: #8fb4ff; }
+.pass-cell b { font: 700 11px/1.25 var(--font2); letter-spacing: 0.05em; color: var(--fg); }
+.pass-cell-state { margin-top: auto; font: 700 9px var(--font); letter-spacing: 0.16em; min-height: 15px; color: transparent; }
+.pass-cell.locked { opacity: 0.42; }
+.pass-cell.locked .pass-cell-state { color: var(--faint); }
+.pass-cell.claimed { opacity: 0.6; }
+.pass-cell.claimed .pass-cell-state { color: var(--good); }
+.pass-cell.claimable { border-color: var(--gold); cursor: pointer; box-shadow: 0 0 16px rgba(255, 200, 61, 0.16); }
+.pass-cell.claimable .pass-cell-state { color: #17130b; background: var(--gold); padding: 2px 12px; }
+.pass-cell.claimable:hover { background: rgba(255, 200, 61, 0.12); }
+.pass-cell.premium-locked { border-style: dashed; }
+.pass-cell.premium-locked .pass-cell-state { color: #8fb4ff; }
+.ff-nav-pass .ff-tile-ico { color: var(--gold); }
+.pass-earn { margin-top: 12px; padding: 14px 16px 15px; background: rgba(9, 12, 15, 0.66); border: 1px solid var(--line); }
+.pass-earn h3 {
+  margin: 0 0 12px; font: 700 11px var(--font); letter-spacing: 0.3em; color: var(--dim);
+  text-transform: uppercase; display: flex; align-items: center; gap: 10px;
+}
+.pass-earn h3 i { width: 6px; height: 6px; background: var(--gold); transform: rotate(45deg); }
+.pass-earn-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pass-earn-grid div { display: grid; gap: 3px; padding: 11px 13px; background: rgba(255, 255, 255, 0.035); border: 1px solid var(--line); }
+.pass-earn-grid strong { font: 600 17px var(--font2); color: var(--gold); letter-spacing: 0.06em; }
+.pass-earn-grid span { font: 600 10px var(--font); letter-spacing: 0.05em; color: var(--dim); }
+.pass-earn p { margin: 11px 0 0; font: 500 10px/1.5 var(--font); color: var(--faint); }
+@media (max-width: 900px) {
+  .pass-hero { grid-template-columns: 1fr; }
+  .pass-premium { justify-items: start; }
+  .pass-earn-grid { grid-template-columns: 1fr; }
+}

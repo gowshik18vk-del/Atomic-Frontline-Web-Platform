@@ -5,7 +5,7 @@ import { DIFFICULTY } from '../game/bots/Bot.js';
 import { MEDALS, medalSvg } from './HUD.js';
 import { runBenchmark } from '../render/Benchmark.js';
 import { auth, AVATARS, checkNicknameAvailable, createPlayerProfile, createPlayerProfileSafe, endSession, firebaseConfigured, firebaseCredentialError, loadPlayerProfile, prepareAuth, saveLoginTime, savePlayerProgress, savePlayerSettings, startProviderSignIn, watchAuth } from '../auth/firebase.js';
-import { applyWeaponSkin, EVENT_COSMETICS, EVENT_MISSIONS, EVENT_OUTFITS, EVENT_SKINS, EVENT_SPIN_COST, EVENT_WHEEL_SECTORS, Progression } from '../game/Progression.js';
+import { applyWeaponSkin, EVENT_COSMETICS, EVENT_MISSIONS, EVENT_OUTFITS, EVENT_SKINS, EVENT_SPIN_COST, EVENT_WHEEL_SECTORS, PASS_REWARDS, PASS_TIERS, Progression } from '../game/Progression.js';
 import { FriendsService, PresenceService, RoomService, SquadService } from '../services/firebaseServices.js';
 import { HudLayoutService } from '../services/hudLayoutService.js';
 import { LOBBY_CONFIG, isBattleRoyaleMap } from '../config/lobby.js';
@@ -521,7 +521,7 @@ export class Menu {
       g.started = false; g.hud.show(false); g.match.state = 'idle';
       this.open(false, 'home');
     } else if (act === 'gunsmith' && g.started) { return;
-    } else if (['settings', 'controls', 'gunsmith', 'credits', 'home', 'social', 'events', 'lucky-royale'].includes(act)) {
+    } else if (['settings', 'controls', 'gunsmith', 'credits', 'home', 'social', 'events', 'pass', 'lucky-royale'].includes(act)) {
       if (act === 'lucky-royale') {
         this.page = 'events'; this.eventsTab = 'draw';
       } else {
@@ -560,6 +560,7 @@ export class Menu {
         credits: this.creditsHtml,
         social: this.socialHtml,
         events: this.eventsHtml,
+        pass: this.passHtml,
         login: this.loginHtml,
         'create-profile': this.createProfileHtml,
       };
@@ -567,7 +568,7 @@ export class Menu {
       m.innerHTML = fn.call(this);
     }
     this.bindPage();
-    if (this.page === 'events') this._startEventCountdowns();
+    if (this.page === 'events' || this.page === 'pass') this._startEventCountdowns();
     if (this.page === 'events' && this.eventsFocus === 'draw') {
       this.eventsFocus = null;
       requestAnimationFrame(() => this.main.querySelector('#event-draw')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
@@ -810,6 +811,10 @@ export class Menu {
         <button type="button" class="ff-nav-tile" data-act="events" data-event-tab="requisition" title="Active Operations & Events">
           <span class="ff-tile-ico">${ICONS.calendar}</span>
           <span class="ff-tile-label">EVENTS</span>
+        </button>
+        <button type="button" class="ff-nav-tile ff-nav-pass" data-act="pass" title="Elite Pass Season Track">
+          <span class="ff-tile-ico">${ICONS.medal || ICONS.trophy}</span>
+          <span class="ff-tile-label">ELITE PASS</span>
         </button>
         <button type="button" class="ff-nav-tile" data-act="social" title="Ranked Tiers & Leaderboards">
           <span class="ff-tile-ico">${ICONS.trophy}</span>
@@ -1815,6 +1820,35 @@ export class Menu {
       this.renderPage();
     }));
 
+    // Elite Pass: claim a reward cell / upgrade to the premium track.
+    m.querySelectorAll('[data-pass-claim]').forEach((button) => button.addEventListener('click', () => {
+      const [tier, track] = button.dataset.passClaim.split(':');
+      const res = this.progression.claimPassReward(tier, track);
+      if (res.error) {
+        this.showRubyToast(0, res.error.toUpperCase());
+        return;
+      }
+      const prize = res.prize;
+      const name = EVENT_SKINS[prize.id]?.name || EVENT_OUTFITS[prize.id]?.name || EVENT_COSMETICS[prize.id]?.name;
+      const label = prize.type === 'ruby' ? `+${formatCurrency(prize.amount)} RUBY CLAIMED`
+        : prize.type === 'tokens' ? `+${prize.amount} EVENT TOKENS CLAIMED`
+          : `${(name || 'REWARD').toUpperCase()} UNLOCKED`;
+      this.showRubyToast(prize.type === 'ruby' ? prize.amount : 0, label);
+      g.audio?.ui('streak');
+      this.renderPage();
+    }));
+
+    m.querySelector('[data-pass-buy]')?.addEventListener('click', () => {
+      const res = this.progression.buyPremiumPass();
+      if (res.error) {
+        this.showRubyToast(0, res.error.toUpperCase());
+        return;
+      }
+      this.showRubyToast(0, 'PREMIUM ELITE PASS ACTIVATED');
+      g.audio?.ui('streak');
+      this.renderPage();
+    });
+
     if (this.page === 'gunsmith') {
       this._mountGunPreview(this.gsWeapon || s.loadout.primary);
     }
@@ -2351,6 +2385,78 @@ export class Menu {
 
     this._gunPreviewScene.add(model);
     this._gunPreviewModel = model;
+  }
+
+  // ---------------------------------------------------------------- Elite Pass
+  passHtml() {
+    const info = this.progression.passInfo();
+    const rewardLabel = (reward) => reward.type === 'ruby' ? `+${formatCurrency(reward.amount)} RUBY`
+      : reward.type === 'tokens' ? `+${reward.amount} TOKEN${reward.amount === 1 ? '' : 'S'}`
+        : reward.type === 'skin' ? (EVENT_SKINS[reward.id]?.name || 'WEAPON FINISH').toUpperCase()
+          : reward.type === 'outfit' ? (EVENT_OUTFITS[reward.id]?.name || 'OUTFIT').toUpperCase()
+            : (EVENT_COSMETICS[reward.id]?.name || 'COSMETIC').toUpperCase();
+
+    const tierCards = [];
+    for (let tier = 1; tier <= PASS_TIERS; tier++) {
+      const reached = tier <= info.tier;
+      const entry = PASS_REWARDS[tier - 1];
+      const cell = (track) => {
+        const reward = entry[track];
+        const claimed = info.claimed.includes(`${tier}:${track}`);
+        const needsPremium = track === 'premium' && !info.premium;
+        const claimable = reached && !claimed && !needsPremium;
+        const state = claimed ? 'claimed' : claimable ? 'claimable' : needsPremium && reached ? 'premium-locked' : 'locked';
+        return `<button type="button" class="pass-cell ${track} ${state}"${claimable ? ` data-pass-claim="${tier}:${track}"` : ''}${!claimable ? ' disabled' : ''}>
+            <small>${track === 'premium' ? 'PREMIUM' : 'FREE'}</small>
+            <b>${rewardLabel(reward)}</b>
+            <span class="pass-cell-state">${claimed ? 'CLAIMED' : claimable ? 'CLAIM' : needsPremium && reached ? 'PREMIUM' : '&#128274;'}</span>
+          </button>`;
+      };
+      tierCards.push(`<div class="pass-tier${reached ? ' reached' : ''}">
+          <span class="pass-tier-num">${tier}</span>
+          ${cell('free')}
+          ${cell('premium')}
+        </div>`);
+    }
+
+    const xpPct = Math.min(100, Math.round((info.xp / info.need) * 100));
+    return `<div class="operations-page pass-page">
+      <header class="pass-hero">
+        <div class="pass-hero-title">
+          <span class="pass-kicker">SEASON ${info.seasonNumber} · ${esc(info.seasonName)}</span>
+          <h2>ELITE PASS</h2>
+          <div class="pass-season-timer"><small>SEASON ENDS IN</small> <span data-event-countdown="${info.seasonEndsAt}">—</span></div>
+        </div>
+        <div class="pass-progress">
+          <div class="pass-progress-head">
+            <strong>TIER ${info.tier} <i>/ ${info.tiers}</i></strong>
+            <span>${info.xp} / ${info.need} PASS XP TO TIER ${Math.min(info.tiers, info.tier + 1)}</span>
+          </div>
+          <div class="pass-progress-track"><i style="width: ${xpPct}%"></i></div>
+        </div>
+        <div class="pass-premium">
+          ${info.premium
+            ? '<span class="pass-premium-active">PREMIUM ACTIVE</span>'
+            : `<button type="button" class="pass-premium-buy" data-pass-buy>
+                <small>UNLOCK ALL PREMIUM REWARDS</small>
+                <strong>UPGRADE · ${formatCurrency(info.premiumCost)} ${ICONS.diamond}</strong>
+              </button>`}
+          <span class="pass-wallet">${formatCurrency(this.progression.data.ruby)} RUBY</span>
+        </div>
+      </header>
+
+      <div class="pass-track">${tierCards.join('')}</div>
+
+      <div class="pass-earn">
+        <h3><i></i>EARN PASS XP</h3>
+        <div class="pass-earn-grid">
+          <div><strong>+10 XP</strong><span>Complete any match</span></div>
+          <div><strong>+10 XP</strong><span>Win a match</span></div>
+          <div><strong>+2 XP</strong><span>Per elimination (max 20 per match)</span></div>
+        </div>
+        <p>Rewards convert to Ruby automatically when you already own the cosmetic. The track resets when the season ends.</p>
+      </div>
+    </div>`;
   }
 
   /**

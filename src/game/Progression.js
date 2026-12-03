@@ -53,6 +53,58 @@ export const EVENT_WHEEL_SECTORS = [
 export const EVENT_SPIN_COST = 3;
 const EVENT_SEASON_MS = 14 * 24 * 60 * 60 * 1000;
 
+// ---------------------------------------------------------------------------
+// Elite Pass (season track). One season = EVENT_SEASON_MS, shared with the
+// event calendar, so the wheel and the pass roll over together. Rewards reuse
+// the same grant helpers as the wheel, so duplicates convert to Ruby the same
+// way and nothing new has to be equipped anywhere else.
+// ---------------------------------------------------------------------------
+export const PASS_TIERS = 30;
+export const PASS_TIER_XP = 50;        // XP needed per tier
+export const PASS_PREMIUM_COST = 500;  // Ruby to upgrade the current season
+
+/**
+ * Reward tables, index 0 = tier 1. Every entry is `{ free, premium }`; a
+ * reward is `{ type: 'ruby' | 'tokens', amount }` or
+ * `{ type: 'skin' | 'outfit' | 'cosmetic', id }`. Cosmetic ids must exist in
+ * EVENT_SKINS / EVENT_OUTFITS / EVENT_COSMETICS — the grant helpers fall back
+ * to Ruby for anything unknown, but the UI labels would then lie.
+ */
+export const PASS_REWARDS = [
+  /*  1 */ { free: { type: 'ruby', amount: 25 }, premium: { type: 'ruby', amount: 50 } },
+  /*  2 */ { free: { type: 'tokens', amount: 1 }, premium: { type: 'tokens', amount: 2 } },
+  /*  3 */ { free: { type: 'ruby', amount: 30 }, premium: { type: 'ruby', amount: 75 } },
+  /*  4 */ { free: { type: 'ruby', amount: 40 }, premium: { type: 'ruby', amount: 100 } },
+  /*  5 */ { free: { type: 'cosmetic', id: 'steelwall_banner' }, premium: { type: 'ruby', amount: 125 } },
+  /*  6 */ { free: { type: 'tokens', amount: 1 }, premium: { type: 'tokens', amount: 3 } },
+  /*  7 */ { free: { type: 'ruby', amount: 50 }, premium: { type: 'cosmetic', id: 'lastlight_emote' } },
+  /*  8 */ { free: { type: 'ruby', amount: 60 }, premium: { type: 'ruby', amount: 150 } },
+  /*  9 */ { free: { type: 'tokens', amount: 2 }, premium: { type: 'tokens', amount: 4 } },
+  /* 10 */ { free: { type: 'ruby', amount: 75 }, premium: { type: 'skin', id: 'ironveil_ak' } },
+  /* 11 */ { free: { type: 'ruby', amount: 50 }, premium: { type: 'ruby', amount: 175 } },
+  /* 12 */ { free: { type: 'tokens', amount: 1 }, premium: { type: 'tokens', amount: 3 } },
+  /* 13 */ { free: { type: 'ruby', amount: 60 }, premium: { type: 'ruby', amount: 200 } },
+  /* 14 */ { free: { type: 'ruby', amount: 75 }, premium: { type: 'ruby', amount: 225 } },
+  /* 15 */ { free: { type: 'cosmetic', id: 'lastlight_emote' }, premium: { type: 'tokens', amount: 5 } },
+  /* 16 */ { free: { type: 'tokens', amount: 2 }, premium: { type: 'ruby', amount: 250 } },
+  /* 17 */ { free: { type: 'ruby', amount: 75 }, premium: { type: 'cosmetic', id: 'steelwall_banner' } },
+  /* 18 */ { free: { type: 'ruby', amount: 90 }, premium: { type: 'ruby', amount: 275 } },
+  /* 19 */ { free: { type: 'tokens', amount: 2 }, premium: { type: 'tokens', amount: 5 } },
+  /* 20 */ { free: { type: 'ruby', amount: 100 }, premium: { type: 'skin', id: 'longwatch_awm' } },
+  /* 21 */ { free: { type: 'ruby', amount: 75 }, premium: { type: 'ruby', amount: 300 } },
+  /* 22 */ { free: { type: 'tokens', amount: 2 }, premium: { type: 'tokens', amount: 6 } },
+  /* 23 */ { free: { type: 'ruby', amount: 90 }, premium: { type: 'ruby', amount: 350 } },
+  /* 24 */ { free: { type: 'ruby', amount: 100 }, premium: { type: 'ruby', amount: 400 } },
+  /* 25 */ { free: { type: 'tokens', amount: 3 }, premium: { type: 'outfit', id: 'nightglass_recon' } },
+  /* 26 */ { free: { type: 'ruby', amount: 100 }, premium: { type: 'ruby', amount: 450 } },
+  /* 27 */ { free: { type: 'tokens', amount: 3 }, premium: { type: 'tokens', amount: 8 } },
+  /* 28 */ { free: { type: 'ruby', amount: 125 }, premium: { type: 'ruby', amount: 500 } },
+  /* 29 */ { free: { type: 'tokens', amount: 4 }, premium: { type: 'tokens', amount: 10 } },
+  /* 30 */ { free: { type: 'ruby', amount: 150 }, premium: { type: 'skin', id: 'redline_ak' } },
+];
+
+const PASS_SEASON_NAME = 'OPERATION NIGHTGLASS';
+
 export function applyWeaponSkin(root, id) {
   const skin = EVENT_SKINS[id];
   if (!root || !skin) return;
@@ -112,6 +164,11 @@ function freshState() {
     eventDailyKey: '',
     eventWeeklyKey: '',
     eventSeasonStart: 0,
+    passTier: 0,
+    passXp: 0,
+    passSeason: 1,
+    passPremium: false,
+    passClaimed: [],
   };
 }
 
@@ -156,6 +213,18 @@ function cleanState(value) {
   state.eventDailyKey = typeof value.eventDailyKey === 'string' ? value.eventDailyKey : '';
   state.eventWeeklyKey = typeof value.eventWeeklyKey === 'string' ? value.eventWeeklyKey : '';
   state.eventSeasonStart = Math.max(0, Number(value.eventSeasonStart) || 0);
+  // Elite Pass. Claimed keys are "tier:track"; anything malformed is dropped so a corrupted save
+  // can never make a tier permanently unclaimable.
+  state.passTier = Math.max(0, Math.min(PASS_TIERS, Math.floor(Number(value.passTier) || 0)));
+  state.passXp = Math.max(0, Math.min(PASS_TIER_XP - 1, Math.floor(Number(value.passXp) || 0)));
+  state.passSeason = Math.max(1, Math.floor(Number(value.passSeason) || 1));
+  state.passPremium = value.passPremium === true;
+  state.passClaimed = Array.isArray(value.passClaimed)
+    ? [...new Set(value.passClaimed.filter((key) => {
+        const [tier, track] = String(key).split(':');
+        return tier >= 1 && tier <= PASS_TIERS && (track === 'free' || track === 'premium');
+      }))]
+    : [];
   return state;
 }
 
@@ -207,6 +276,15 @@ export class Progression {
     else if (now >= this.data.eventSeasonStart + EVENT_SEASON_MS) {
       this.data.eventSeasonStart += Math.floor((now - this.data.eventSeasonStart) / EVENT_SEASON_MS) * EVENT_SEASON_MS;
       roll(this.data.eventMissions['shadow-strike']);
+      // The Elite Pass is season-scoped: the track, the claimed rewards and the premium upgrade all
+      // reset so the next season can be earned (and upgraded) again. The season number is a real
+      // counter — deriving it from epoch windows produced nonsense like "SEASON 1466".
+      this.data.passTier = 0;
+      this.data.passXp = 0;
+      this.data.passSeason = (this.data.passSeason || 1) + 1;
+      this.data.passPremium = false;
+      this.data.passClaimed = [];
+      changed = true;
     }
     const today = dayKey(new Date(now));
     if (this.data.eventDailyKey !== today) {
@@ -319,8 +397,12 @@ export class Progression {
     const ruby = 25 + (won ? 25 : 0);
     this.data.ruby += ruby;
     this.data.totalScore = (this.data.totalScore || 0) + Math.max(0, Math.floor(Number(score) || 0));
+    // Elite Pass XP: every match progresses the season track (base + win bonus + kills, kill part capped
+    // so a 30-kill Bot-mode blowout cannot leap half the track in one match).
+    const passXp = 10 + (won ? 10 : 0) + Math.min(20, kills * 2);
+    const pass = this.addPassXp(passXp);
     this._save();
-    return { ruby };
+    return { ruby, passXp, pass };
   }
 
   claimMission(id) {
@@ -330,6 +412,79 @@ export class Progression {
     this.data.eventTokens += mission.tokens;
     this._save();
     return { tokens: mission.tokens, balance: this.data.eventTokens };
+  }
+
+  // ---------------------------------------------------------------- Elite Pass
+  /** Snapshot for the pass UI: tier, XP, season window and everything already claimed. */
+  passInfo() {
+    return {
+      tier: this.data.passTier,
+      xp: this.data.passXp,
+      need: PASS_TIER_XP,
+      tiers: PASS_TIERS,
+      premium: this.data.passPremium,
+      premiumCost: PASS_PREMIUM_COST,
+      claimed: [...this.data.passClaimed],
+      seasonName: PASS_SEASON_NAME,
+      seasonNumber: this.data.passSeason || 1,
+      seasonEndsAt: this.data.eventSeasonStart + EVENT_SEASON_MS,
+    };
+  }
+
+  /** Add pass XP and tier up. Overflow beyond the final tier is capped, not banked. */
+  addPassXp(amount) {
+    amount = Math.max(0, Math.floor(Number(amount) || 0));
+    if (!amount) return { tier: this.data.passTier, tiered: 0 };
+    this.data.passXp += amount;
+    let tiered = 0;
+    while (this.data.passTier < PASS_TIERS && this.data.passXp >= PASS_TIER_XP) {
+      this.data.passXp -= PASS_TIER_XP;
+      this.data.passTier++;
+      tiered++;
+    }
+    if (this.data.passTier >= PASS_TIERS) this.data.passXp = Math.min(this.data.passXp, PASS_TIER_XP - 1);
+    this._save();
+    return { tier: this.data.passTier, tiered };
+  }
+
+  /** Claim one reward cell. Free cells are always claimable once the tier is reached; premium cells need the upgrade. */
+  claimPassReward(tier, track) {
+    tier = Math.floor(Number(tier) || 0);
+    track = track === 'premium' ? 'premium' : 'free';
+    if (tier < 1 || tier > PASS_TIERS) return { error: 'Invalid pass tier.' };
+    if (tier > this.data.passTier) return { error: 'Reach that pass tier first.' };
+    if (track === 'premium' && !this.data.passPremium) return { error: 'Upgrade to the Premium Elite Pass first.' };
+    const key = `${tier}:${track}`;
+    if (this.data.passClaimed.includes(key)) return { error: 'Already claimed.' };
+    const reward = PASS_REWARDS[tier - 1]?.[track];
+    if (!reward) return { error: 'No reward at this tier.' };
+    this.data.passClaimed.push(key);
+    const prize = this._grantPassReward(reward);
+    this._save();
+    return { prize, tier, track };
+  }
+
+  _grantPassReward(reward) {
+    if (!reward) return this._grantRuby(50);
+    if (reward.type === 'ruby') return this._grantRuby(reward.amount);
+    if (reward.type === 'tokens') {
+      this.data.eventTokens += reward.amount;
+      return { type: 'tokens', amount: reward.amount };
+    }
+    if (reward.type === 'skin') return this._grantSkin(reward.id);
+    if (reward.type === 'outfit') return this._grantOutfit(reward.id);
+    if (reward.type === 'cosmetic') return this._grantCosmetic(reward.id);
+    return this._grantRuby(50);
+  }
+
+  /** Upgrade the current season to the Premium track, paid in Ruby. Resets with the season. */
+  buyPremiumPass() {
+    if (this.data.passPremium) return { error: 'The Premium Elite Pass is already active for this season.' };
+    if (this.data.ruby < PASS_PREMIUM_COST) return { error: `Not enough Ruby — the Premium Pass costs ${PASS_PREMIUM_COST}.` };
+    this.data.ruby -= PASS_PREMIUM_COST;
+    this.data.passPremium = true;
+    this._save();
+    return { premium: true, ruby: this.data.ruby };
   }
 
   _grantCosmetic(id) {

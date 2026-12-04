@@ -136,6 +136,56 @@ export class Airdrop {
   }
 
   /**
+   * Insertion corridor for a map that does not define one.
+   *
+   * The built-in default corridor was sized for the 1.2 km Ashfall island
+   * (-360, 215, -420) → (520, 215, 390), and because `startDrop()` only replaced the corridor when
+   * the level provided one, the corridor of the *previous* match was kept for every other map.
+   * The "Airdrop Warzone" lobby map is only 340 × 320 m, so the C-130 flew completely outside its
+   * playable area there: a player who jumped out descended past the ground plane, fell into the
+   * void, died of fall damage and - because the respawn of a Battle Royale map re-inserts the
+   * player - was dropped into another C-130 ride.
+   *
+   * The corridor is therefore built from the map's own bounds: one straight line through the
+   * middle of the map, along the same heading as the default corridor, with both ends inside the
+   * map.
+   */
+  _corridorForMap() {
+    const base = this._baseFlightPath?.length >= 2 ? this._baseFlightPath : DEFAULT_FLIGHT_PATH;
+    const a = base[0];
+    const b = base[base.length - 1];
+    const dir = new THREE.Vector3(b.x - a.x, 0, b.z - a.z);
+    if (dir.lengthSq() < 1e-3) dir.set(1, 0, 1);
+    dir.normalize();
+    const alt = a.y ?? 210;
+    // Ask for the map of the current match explicitly: the level's active map is only the same
+    // thing when the level has already been switched, and a stale map would size the corridor for
+    // the wrong island.
+    const mapKey = this.game.selectedMap || this.game.level?.activeMap;
+    const bounds = this.game.level?.getMapBounds?.(mapKey)
+      || this.game.level?.getMapBounds?.();
+    if (!bounds) return [a.clone(), b.clone()];
+    const cx = bounds.centerX ?? (bounds.minX + bounds.maxX) / 2;
+    const cz = bounds.centerZ ?? (bounds.minZ + bounds.maxZ) / 2;
+    // Keep both ends of the corridor inside the map. The margin has to cover the drift of the
+    // descent (the player leaves the aircraft with 0.55 x its speed and lands ~60 m downrange)
+    // plus the perimeter ridges.
+    const margin = 80;
+    const halfX = Math.max(60, (bounds.maxX - bounds.minX) / 2 - margin);
+    const halfZ = Math.max(60, (bounds.maxZ - bounds.minZ) / 2 - margin);
+    const half = Math.min(
+      halfX / Math.max(0.2, Math.abs(dir.x)),
+      halfZ / Math.max(0.2, Math.abs(dir.z)),
+    );
+    const centre = new THREE.Vector3(cx, alt, cz);
+    const p0 = centre.clone().addScaledVector(dir, -half);
+    const p1 = centre.clone().addScaledVector(dir, half);
+    p0.y = alt;
+    p1.y = alt;
+    return [p0, p1];
+  }
+
+  /**
    * Reroute the insertion corridor through the selected drop zone.
    *
    * The corridor of the 1.2 km Ashfall island can be 800 m away from the zone the player marked on
@@ -264,6 +314,7 @@ export class Airdrop {
     // Sync flight corridor from level if the map defines a custom corridor
     const lvlPath = this.game.level?.getFlightPath?.();
     if (lvlPath && lvlPath.length >= 2) this.setFlightPath(lvlPath, 56);
+    else this.setFlightPath(this._corridorForMap(), 56);
 
     // A drop zone chosen in the previous match must not survive into this one: the marker stayed
     // selected (and was still shown in the HUD banner and still steered the next drop) because
@@ -618,6 +669,12 @@ export class Airdrop {
         if (g) {
           p.velocity.x = damp(p.velocity.x, g.x, 2.0, dt);
           p.velocity.z = damp(p.velocity.z, g.z, 2.0, dt);
+        } else {
+          // Air resistance: the exit speed (0.55 x the aircraft's ~56 m/s) bleeds off, so the
+          // player lands roughly below the aircraft instead of 165 m downrange. On the smaller
+          // maps that drift carried the landing off the island and into the void.
+          p.velocity.x = damp(p.velocity.x, 0, 0.5, dt);
+          p.velocity.z = damp(p.velocity.z, 0, 0.5, dt);
         }
       }
       if (p.velocity.y < -48) p.velocity.y = -48;

@@ -108,6 +108,7 @@ export class FlightPhysics {
 
     this._accum = 0;
     this._time = 0;
+    this._speedIntegral = 0;
     this._forces = new THREE.Vector3();
     this._torques = new THREE.Vector3();
     this._forward = new THREE.Vector3(0, 0, -1);
@@ -132,6 +133,7 @@ export class FlightPhysics {
     this.crashed = false;
     this.gearCompression = [0, 0, 0];
     this._accum = 0;
+    this._speedIntegral = 0;
   }
 
   /**
@@ -382,7 +384,7 @@ export class FlightPhysics {
    * Computes realistic control inputs { pitch, roll, yaw, throttleDelta } to fly toward `targetPos`
    * at `targetSpeed` using actual aerodynamic control surfaces (bank-to-turn + altitude hold).
    */
-  computeAutopilot(targetPos, targetSpeed = 56) {
+  computeAutopilot(targetPos, targetSpeed = 56, dt = 1 / 60) {
     this._forward.set(0, 0, -1).applyQuaternion(this.orientation).normalize();
     this._up.set(0, 1, 0).applyQuaternion(this.orientation).normalize();
     this._right.set(1, 0, 0).applyQuaternion(this.orientation).normalize();
@@ -409,8 +411,19 @@ export class FlightPhysics {
     const pitchCmd = clamp((desiredPitch - currentPitch) * 3.2 - this.angularVelocity.x * 0.5, -1, 1);
 
     const yawCmd = clamp(-headingErr * 0.5, -0.5, 0.5);
+    // Speed hold.
+    //
+    // The old controller was `0.65 + speedErr * 0.025`, which never reached the requested speed:
+    // at 0.65 throttle the C-130 settles at ~136 m/s, so the insertion flew at 86 m/s instead of
+    // the corridor's 56 m/s. At that speed a heavy aircraft needs a ~1.4 km turn radius, so it
+    // could never line up with a drop zone.
+    //
+    // The plant is slow (about 5.5 m/s^2 per unit of throttle) and drag is low, so this is a PI
+    // controller with a small proportional term and an integrator for the steady-state error:
+    // throttle 0.12 is the trim for the 56 m/s corridor speed.
     const speedErr = targetSpeed - this.airspeed;
-    const throttleSet = clamp(0.65 + speedErr * 0.025, 0.25, 1.0);
+    this._speedIntegral = clamp((this._speedIntegral || 0) + speedErr * dt * 0.012, -0.12, 0.5);
+    const throttleSet = clamp(0.12 + speedErr * 0.01 + this._speedIntegral, 0, 1);
 
     return { pitch: pitchCmd, roll: rollCmd, yaw: yawCmd, throttleSet };
   }

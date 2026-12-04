@@ -72,6 +72,9 @@ export class Airdrop {
     this._dir = new THREE.Vector3(0, 0, -1);
     this._followDir = new THREE.Vector3(0, 0, -1);
     this._tmp = new THREE.Vector3();
+    this._steerFwd = new THREE.Vector3();
+    this._steerRight = new THREE.Vector3();
+    this._baseFlightPath = DEFAULT_FLIGHT_PATH.map((p) => p.clone());
 
     this._createParachute();
   }
@@ -96,6 +99,7 @@ export class Airdrop {
   setFlightPath(points, speed = 54) {
     if (!Array.isArray(points) || points.length < 2) return;
     this.flightPath = points.map((p) => (p.isVector3 ? p.clone() : V(p.x, p.y, p.z)));
+    this._baseFlightPath = this.flightPath.map((p) => p.clone());
     this.flightSpeed = Math.max(24, speed);
   }
 
@@ -118,10 +122,80 @@ export class Airdrop {
   setLandingTarget(x, z) {
     const b = this.game.level?.getMapBounds?.() || { minX: -500, maxX: 720, minZ: -600, maxZ: 600 };
     this.landingTarget = V(clamp(x, b.minX, b.maxX), 0, clamp(z, b.minZ, b.maxZ));
+    this._routeThroughZone();
     return this.landingTarget.clone();
   }
 
-  clearLandingTarget() { this.landingTarget = null; }
+  clearLandingTarget() {
+    this.landingTarget = null;
+    // Restore the level's insertion corridor.
+    if (this._baseFlightPath?.length >= 2) {
+      this.flightPath = this._baseFlightPath.map((p) => p.clone());
+      this.waypointIdx = 1;
+    }
+  }
+
+  /**
+   * Reroute the insertion corridor through the selected drop zone.
+   *
+   * The corridor of the 1.2 km Ashfall island can be 800 m away from the zone the player marked on
+   * the tactical map, and a parachute can only glide a few hundred metres, so the selected zone was
+   * never reachable: the landing was 694 m off target.
+   *
+   * The corridor is flown as one straight line, so the zone is put ON that line: the line keeps the
+   * corridor's heading and is slid sideways until it passes through the zone. The C-130 keeps its
+   * heading (a heavy aircraft at insertion speed needs a ~600 m turn radius, so it cannot be asked
+   * to make a 180 degree turn in flight) and crosses the zone on every pass.
+   *
+   * The aircraft is also put on the new line straight away, exactly like the corridor loop does
+   * when the aircraft reaches the end of the line: the player marks the zone while the aircraft is
+   * still at the far end of the old corridor, and it has to arrive over the zone now.
+   */
+  _routeThroughZone() {
+    const t = this.landingTarget;
+    const base = this._baseFlightPath?.length >= 2 ? this._baseFlightPath : this.flightPath;
+    if (!t || base.length < 2) return;
+    const a = base[0], b = base[base.length - 1];
+    const dir = new THREE.Vector3(b.x - a.x, 0, b.z - a.z);
+    if (dir.lengthSq() < 1e-3) dir.set(1, 0, 1);
+    dir.normalize();
+    const alt = a.y ?? 210;
+
+    // The aircraft may leave the map (that is what the airspace guard in _updateAircraft is for),
+    // but the corridor must stay inside that airspace, so the legs are shortened rather than
+    // clamped: clamping the ends would move the line off the zone.
+    const bounds = this.game.level?.getMapBounds?.() || null;
+    const pad = 260;
+    const inside = (p) => !bounds
+      || (p.x >= bounds.minX - pad && p.x <= bounds.maxX + pad
+        && p.z >= bounds.minZ - pad && p.z <= bounds.maxZ + pad);
+    const leg = 620;
+    let out = leg, inb = leg;
+    const p0 = t.clone(), p1 = t.clone();
+    while (out > 120) {
+      p1.copy(t).addScaledVector(dir, out); p1.y = alt;
+      if (inside(p1)) break;
+      out -= 40;
+    }
+    while (inb > 120) {
+      p0.copy(t).addScaledVector(dir, -inb); p0.y = alt;
+      if (inside(p0)) break;
+      inb -= 40;
+    }
+    p1.copy(t).addScaledVector(dir, out); p1.y = alt;
+    p0.copy(t).addScaledVector(dir, -inb); p0.y = alt;
+
+    this.flightPath = [p0, p1];
+    this.waypointIdx = 1;
+
+    // Put the aircraft on the new line. This is the same move the corridor loop makes when the
+    // aircraft reaches the end of the line, so the insertion keeps its established behaviour.
+    const d = p1.clone().sub(p0).setY(0);
+    if (d.lengthSq() > 1e-3) {
+      d.normalize();
+      this.flightPhys.reset(p0, Math.atan2(-d.x, -d.z), this.flightSpeed, false);
+    }
+  }
 
   // ------------------------------------------------------------------ 3D parachute
   _createParachute() {
@@ -186,11 +260,16 @@ export class Airdrop {
     this.landT = 0;
     this.groundY = 0;
     this._groundProbe = 0;
-    if (target) this.setLandingTarget(target.x, target.z);
 
     // Sync flight corridor from level if the map defines a custom corridor
     const lvlPath = this.game.level?.getFlightPath?.();
     if (lvlPath && lvlPath.length >= 2) this.setFlightPath(lvlPath, 56);
+
+    // A drop zone chosen in the previous match must not survive into this one: the marker stayed
+    // selected (and was still shown in the HUD banner and still steered the next drop) because
+    // startDrop() only overwrote the target when one was passed.
+    this.clearLandingTarget();
+    if (target) this.setLandingTarget(target.x, target.z);
 
     const startPt = this.flightPath[0];
     const nextPt = this.flightPath[1] || startPt.clone().add(FWD);
@@ -356,6 +435,9 @@ export class Airdrop {
     this.pilotMode = false;
     this.parachuteDeployed = false;
     this.viewBlend = 0;
+    // The drop zone belongs to the insertion that is being cancelled: leaving it behind would keep
+    // the marker on the tactical map of the next (non-BR) match and keep steering the corridor.
+    this.clearLandingTarget();
     if (this.chute) this.chute.visible = false;
     if (this.plane) this.plane.visible = false;
     this.aircraftModel?.detachContrails();
@@ -509,6 +591,12 @@ export class Airdrop {
     }
 
     const wind = this.game.ambience?.wind;
+    const steer = this._readSteer();
+    const steerX = steer.x, steerZ = steer.z;
+    const steerMag = Math.abs(steerX) + Math.abs(steerZ);
+    const fwd = p.forward(this._steerFwd);
+    const rgt = p.right(this._steerRight);
+
     if (this.phase === 'freefall') {
       this.exitT += dt;
       this.viewBlend = damp(this.viewBlend, 1, 4.5, dt);
@@ -516,39 +604,43 @@ export class Airdrop {
         p.velocity.x += wind.x * 0.15 * dt;
         p.velocity.z += wind.z * 0.15 * dt;
       }
+      // Steering: the on-screen prompt promises "FREE FALL · STEER WITH WASD", but the free fall
+      // used to read no input at all, so the descent could not be influenced in any way.
+      const glide = 30.0, strafe = 22.0;
+      if (steerMag > 0.01) {
+        const tx = fwd.x * steerZ * glide + rgt.x * steerX * strafe;
+        const tz = fwd.z * steerZ * glide + rgt.z * steerX * strafe;
+        p.velocity.x = damp(p.velocity.x, tx, 2.4, dt);
+        p.velocity.z = damp(p.velocity.z, tz, 2.4, dt);
+      } else {
+        // No manual input: point the fall at the selected drop zone.
+        const g = this._glideToTarget(30);
+        if (g) {
+          p.velocity.x = damp(p.velocity.x, g.x, 2.0, dt);
+          p.velocity.z = damp(p.velocity.z, g.z, 2.0, dt);
+        }
+      }
       if (p.velocity.y < -48) p.velocity.y = -48;
       if (this.altitude <= 55 && this.altitude > 1.5) this.deployParachute();
     } else {
       this.viewBlend = damp(this.viewBlend, 1, 6, dt);
-      const inp = this.game.input;
-      let steerX = (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0);
-      let steerZ = (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0);
-      if (inp.touchActive && inp.moveVector) {
-        steerX = inp.moveVector.x;
-        steerZ = -inp.moveVector.y;
-      }
-      const fwd = p.forward(this._tmp.clone());
-      const rgt = p.right(new THREE.Vector3());
       const glide = 18.0, strafe = 12.0;
       const wx = wind ? wind.x * 0.35 : 0;
       const wz = wind ? wind.z * 0.35 : 0;
-      const tx = fwd.x * steerZ * glide + rgt.x * steerX * strafe + wx;
-      const tz = fwd.z * steerZ * glide + rgt.z * steerX * strafe + wz;
-      p.velocity.x = damp(p.velocity.x, tx, 3.4, dt);
-      p.velocity.z = damp(p.velocity.z, tz, 3.4, dt);
-      p.velocity.y = damp(p.velocity.y, -6.8, 4.5, dt);
-
-      if (this.landingTarget && Math.abs(steerX) + Math.abs(steerZ) < 0.01) {
-        const dx = this.landingTarget.x - p.position.x, dz = this.landingTarget.z - p.position.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 2) {
-          const assist = clamp(dist / 60, 0.15, 1) * 9.5 * dt;
-          p.velocity.x += (dx / dist) * assist;
-          p.velocity.z += (dz / dist) * assist;
-          const sp = Math.hypot(p.velocity.x, p.velocity.z);
-          if (sp > 19) { p.velocity.x *= 19 / sp; p.velocity.z *= 19 / sp; }
-        }
+      let tx = fwd.x * steerZ * glide + rgt.x * steerX * strafe + wx;
+      let tz = fwd.z * steerZ * glide + rgt.z * steerX * strafe + wz;
+      if (steerMag <= 0.01) {
+        // The old code damped the horizontal velocity towards ZERO and then added a small assist on
+        // top of it. The assist could never win: the damp removed ~3.4*v per second while the
+        // assist added at most 9.5 m/s^2, so the steady state was a drift of ~2.8 m/s towards the
+        // target - the selected drop zone was never reached (694 m off in the 1.2 km world).
+        // Glide towards the target instead, at a speed that scales with the remaining distance.
+        const g = this._glideToTarget(26);
+        if (g) { tx = g.x; tz = g.z; }
       }
+      p.velocity.x = damp(p.velocity.x, tx, 3.0, dt);
+      p.velocity.z = damp(p.velocity.z, tz, 3.0, dt);
+      p.velocity.y = damp(p.velocity.y, -6.8, 4.5, dt);
 
       if (this.chute) {
         this.chute.position.copy(p.position).addScaledVector(UP, 4.5);
@@ -568,6 +660,38 @@ export class Airdrop {
       return this.game.level.sampleGround(x, z);
     }
     return { height: 0, onRunway: false, surface: 'dirt' };
+  }
+
+  /** Steering input: x = strafe (right +), z = forward (+). Keyboard or touch stick. */
+  _readSteer() {
+    const inp = this.game.input;
+    let steerX = (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0);
+    let steerZ = (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0);
+    if (inp.touchActive && inp.moveVector) {
+      steerX = inp.moveVector.x;
+      steerZ = -inp.moveVector.y;
+    }
+    return { x: steerX, z: steerZ };
+  }
+
+  /**
+   * Horizontal velocity that glides towards the selected drop zone.
+   *
+   * The speed scales with the remaining distance so the player actually arrives instead of
+   * drifting towards it at a fraction of a metre per second, and so the arrival is a smooth
+   * deceleration instead of an overshoot: the player leaves the aircraft with the C-130's
+   * ~56 m/s and has to bleed it off before the canopy opens.
+   * @returns {{x:number,z:number}|null} null when no drop zone is selected.
+   */
+  _glideToTarget(maxSpeed = 26) {
+    const t = this.landingTarget;
+    const p = this.game.player;
+    if (!t || !p) return null;
+    const dx = t.x - p.position.x, dz = t.z - p.position.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 0.5) return { x: 0, z: 0 };
+    const speed = Math.min(maxSpeed, dist * 0.5);
+    return { x: (dx / dist) * speed, z: (dz / dist) * speed };
   }
 
   _resolveGround() {

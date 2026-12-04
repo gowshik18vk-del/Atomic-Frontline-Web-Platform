@@ -523,6 +523,9 @@ export class Menu {
     } else if (act === 'events-draw' || act === 'lucky-royale') {
       this.page = 'events'; this.eventsTab = 'draw'; this.renderPage();
     } else if (act === 'leave') {
+      // Leaving mid-insertion must end the insertion: otherwise the skydive state survives the
+      // match boundary and hijacks the next match (see Game.startMatch).
+      g.airdrop?.cancel?.();
       g.started = false; g.hud.show(false); g.match.state = 'idle';
       this.open(false, 'home');
     } else if (act === 'gunsmith' && g.started) { return;

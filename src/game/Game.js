@@ -465,6 +465,12 @@ export class Game {
     const mode = resolveModeKey(modeKey);
     // Invalidate a pending "match ended" timer: it must not tear down the match we are starting.
     this.matchEndToken = null;
+    // Cancel any insertion still running from the previous match. Without this the skydive state
+    // survives the boundary: `spawnPlayer()` then sees `airdrop.active === true` and skips
+    // `startDrop()`, while the update loop keeps writing the player's transform to the flying
+    // C-130 (Game.js suppresses the ground controller while `ad.phase === 'aircraft'`). The player
+    // ends up riding an aircraft at 200 m in a mode that never asked for one and cannot move.
+    this.airdrop?.cancel?.();
     this.input.clear();
     if (mapKey) this.selectedMap = mapKey;
     this.level.setMap(this.selectedMap);
@@ -945,8 +951,17 @@ export class Game {
         };
         const ad = this.airdrop;
         if (cmd.jumpPressed && ad?.active) {
-          if (ad.phase === 'aircraft' && !ad.isGroundedAircraft()) ad.jump();
-          else if (ad.phase === 'freefall') ad.deployParachute();
+          // The insertion owns the jump: do not also hand it to the ground controller, or the same
+          // press fires a ground jump (upward hop + cloth sound) on top of the aircraft exit.
+          if (ad.phase === 'aircraft' && !ad.isGroundedAircraft()) {
+            ad.jump();
+            cmd.jumpPressed = false;
+            cmd.jumpHeld = false;
+          } else if (ad.phase === 'freefall') {
+            ad.deployParachute();
+            cmd.jumpPressed = false;
+            cmd.jumpHeld = false;
+          }
         }
         if (inp.justPressed('interact') && !ad?.active) {
           if (this.vehicles?.activeVehicle) this.vehicles.tryToggle(p);

@@ -73,3 +73,40 @@ jobs:
 
       - name: Run the Firestore rule scenarios
         run: node tools/qa/firestore_rules_test.mjs
+
+  # The Battle Royale insertion (skydive/parachute) state machine shipped with the merged C-130
+  # feature had six defects, including one that left the player riding the aircraft at 200 m in a
+  # mode that never asked for one, and one that made the drop zone the player selected on the
+  # tactical map unreachable (the landing was 694 m off target). This job drives the insertion
+  # through start, jump, canopy, landing and three match boundaries in a real browser.
+  airdrop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install the Chromium browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Build
+        run: npm run build
+
+      - name: Start the preview server
+        run: |
+          npx vite preview --port 5173 --strictPort > preview.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sSf http://127.0.0.1:5173/ > /dev/null 2>&1; then echo "preview is up"; exit 0; fi
+            sleep 2
+          done
+          echo "the preview server did not start"; cat preview.log; exit 1
+
+      - name: Run the insertion scenarios
+        run: node tools/qa/airdrop_test.mjs http://127.0.0.1:5173/

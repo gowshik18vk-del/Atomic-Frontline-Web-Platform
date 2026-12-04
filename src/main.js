@@ -371,6 +371,10 @@ async function boot() {
 
   game.onMatchEnd = (result) => {
     const outcome = typeof result === 'string' ? result : result?.won || 'DEFEAT';
+    // The match is over: end any insertion that is still running (the player may have died or
+    // won mid-descent). Without this the skydive state survives the boundary and hijacks the
+    // next match (see Game.startMatch).
+    game.airdrop?.cancel?.();
     game.paused = true;
     game.input.unlock();
     game.hud.banner(

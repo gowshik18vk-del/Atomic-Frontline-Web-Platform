@@ -103,6 +103,11 @@ const results = await page.evaluate(() => {
   step(0.5);
   out.afterTdm = snap();
 
+  // A Battle Royale match after a TDM match must still get its own insertion.
+  g.startMatch('br-solo', 'ashfall');
+  step(0.5);
+  out.afterSecondBr = snap();
+
   // ---- B. leaving mid-free fall must not leak either ----------------------
   clean();
   g.startMatch('br-solo', 'ashfall');
@@ -186,6 +191,10 @@ check('leaving the match ends the insertion',
 check('a TDM match is not hijacked by a stale insertion',
   results.afterTdm?.active === false && results.afterTdm?.y < 10,
   JSON.stringify(results.afterTdm));
+
+check('a Battle Royale match still gets its own insertion after a previous one',
+  results.afterSecondBr?.active === true && results.afterSecondBr?.phase === 'aircraft' && results.afterSecondBr?.y > 80,
+  JSON.stringify(results.afterSecondBr));
 
 check('leaving mid-freefall also ends the insertion',
   results.afterFreefallLeave?.active === false && results.afterFreefallLeave?.y < 10,

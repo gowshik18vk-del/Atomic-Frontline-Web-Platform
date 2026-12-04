@@ -12,6 +12,13 @@ for the Firestore rules, against a **real Firestore emulator** — not just read
 **Third pass (the insertion state machine itself): 6 more findings — 2 critical, 2 high, 1 medium,
 1 low. Fixed on the branch `fix/airdrop-insertion`. See "Third pass" below.**
 
+**Fourth pass (the insertion HUD and the storm damage): 2 more findings — fixed by the owner on
+`main`. See the section at the end of this document.**
+
+**Fifth pass (the insertion after the owner's AAA procedural-world rewrite): 7 more findings —
+1 critical, 3 high, 1 medium, 2 low. Fixed on the branch `fix/airdrop-insertion-rewrite`.
+See "Fifth pass" below.**
+
 ---
 
 ## 🔴 CRITICAL — the published `main` branch does not compile
@@ -848,6 +855,113 @@ build it reports **7 FAILURES**; against the fixed branch it is **11/11 pass**.
 
 ---
 
+## Fifth pass — re-auditing the insertion after the AAA procedural-world rewrite
+
+The owner replaced the island with a 1.2 km procedural terrain (`b1cb7e8`) and the flight model with
+a 6-DOF one (`FlightPhysics`), so the third pass had to be repeated against the new world: the old
+dockyard map, its 340 m ground box and its short flight corridor no longer exist.
+
+`tools/qa/airdrop_test.mjs` was re-run against the **published** branch (`origin/main` = `2b80d02`):
+**7 of the 14 checks fail**. Only one of the six third-pass findings was actually repaired by the
+rewrite (the `_prompt` shadowing, #24). The remaining five came back — and the 1.2 km world made
+one of them far worse: the drop zone is now up to **800 m away from the insertion corridor**, so the
+landing drifted **694 m** off target instead of 147 m.
+
+The fixes are published on the branch **`fix/airdrop-insertion-rewrite`**, based on the published
+`main` (`2b80d02`).
+
+### 32. 🔴 CRITICAL — the insertion survived the match and hijacked the next one
+
+Identical in shape to #25, and still present after the rewrite: nothing cancels the insertion when a
+match is left or ends while the player is still aboard the aircraft, so `airdrop.active` stays
+`true` across the match boundary. `Game.spawnPlayer()` evaluates
+
+```js
+const deploying = isBattleRoyaleMap(this.selectedMap) && !this.airdrop?.active;
+```
+
+→ `false`, so the new match starts **without** an insertion, while the game loop still calls
+`airdrop.update(dt)` in the `aircraft` phase. `_updateAircraft()` keeps writing the player's
+transform to the flying C-130 and `Game.js` suppresses the ground controller while
+`ad.phase === 'aircraft'`.
+
+Measured on the published branch: after `menu.action('leave')` and a fresh TDM match on the
+dockyard map, the player was still **riding the C-130 at y = 211.87 m** in a mode that never asked
+for an insertion, and could not move.
+
+**Fixed** by cancelling the insertion at every match boundary: `Game.startMatch()`,
+`Menu.action('leave')` and the `onMatchEnd` handler in `src/main.js`.
+
+### 33. 🔴 HIGH — the C-130 never flew to the selected drop zone
+
+`AshfallWorld.getFlightPath()` returns one fixed corridor, `(-360, 215, -420) → (520, 215, 390)`,
+and the insertion aircraft flew that line no matter which zone the player marked on the tactical
+map. The default probe zone `(110, 257)` sits **800 m** away from the corridor's start and the
+aircraft was still **757 m** from the zone when the probe gave up.
+
+**Fixed** by routing the corridor through the selected zone. The corridor is flown as one straight
+line, so the zone is put *on* that line: the line keeps the corridor's heading and is slid sideways
+until it passes through the zone, and the aircraft is put on the new line at once — exactly the move
+the corridor loop already makes when the aircraft reaches the end of a line.
+
+The heading is deliberately **not** changed. That is a physical limit, not a simplification: a C-130
+at insertion speed has a ~600 m turn radius, so it cannot be asked to make a 180° turn in flight.
+Measured: with the zone merely *aimed at* (instead of the line being routed through it), the
+aircraft entered a stable pursuit orbit around the zone and never came closer than **201 m**.
+With the corridor routed through the zone the aircraft crosses it within **3 m**, every ~18 s.
+
+### 34. 🔴 HIGH — the selected drop zone was ignored; the landing was 694 m off target
+
+The canopy never aimed at the zone. The old code damped the horizontal velocity towards **zero**
+at 3.4/s and then added a small assist on top of it. The damping removed ~3.4·v per second while
+the assist added at most 9.5 m/s², so the steady state was a drift of **~2.8 m/s** towards the
+target — the zone was never reached. Measured: 5 m of progress in 2 s.
+
+**Fixed**: with no steering input the descent now glides *towards* the zone at a speed that scales
+with the remaining distance (`min(cap, dist · 0.5)` m/s — 26 m/s under the canopy, 30 m/s in free
+fall), so the approach is a smooth deceleration onto the zone instead of an overshoot. With input,
+the player's own steering always wins.
+
+### 35. 🔴 HIGH — free fall ignored the WASD steering the HUD promised
+
+The airdrop HUD prints `FREE FALL · STEER WITH WASD`, but the free-fall branch of
+`Airdrop._updateDescent()` read **no input at all** — only the canopy branch did. The descent
+could not be influenced in any way while it mattered most.
+
+**Fixed**: free fall reads the same keyboard / touch steering as the canopy.
+
+### 36. 🟡 MEDIUM — the drop zone survived into the next match
+
+Unchanged from #28: `startDrop()` only overwrote `landingTarget` when a target was passed, and
+`Game.spawnPlayer()` passes none — so the marker chosen in the previous match was still selected,
+still shown in the HUD banner and still steering the next drop. Measured on the published branch:
+the zone `{110, 257}` was still set after the next match started.
+
+**Fixed** by clearing the target in `startDrop()` — and in `Airdrop.cancel()`, so the marker also
+disappears from the tactical map of a match that never had an insertion — while restoring the
+level's own corridor.
+
+### 37. 🟢 LOW — the HUD banner labelled the alive count "DEPLOYED"
+
+The airdrop banner rendered `TOUCHDOWN · 30 DEPLOYED` — "DEPLOYED" is the number of players still
+alive in the match, not the number who have left the aircraft, so the label was wrong.
+
+**Fixed** by labelling it `ALIVE`.
+
+### 38. 🟢 LOW — the insertion aircraft ignored its own speed target
+
+The autopilot asked for 56 m/s but the throttle model never got there: `throttleSet` was
+`0.65 + speedErr · 0.025`, so at 86 m/s (30 m/s too fast) the throttle was still at 0.3 and the
+aircraft kept accelerating — at 0.65 throttle the C-130 settles at ~136 m/s. At 86 m/s a heavy
+aircraft needs a **~1.4 km turn radius**, which is a large part of why it could never line up with
+a drop zone (#33).
+
+**Fixed** with a PI speed hold in `FlightPhysics.computeAutopilot()` (throttle 0.12 is the trim for
+the 56 m/s corridor speed). The measured result: **53–58 m/s** instead of 86 m/s. The method is used
+by the insertion aircraft only, so the player's own flight model is untouched.
+
+---
+
 ## Also checked and found correct
 
 * **BR bot-fill arithmetic** — `br-solo` produces exactly 30 actors in 30 teams; `br-squad` produces
@@ -864,6 +978,11 @@ build it reports **7 FAILURES**; against the fixed branch it is **11/11 pass**.
   Correct. (The exhausted-pool case was a bug — see #10.)
 * **LocalHUD crosshair / cursor modules** — no regressions; `cursor_test.mjs` 18/18 and
   `hud_editor_test.mjs` 25/25 still pass.
+* **The insertion with no zone marked** — the C-130 still flies the level's own corridor
+  (`AshfallWorld.getFlightPath()`), and the corridor is restored when the zone is cleared
+  (right-click on the tactical map) or when the insertion is cancelled.
+* **The descent with no zone marked** — the parachute falls straight down and lands where the
+  player is; only the *chosen* zone steers the descent.
 
 ---
 
@@ -873,7 +992,7 @@ build it reports **7 FAILURES**; against the fixed branch it is **11/11 pass**.
 |---|---|
 | `tools/qa/check_conflict_markers.mjs` | **PASS** — 0 markers in 231 tracked source files |
 | `tools/qa/undefined_refs_test.mjs` | **PASS** — no unresolved identifiers in 77 files (src/, functions/, server/) |
-| `tools/qa/airdrop_test.mjs` | **11/11 pass** on `fix/airdrop-insertion` (**7 failures** against the published build) |
+| `tools/qa/airdrop_test.mjs` | **13/13 pass** on `fix/airdrop-insertion-rewrite` (**7 failures** against the published build `2b80d02`) |
 | `tools/qa/mode_flag_leak_test.mjs` | **5/5 pass** |
 | `tools/qa/mode_probe.mjs` | **11/11 pass** |
 | `tools/qa/event_probe.mjs` | **28/28 pass** |
@@ -935,7 +1054,7 @@ boot crash (finding #21), and it passes again now that the crash is fixed.
 | `tools/qa/check_conflict_markers.mjs` | The published-branch breakage — fails the build on unresolved conflict markers |
 | `tools/qa/undefined_refs_test.mjs` | Bugs #21, #23 — scope analysis that fails on any identifier which resolves to no binding (also runs in CI) |
 | `tools/qa/settings_slider_test.mjs` | Bug #22 — the Settings range sliders update, relabel and persist |
-| `tools/qa/airdrop_test.mjs` | Bugs #24-#29 — the Battle Royale insertion: no exceptions, no state leak across matches, the landing stays on the island and hits the selected drop zone |
+| `tools/qa/airdrop_test.mjs` | Bugs #24–#38 — the Battle Royale insertion: no exceptions, no state leak across matches, the landing stays on the island and hits the selected drop zone, the C-130 flies to the marked zone, the HUD banner is right |
 | `tools/qa/clone_boot_test.mjs` | End-to-end proof that a fresh GitHub clone boots and plays correctly |
 | `tools/qa/error_sweep.mjs` | Broad UI/match error sweep — every page, every mode, pause/leave, post-match |
 | `tools/qa/error_audit.mjs` | Clean-load console / network audit |
@@ -989,7 +1108,9 @@ on-foot frame after touchdown.
 **Verified.** `flight_probe.mjs` asserts 200 HP and `stormAlert: none` aboard the aircraft, through
 freefall and parachute descent, then normal on-foot play afterwards.
 
-### #32 — the STRIKE SQUAD (Clash Squad) mode looked unclickable in the lobby
+### #41 — the STRIKE SQUAD (Clash Squad) mode looked unclickable in the lobby
+
+> Renumbered from #32 when it was merged with the fifth pass below, which uses #32–#40.
 
 **Symptom.** The mode selector showed the STRIKE SQUAD card, but clicking the card (title/body)
 did nothing; only the small DOCKYARD HARBOR button inside it worked. Separately, the dock's
@@ -1016,5 +1137,4 @@ highlight**, the Strike Squad card body selects the mode and closes the modal, t
 as selected, the nested Dockyard button still works, and there are zero console errors — **8/8**.
 The full button sweep stays **12/12** across 107 controls and the clean-load audit stays at
 **0 console errors**.
-
 

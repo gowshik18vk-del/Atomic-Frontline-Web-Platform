@@ -21,17 +21,23 @@ const browser = await chromium.launch({
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 const page = await ctx.newPage();
 const consoleErrors = [];
-let errorWindow = [];
+const sweepLog = [];
 page.on('console', (m) => {
+  const text = m.text();
+  if (text.startsWith('[sweep]')) sweepLog.push(text);
   if (m.type() === 'error') {
-    consoleErrors.push(m.text().slice(0, 300));
-    errorWindow.push(m.text().slice(0, 200));
+    consoleErrors.push(text.slice(0, 300));
+    errorWindow.push(text.slice(0, 200));
   }
 });
 page.on('pageerror', (e) => {
   consoleErrors.push('pageerror: ' + String(e.message).slice(0, 300));
   errorWindow.push('pageerror: ' + String(e.message).slice(0, 200));
 });
+page.on('framenavigated', (frame) => {
+  if (frame === page.mainFrame()) console.log('[nav] ' + frame.url());
+});
+page.on('crash', () => console.log('[crash] renderer crashed'));
 
 try {
   await page.goto('http://127.0.0.1:5173/', { waitUntil: 'commit' });
@@ -64,8 +70,12 @@ try {
         seen.add(key);
         const before = menu.page;
         try {
+          console.log(`[sweep] ${t} :: ${key}`);
           node.click();
-          await new Promise((r) => setTimeout(r, 120));
+          // Graphics-quality controls reallocate shadow maps / composer targets. Flipping them every
+          // 120 ms outruns the GPU driver's reallocation and can kill the headless renderer; a human
+          // cannot click that fast. Give the settings page a realistic settle time.
+          await new Promise((r) => setTimeout(r, t === 'settings' ? 700 : 120));
           out.push({ key, ok: true, pageChanged: menu.page !== before, page: menu.page });
         } catch (e) {
           out.push({ key, ok: false, error: String(e).slice(0, 120) });
@@ -164,6 +174,7 @@ try {
   else fail('console errors during sweep', [...new Set(consoleErrors)].slice(0, 8).join(' | '));
 } catch (e) {
   fail('test harness', String(e?.message || e).slice(0, 500));
+  if (sweepLog.length) console.log('LAST CLICKS:\n' + sweepLog.slice(-4).join('\n'));
 } finally {
   await browser.close();
 }

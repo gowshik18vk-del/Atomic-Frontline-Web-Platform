@@ -175,6 +175,18 @@ export class ZoneCircle {
     const p = this.game.player;
     if (!p || !p.alive) return;
 
+    // The insertion sequence (C-130 ride, freefall, parachute, touchdown) is not part of the ground
+    // battle: the flight path is deliberately outside the first safe zone, so storm damage here would
+    // silently eat the player's health before they ever land. Skip damage and the "return immediately"
+    // warning until the drop is complete.
+    const inserting = this.game.airdrop?.active
+      || ['aircraft', 'deployment', 'airborne', 'landing'].includes(p.deploymentState);
+    if (inserting) {
+      this.damageAccum = 0;
+      this.game.hud?.setStormAlert?.(false);
+      return;
+    }
+
     const playerDist = Math.hypot(p.position.x - this.center.x, p.position.z - this.center.y);
     const isOutside = playerDist > this.currentRadius;
 

@@ -50,3 +50,27 @@ Free Fire-style lobby (`ff-lobby` squad podium, drag-to-rotate operator), Battle
 `tools/qa/shots/pass/`: rendering (30 tiers / 60 cells), countdown tick, XP tiering with
 carry-over, every gating rule, premium economics, duplicate→Ruby conversion, season rollover
 reset, and the full UI claim + upgrade flows with zero console errors.
+
+## Battle Royale insertion — verified end-to-end
+
+`tools/qa/flight_probe.mjs` drives the exact player-facing drop on the live build and records a
+screenshot per phase in `tools/qa/shots/flight/`:
+
+1. **Board** — a BR match starts, the C-130 enters and the player boards automatically.
+2. **Fly** — the aircraft is genuinely moving (≈95 m in 2 s at ≈209 m altitude), with the in-cargo
+   HUD, altitude readout and `SPACE JUMP` prompt.
+3. **Jump → freefall** — the door exit hands off to freefall, downward speed grows past 20 m/s,
+   and steering is live.
+4. **Parachute** — manual deployment opens the canopy, the descent settles at ≈11.5 m/s, and the
+   `WASD TO STEER` prompt is shown.
+5. **Touchdown** — the player lands grounded and alive, `deploymentState` returns to `on-foot`,
+   and the landing reset is applied.
+6. **Combat** — aiming and firing after the drop produces real shots, tracers/particles/decals
+   and casings.
+7. **Insertion hygiene** — 200 HP is preserved from boarding through touchdown (no storm ticks),
+   the storm warning stays hidden during the flight, and the healing bar is hidden until an
+   actual medkit channel begins.
+
+Current result: **14/14 checks, zero console errors.** The probe also caught and now guards
+audit findings #30 (phantom healing bar) and #31 (storm damage during insertion).
+

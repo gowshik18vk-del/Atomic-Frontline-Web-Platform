@@ -145,9 +145,25 @@ export class HudLayoutApplier {
       const visible = el.visible !== false;
       // `hidden` (the display:none class on the root) is handled by the HUD itself, so only toggle the
       // element when the player explicitly hid it in the editor.
-      if (node.dataset.hudHidden === '1') node.style.display = 'none';
-      else if (!visible) { node.dataset.hudHidden = '1'; node.style.display = 'none'; continue; }
-      else node.style.display = '';
+      //
+      // IMPORTANT: several managed widgets (healingBar, brStatus, stormAlert, ...) are hidden by the HUD
+      // with an INLINE `display:none` that it toggles at runtime. Clearing `display` here to reveal an
+      // editor-hidden element also cleared those functional states — the healing bar then appeared on
+      // every match, frozen at "USING FIELD MEDKIT 3.2s", because the stylesheet's `display:flex` took
+      // over. Remember the HUD's own inline value and restore exactly it instead of forcing visibility.
+      if (!visible) {
+        if (node.dataset.hudHidden !== '1') {
+          node.dataset.hudPrevDisplay = node.style.display;
+          node.dataset.hudHidden = '1';
+        }
+        node.style.display = 'none';
+        continue;
+      }
+      if (node.dataset.hudHidden === '1') {
+        node.style.display = node.dataset.hudPrevDisplay || '';
+        delete node.dataset.hudPrevDisplay;
+        delete node.dataset.hudHidden;
+      }
 
       let { x, y } = resolveAnchor(el.anchor, el.x, el.y, vw, vh);
 

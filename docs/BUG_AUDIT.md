@@ -940,3 +940,52 @@ boot crash (finding #21), and it passes again now that the crash is fixed.
 | `tools/qa/error_sweep.mjs` | Broad UI/match error sweep — every page, every mode, pause/leave, post-match |
 | `tools/qa/error_audit.mjs` | Clean-load console / network audit |
 | `tools/qa/postmatch_probe.mjs` | Post-match flow: DOM + render state after a match ends |
+| `tools/qa/flight_probe.mjs` | Battle Royale insertion end-to-end: C-130 flight, jump, freefall, manual parachute, controlled descent, touchdown, combat hand-off, insertion storm immunity, healing-bar state, screenshots + zero console errors (14/14) |
+| `tools/qa/button_sweep.mjs` | Every control on every menu page, the HUD, the pause menu and the post-match card: 107 controls, zero throws and zero console errors (12/12) |
+| `tools/qa/pass_probe.mjs` | Elite Pass A1 — tiers, free/premium gating, economics, duplicate→Ruby, season rollover, UI claim/upgrade (15/15) |
+
+---
+
+## Fourth pass — insertion HUD and storm immunity (December 2026)
+
+Found by the new `tools/qa/flight_probe.mjs`, which flies the entire player-facing drop on the
+current build. Both bugs were visible in the same screenshots that now serve as the regression
+record (`tools/qa/shots/flight/`).
+
+### #30 — the healing-channel bar was permanently visible ("USING FIELD MEDKIT 3.2s")
+
+**Symptom.** Every match showed a green healing card frozen at `3.2s`, even at full health and
+during the C-130 ride. It was visible in the first flight screenshots and made the HUD look
+broken.
+
+**Root cause.** `HudLayoutApplier.position()` reveals editor-hidden widgets with
+`node.style.display = ''`. It ran for **every** managed element, including `#healingBar`, whose
+`display:none` is a *functional* runtime state. Clearing it let the stylesheet's `display:flex`
+take over, so the placeholder markup (fixed `3.2s` text) rendered for the whole match. `brStatus`
+and `stormAlert` were only saved by being re-toggled every frame.
+
+**Fix.** The applier now remembers the HUD's own inline `display` value before hiding an element
+and restores exactly that value when the player re-enables it; it never force-shows a widget the
+HUD has hidden. The stylesheet default for `.healing-channel-bar` is also `display:none`, so an
+empty inline value can never expose it again.
+
+**Verified.** `flight_probe.mjs` asserts the bar is `none` at rest, `flex` only while channelling,
+and `none` again after cancel; `button_sweep.mjs` stays 12/12/107 controls with zero console errors.
+
+### #31 — storm damage and the "OUTSIDE SAFE ZONE" warning ran during insertion
+
+**Symptom.** Riding the C-130 from 200 HP to 100 HP in ~30 s, with the red storm warning flashing
+during the flight. The diagnostic sampled `health: 200 → 100` while `airdrop.phase === 'aircraft'`.
+
+**Root cause.** `ZoneCircle.checkPlayerDamage()` was called during the insertion state machine.
+The C-130 corridor is deliberately outside the first safe zone, so the player took storm ticks
+before ever landing. `touchdown()` resets health, which masked it in normal play — but a longer
+flight or a higher zone DPS could kill the player in the air.
+
+**Fix.** `checkPlayerDamage()` returns early (and clears the alert) while `airdrop.active` or the
+player is in `aircraft` / `deployment` / `airborne` / `landing`. Damage resumes on the first
+on-foot frame after touchdown.
+
+**Verified.** `flight_probe.mjs` asserts 200 HP and `stormAlert: none` aboard the aircraft, through
+freefall and parachute descent, then normal on-foot play afterwards.
+

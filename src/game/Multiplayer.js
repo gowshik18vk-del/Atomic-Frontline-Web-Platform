@@ -475,7 +475,17 @@ export class Multiplayer {
   setPartyMode(mode, mapKey = 'ashfall') {
     this.selectedMode = mode;
     this.send({ type: 'party-set-mode', mode, mapKey });
-    if (this.currentParty && this.currentParty.hostId === this.id) {
+    // The offline solo party is created with hostId 'LOCAL_HOST' before the network identity is
+    // known, so `hostId === this.id` is false for the local host. That made the dock mode pill
+    // switch the map to Dockyard but leave the party mode at 'br', so the active highlight never
+    // moved and the STRIKE SQUAD pill looked dead. Treat the local placeholder as us.
+    const selfId = this.id || 'LOCAL_HOST';
+    const isLocalHost = !!this.currentParty && (
+      this.currentParty.hostId === selfId
+      || this.currentParty.hostId === 'LOCAL_HOST'
+      || this.currentParty.members?.some((m) => m.isHost && (m.id === selfId || m.id === this.id))
+    );
+    if (isLocalHost) {
       this.currentParty.mode = mode;
       this.currentParty.mapKey = mapKey;
       this.g.menu?.onPartyUpdated?.(this.currentParty);

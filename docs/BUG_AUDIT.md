@@ -989,3 +989,32 @@ on-foot frame after touchdown.
 **Verified.** `flight_probe.mjs` asserts 200 HP and `stormAlert: none` aboard the aircraft, through
 freefall and parachute descent, then normal on-foot play afterwards.
 
+### #32 — the STRIKE SQUAD (Clash Squad) mode looked unclickable in the lobby
+
+**Symptom.** The mode selector showed the STRIKE SQUAD card, but clicking the card (title/body)
+did nothing; only the small DOCKYARD HARBOR button inside it worked. Separately, the dock's
+STRIKE SQUAD pill switched the map to Dockyard but left the BATTLE ROYALE pill highlighted, so
+it also looked like the click was ignored.
+
+**Root cause (two independent defects).**
+1. `.ff-mode-card` was styled with `cursor: pointer` and a hover lift but had **no click handler**.
+   Only the nested `[data-choose-map]` button was wired, so the card's own affordance lied.
+2. `Multiplayer.setPartyMode()` only updated `currentParty.mode` when `hostId === this.id`. The
+   offline solo party is created with `hostId: 'LOCAL_HOST'` before the network identity exists,
+   so the guard was false for the local host: the map changed but the party mode stayed `br`, and
+   the lobby's `partyMode` (which prefers `party.mode` over the map) kept BATTLE ROYALE active.
+
+**Fix.** The cards now carry `data-pick-mode` plus `role="button"`/`tabindex="0"`/Enter-Space
+handling; a card-body click selects the mode's map and squad size, syncs the party mode, closes
+the modal and re-renders, while nested size/map buttons keep their own handlers. `setPartyMode`
+now treats `'LOCAL_HOST'` and the local member entry as the local host, so the dock highlight and
+`currentParty.mode` actually change.
+
+**Verified.** `tools/qa/lobby_mode_probe.mjs` (screenshots in `tools/qa/shots/modes/`): the dock
+pill is top-most at its centre, clicking it selects Dockyard + TDM **and moves the active
+highlight**, the Strike Squad card body selects the mode and closes the modal, the card reopens
+as selected, the nested Dockyard button still works, and there are zero console errors — **8/8**.
+The full button sweep stays **12/12** across 107 controls and the clean-load audit stays at
+**0 console errors**.
+
+

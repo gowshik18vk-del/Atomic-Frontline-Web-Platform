@@ -1014,7 +1014,7 @@ export class Menu {
           </div>
           <div class="ff-modal-grid">
             <!-- Mode 1: Battle Royale -->
-            <div class="ff-mode-card ${isBattleRoyaleMap(curMap) ? 'active' : ''}">
+            <div class="ff-mode-card ${isBattleRoyaleMap(curMap) ? 'active' : ''}" data-pick-mode="br" role="button" tabindex="0" aria-label="Select Battle Royale">
               <div class="ff-mode-card-header">
                 <strong>BATTLE ROYALE</strong>
                 <span class="ff-chip">PARACHUTE DROP</span>
@@ -1038,7 +1038,7 @@ export class Menu {
             </div>
 
             <!-- Mode 2: Strike Squad -->
-            <div class="ff-mode-card ${curMap === 'dockyard' ? 'active' : ''}">
+            <div class="ff-mode-card ${curMap === 'dockyard' ? 'active' : ''}" data-pick-mode="strike" role="button" tabindex="0" aria-label="Select Strike Squad">
               <div class="ff-mode-card-header">
                 <strong>STRIKE SQUAD</strong>
                 <span class="ff-chip">4 VS 4 ROUND COMBAT</span>
@@ -2060,6 +2060,32 @@ export class Menu {
         this.activeDrawer = null;
         this.renderPage();
         g.audio?.ui('click');
+      });
+    });
+
+    // Mode cards: the whole card is a target, not just the small map button. Clicking the body
+    // selects that mode's map (and squad size) and closes the modal; clicks on nested controls
+    // (size pills / map buttons) are left to their own handlers.
+    m.querySelectorAll('[data-pick-mode]').forEach((card) => {
+      const pick = () => {
+        if (this.squadState && this.squadState.hostUid !== this.authUser?.uid) return;
+        const strike = card.dataset.pickMode === 'strike';
+        const mapKey = strike ? 'dockyard' : (isBattleRoyaleMap(g.selectedMap) ? g.selectedMap : 'ashfall');
+        g.selectedMap = mapKey;
+        g.lobby?.setSquadSize(strike ? 4 : (this.squadState?.maxSize || 4));
+        g.multiplayer?.setPartyMode?.(strike ? 'tdm' : 'br', mapKey);
+        this.activeDrawer = null;
+        this.renderPage();
+        g.audio?.ui('click');
+      };
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        pick();
+      });
+      card.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        pick();
       });
     });
 

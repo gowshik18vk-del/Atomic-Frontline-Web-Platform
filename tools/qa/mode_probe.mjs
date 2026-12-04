@@ -129,7 +129,14 @@ try {
     };
     // Kill the whole enemy team to trigger the round end.
     for (const a of g.actors) if (a.team === 1 && a.alive) { a.alive = false; a.health = 0; }
-    await new Promise((r) => setTimeout(r, 4500));
+    // Wait for the round to actually advance. The break between rounds lasts 3 s of *game* time,
+    // and the game clock runs slower than the wall clock when the frame rate is low, so a fixed
+    // sleep used to sample the break phase and report three false failures.
+    const t0 = performance.now();
+    while (performance.now() - t0 < 60000
+      && !(g.match.clashRound >= 2 && g.match.clashPhase === 'buy')) {
+      await new Promise((r) => setTimeout(r, 200));
+    }
     g.match.end = origEnd;
     return {
       before,

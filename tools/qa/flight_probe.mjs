@@ -79,6 +79,34 @@ try {
     : fail('aircraft insertion is storm-immune', JSON.stringify({ storm: s1.stormAlert, h1: s1.health, h2: s2.health }));
   await page.screenshot({ path: `${SHOTS}/01-aircraft.png` });
 
+  // ---------------------------------------------------------------- jump when over the safe zone
+  // The insertion corridor runs across the map, so jumping at the corridor start drops the player
+  // outside the ring: the storm kills them on the first on-foot frame and the match respawns them
+  // (a Battle Royale map re-inserts the player), which made the touchdown and combat hand-off
+  // checks report false failures on the published build.
+  const overZone = await page.evaluate(async () => {
+    const g = window.__game;
+    const t0 = performance.now();
+    let d = Infinity;
+    while (performance.now() - t0 < 120000) {
+      const p = g.airdrop?.flightPhys?.position;
+      const zc = g.zoneCircle;
+      if (p && zc?.active) {
+        d = Math.hypot(p.x - zc.center.x, p.z - zc.center.y);
+        if (d < 100) break;
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    return {
+      distance: Math.round(d),
+      radius: Math.round(g.zoneCircle?.currentRadius ?? 0),
+      phase: g.airdrop?.phase,
+    };
+  });
+  overZone.distance < 100
+    ? pass(`the C-130 reaches the safe zone (${overZone.distance} m from the centre, ring ${overZone.radius} m)`, JSON.stringify(overZone))
+    : fail('the C-130 reaches the safe zone', JSON.stringify(overZone));
+
   // ---------------------------------------------------------------- jump -> freefall
   const jumped = await page.evaluate(() => window.__game.airdrop.jump());
   await page.waitForTimeout(400);

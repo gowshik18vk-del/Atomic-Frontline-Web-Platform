@@ -170,6 +170,24 @@ const results = await page.evaluate(() => {
     return el ? el.textContent.replace(/\s+/g, ' ').trim() : null;
   })();
 
+  // ---- F. the "Airdrop Warzone" map needs its own insertion corridor ------
+  // The map is 340 x 320 m; the built-in corridor was sized for the 1.2 km Ashfall island and
+  // flew completely outside it, so a player who jumped out fell into the void and died.
+  clean();
+  g.startMatch('ffa', 'airdrop');
+  step(0.5);
+  const airdropBounds = g.level?.getMapBounds?.('airdrop')
+    || { minX: -60, maxX: 280, minZ: -160, maxZ: 160 };
+  out.airdropBounds = airdropBounds;
+  out.airdropCorridor = g.airdrop.getFlightPath().map((p) => ({ x: Math.round(p.x), z: Math.round(p.z) }));
+  out.airdropCorridorInside = out.airdropCorridor.every((p) => p.x >= airdropBounds.minX && p.x <= airdropBounds.maxX
+    && p.z >= airdropBounds.minZ && p.z <= airdropBounds.maxZ);
+  out.airdropLandingError = null;
+  try { g.airdrop.jump(); } catch (e) { out.airdropLandingError = String(e?.message || e); }
+  step(150, 1 / 30, () => !g.airdrop?.active && g.airdrop?.phase === 'idle');
+  out.airdropLanding = snap();
+  out.airdropLanding.fellOutOfWorld = out.airdropLanding.y < -20;
+
   return out;
 });
 
@@ -225,6 +243,17 @@ check('leaving the aircraft does not also fire the ground jump',
 check('the HUD banner does not label the alive count "DEPLOYED"',
   results.banner !== null && !/DEPLOYED/.test(results.banner),
   JSON.stringify(results.banner));
+
+check('the insertion corridor stays inside the Airdrop Warzone',
+  results.airdropCorridorInside === true,
+  JSON.stringify({ corridor: results.airdropCorridor, bounds: results.airdropBounds }));
+
+check('a jump on the Airdrop Warzone lands on the map, not in the void',
+  results.airdropLandingError === null && results.airdropLanding?.fellOutOfWorld === false
+    && results.airdropLanding?.y > -5
+    && results.airdropLanding?.x >= results.airdropBounds.minX && results.airdropLanding?.x <= results.airdropBounds.maxX
+    && results.airdropLanding?.z >= results.airdropBounds.minZ && results.airdropLanding?.z <= results.airdropBounds.maxZ,
+  JSON.stringify({ landing: results.airdropLanding, bounds: results.airdropBounds }));
 
 const realErrors = errors.filter((e) => !/favicon|autoplay|AudioContext|WebGL|GL_INVALID|deprecat|net::|Failed to load resource/i.test(e));
 check('no real console errors', realErrors.length === 0, JSON.stringify(realErrors.slice(0, 6)));

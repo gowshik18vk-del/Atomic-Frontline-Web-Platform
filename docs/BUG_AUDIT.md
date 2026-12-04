@@ -15,8 +15,8 @@ for the Firestore rules, against a **real Firestore emulator** — not just read
 **Fourth pass (the insertion HUD and the storm damage): 2 more findings — fixed by the owner on
 `main`. See the section at the end of this document.**
 
-**Fifth pass (the insertion after the owner's AAA procedural-world rewrite): 7 more findings —
-1 critical, 3 high, 1 medium, 2 low. Fixed on the branch `fix/airdrop-insertion-rewrite`.
+**Fifth pass (the insertion after the owner's AAA procedural-world rewrite): 9 more findings —
+2 critical, 4 high, 1 medium, 2 low. Fixed on the branch `fix/airdrop-insertion-rewrite`.
 See "Fifth pass" below.**
 
 ---
@@ -740,7 +740,8 @@ probe. That is exactly the gap `undefined_refs_test.mjs` was added to close.
 The C-130 feature ships a whole state machine — `idle → aircraft → deployment (free fall) →
 airborne (canopy) → landing → on-foot` — and the audit went after it specifically. Six further
 defects were found, all reproduced at runtime with a headless-Chrome probe against the published
-build (`tools/qa/airdrop_test.mjs`, **7 failures before the fix, 11/11 after**).
+build (`tools/qa/airdrop_test.mjs`, **7 failures before the fix, 11/11 after** — the probe has grown
+to 16 checks since, see the fifth pass).
 
 The fixes are published on the branch **`fix/airdrop-insertion`** (`a04e587`), based on the
 published `main` (`e8b7984`). They are deliberately *not* merged into `main` yet because the
@@ -851,7 +852,7 @@ banner (`DROP ZONE <region> · <distance> M`) and still steering the next drop.
 `tools/qa/airdrop_test.mjs` drives the insertion through start → jump → canopy → landing and
 across three match boundaries, asserting that the insertion never survives a match, that the
 landing stays on the island and that it lands on the selected drop zone. Against the published
-build it reports **7 FAILURES**; against the fixed branch it is **11/11 pass**.
+build it reports **7 FAILURES**; against the fixed branch it is **16/16 pass**.
 
 ---
 
@@ -861,14 +862,18 @@ The owner replaced the island with a 1.2 km procedural terrain (`b1cb7e8`) and t
 a 6-DOF one (`FlightPhysics`), so the third pass had to be repeated against the new world: the old
 dockyard map, its 340 m ground box and its short flight corridor no longer exist.
 
-`tools/qa/airdrop_test.mjs` was re-run against the **published** branch (`origin/main` = `2b80d02`):
-**7 of the 14 checks fail**. Only one of the six third-pass findings was actually repaired by the
+`tools/qa/airdrop_test.mjs` was re-run against the **published** branch (`origin/main` = `f6069e9`):
+**9 of the 16 checks fail**. Only one of the six third-pass findings was actually repaired by the
 rewrite (the `_prompt` shadowing, #24). The remaining five came back — and the 1.2 km world made
 one of them far worse: the drop zone is now up to **800 m away from the insertion corridor**, so the
 landing drifted **694 m** off target instead of 147 m.
 
+The two checks that were added last measure the two defects the previous rounds could not see,
+because they only show up on the **"Airdrop Warzone"** map — the small lobby map that the
+third-pass fix was designed for and that the AAA rewrite silently broke again (#39, #40).
+
 The fixes are published on the branch **`fix/airdrop-insertion-rewrite`**, based on the published
-`main` (`2b80d02`).
+`main` (`f6069e9`).
 
 ### 32. 🔴 CRITICAL — the insertion survived the match and hijacked the next one
 
@@ -960,6 +965,54 @@ a drop zone (#33).
 the 56 m/s corridor speed). The measured result: **53–58 m/s** instead of 86 m/s. The method is used
 by the insertion aircraft only, so the player's own flight model is untouched.
 
+### 39. 🔴 CRITICAL — on the "Airdrop Warzone" map the C-130 flew outside the map and the player died in the void
+
+`Level.getFlightPath()` returns a corridor only for the Ashfall island (`activeMap === 'ashfall'`);
+for every other map it returns `null`, and `Airdrop.startDrop()` only replaced the corridor when
+the level provided one — so the corridor of the **previous match was kept**. After an Ashfall
+match, the next "Airdrop Warzone" match therefore flew the 1.2 km Ashfall corridor
+`(-360, 215, -420) → (520, 215, 390)`; and even in a fresh session the built-in default corridor
+`(-220, 210, -320) → (440, 210, 320)` is outside the map as well.
+
+The **"Airdrop Warzone"** lobby map is only **340 × 320 m** (`x ∈ [-60, 280]`, `z ∈ [-160, 160]`), so
+the C-130 flew across the corner of the map and out over open water.
+
+A player who jumped out descended past the ground plane and fell into the void. Measured on the
+published build (`f6069e9`): the touchdown happened at `y = 0.6 m` and the player kept sinking —
+`−10.7 m` → `−44.1 m` → `−89.3 m` — died of fall damage, and was **re-inserted into the C-130**
+4 s later (a Battle Royale map re-inserts the player on respawn, so the loop repeated).
+`tools/qa/airdrop_test.mjs` reproduces it: on the published build the corridor on that map is
+`(-360, -420) → (520, 390)` — completely outside the 340 × 320 m map — and a jump ends at
+`y = -11.34 m`, i.e. below the ground.
+
+> The two failures that `tools/qa/flight_probe.mjs` used to report on the published build ("touchdown
+> hands off to on-foot combat" and "combat hand-off works") were a **separate, probe-side artifact**:
+> the probe jumped out of the aircraft at the corridor start, ~700 m from the centre of the safe
+> zone, so the storm killed the player on the first on-foot frame and the match respawned them.
+> With the corrected jump point the published build passes the whole probe as well (15/15) — the
+> defect above only shows on the "Airdrop Warzone" map, which the insertion probe now covers.
+
+**Fixed** by building the corridor from the map's own bounds when the level does not define one:
+one straight line through the middle of the map, along the same heading, with both ends inside the
+map (80 m margin). The result on the "Airdrop Warzone": the corridor is now
+`(23, −80) → (197, 80)` instead of `(−360, −420) → (520, 390)`, and a jump from it lands on the
+map at `y = 0.08 m` instead of falling out of the world.
+
+### 40. 🟠 HIGH — the free fall had no air resistance, so every jump drifted ~165 m downrange
+
+The player leaves the aircraft with `0.55 ×` its speed (≈ 31 m/s of horizontal velocity). Nothing
+slowed that down during the free fall, so the sideways speed was kept for the whole descent: the
+player landed **165 m away from the aircraft** (measured: the aircraft was at `(−20, −120)`, the
+landing at `(93, 0)` — a drift of `(113, 120)`).
+
+On the 1.2 km Ashfall island this was invisible (the drop-zone steering hides it), but on the
+340 m "Airdrop Warzone" it is enough to walk off the edge of the map again — and it makes every
+insertion without a selected drop zone land nowhere near where the player left the plane.
+
+**Fixed** with the missing drag: the horizontal velocity now bleeds off in free fall (0.5 /s), so
+the landing happens roughly below the aircraft. The measured landing on the "Airdrop Warzone"
+moved from `(93, 0)` to `(76, −28)` relative to a corridor start of `(23, −80)`.
+
 ---
 
 ## Also checked and found correct
@@ -967,7 +1020,9 @@ by the insertion aircraft only, so the player's own flight model is untouched.
 * **BR bot-fill arithmetic** — `br-solo` produces exactly 30 actors in 30 teams; `br-squad` produces
   30 actors as `[4,4,4,4,4,4,4,2]` (the last squad is intentionally short). Correct.
 * **Clash Squad round lifecycle** — round 1 buy phase (500 coins, 18 s) → live → team wipe →
-  `clashRound` 2, score `[1,0]`, coins 500 → 800 → buy phase. Correct.
+  `clashRound` 2, score `[1,0]`, coins 500 → 800 → buy phase, HUD `ROUND 2 · FIRST TO 4`.
+  Correct. (`mode_probe.mjs` used to report this as three failures because it sampled the 3 s
+  round break with a fixed 4.5 s sleep; the probe now waits for the round to advance.)
 * **Spin double-spend** — five `_triggerLuckySpin()` calls in the same tick spend exactly 3 tokens.
   The `_isSpinning` guard is set synchronously before the first `await`. Correct.
 * **Spin + navigate away** — exactly 3 tokens spent, `_isSpinning` cleared, the reward modal appears
@@ -979,10 +1034,15 @@ by the insertion aircraft only, so the player's own flight model is untouched.
 * **LocalHUD crosshair / cursor modules** — no regressions; `cursor_test.mjs` 18/18 and
   `hud_editor_test.mjs` 25/25 still pass.
 * **The insertion with no zone marked** — the C-130 still flies the level's own corridor
-  (`AshfallWorld.getFlightPath()`), and the corridor is restored when the zone is cleared
-  (right-click on the tactical map) or when the insertion is cancelled.
+  (`AshfallWorld.getFlightPath()`) when the map defines one, and a corridor derived from the map
+  bounds when it does not; the corridor is restored when the zone is cleared (right-click on the
+  tactical map) or when the insertion is cancelled.
 * **The descent with no zone marked** — the parachute falls straight down and lands where the
   player is; only the *chosen* zone steers the descent.
+* **The insertion probe's two false failures** — `flight_probe.mjs` used to jump out of the
+  aircraft at the corridor start, ~700 m from the centre of the safe zone, so the storm killed the
+  player on the first on-foot frame and the match respawned them. With the corrected jump point
+  the probe passes on the published build as well (15/15): the flow was never broken.
 
 ---
 
@@ -992,7 +1052,8 @@ by the insertion aircraft only, so the player's own flight model is untouched.
 |---|---|
 | `tools/qa/check_conflict_markers.mjs` | **PASS** — 0 markers in 231 tracked source files |
 | `tools/qa/undefined_refs_test.mjs` | **PASS** — no unresolved identifiers in 77 files (src/, functions/, server/) |
-| `tools/qa/airdrop_test.mjs` | **13/13 pass** on `fix/airdrop-insertion-rewrite` (**7 failures** against the published build `2b80d02`) |
+| `tools/qa/airdrop_test.mjs` | **16/16 pass** on `fix/airdrop-insertion-rewrite` (**9 of 16 fail** against the published build `f6069e9`) |
+| `tools/qa/flight_probe.mjs` | **15/15 pass** on `fix/airdrop-insertion-rewrite` and **15/15 pass** against the published build `f6069e9` (the two checks it used to fail were a probe artifact, see #39) |
 | `tools/qa/mode_flag_leak_test.mjs` | **5/5 pass** |
 | `tools/qa/mode_probe.mjs` | **11/11 pass** |
 | `tools/qa/event_probe.mjs` | **28/28 pass** |
@@ -1013,9 +1074,9 @@ resolved to the working implementation), not just against the local branch.
 The published branch was cloned from scratch into a clean directory, built and booted:
 
 ```
-git clone --depth 1 https://github.com/gowshik18vk-del/Atomic-Frontline.git
-node tools/qa/check_conflict_markers.mjs   -> PASS (0 markers in 231 files)
-node tools/qa/undefined_refs_test.mjs       -> PASS (no unresolved identifiers in 77 files)
+git clone --depth 1 https://github.com/gowshik18vk-del/Atomic-Frontline.git   -> f6069e9
+node tools/qa/check_conflict_markers.mjs   -> PASS (0 markers in 248 files)
+node tools/qa/undefined_refs_test.mjs       -> PASS (no unresolved identifiers)
 vite build                                  -> clean, 4.0s
 node tools/qa/clone_boot_test.mjs           -> CLONE BOOT TEST PASS
 ```
@@ -1054,12 +1115,12 @@ boot crash (finding #21), and it passes again now that the crash is fixed.
 | `tools/qa/check_conflict_markers.mjs` | The published-branch breakage — fails the build on unresolved conflict markers |
 | `tools/qa/undefined_refs_test.mjs` | Bugs #21, #23 — scope analysis that fails on any identifier which resolves to no binding (also runs in CI) |
 | `tools/qa/settings_slider_test.mjs` | Bug #22 — the Settings range sliders update, relabel and persist |
-| `tools/qa/airdrop_test.mjs` | Bugs #24–#38 — the Battle Royale insertion: no exceptions, no state leak across matches, the landing stays on the island and hits the selected drop zone, the C-130 flies to the marked zone, the HUD banner is right |
+| `tools/qa/airdrop_test.mjs` | Bugs #24–#40 — the Battle Royale insertion: no exceptions, no state leak across matches, the landing stays on the island and hits the selected drop zone, the C-130 flies to the marked zone, the HUD banner is right, the corridor stays inside the map, the free fall no longer drifts downrange |
 | `tools/qa/clone_boot_test.mjs` | End-to-end proof that a fresh GitHub clone boots and plays correctly |
 | `tools/qa/error_sweep.mjs` | Broad UI/match error sweep — every page, every mode, pause/leave, post-match |
 | `tools/qa/error_audit.mjs` | Clean-load console / network audit |
 | `tools/qa/postmatch_probe.mjs` | Post-match flow: DOM + render state after a match ends |
-| `tools/qa/flight_probe.mjs` | Battle Royale insertion end-to-end: C-130 flight, jump, freefall, manual parachute, controlled descent, touchdown, combat hand-off, insertion storm immunity, healing-bar state, screenshots + zero console errors (14/14) |
+| `tools/qa/flight_probe.mjs` | Battle Royale insertion end-to-end: C-130 flight to the safe zone, jump, freefall, manual parachute, controlled descent, touchdown, combat hand-off, insertion storm immunity, healing-bar state, screenshots + zero console errors (15/15) |
 | `tools/qa/button_sweep.mjs` | Every control on every menu page, the HUD, the pause menu and the post-match card: 107 controls, zero throws and zero console errors (12/12) |
 | `tools/qa/pass_probe.mjs` | Elite Pass A1 — tiers, free/premium gating, economics, duplicate→Ruby, season rollover, UI claim/upgrade (15/15) |
 
@@ -1108,9 +1169,11 @@ on-foot frame after touchdown.
 **Verified.** `flight_probe.mjs` asserts 200 HP and `stormAlert: none` aboard the aircraft, through
 freefall and parachute descent, then normal on-foot play afterwards.
 
+## Sixth pass — the lobby mode cards (December 2026)
+
 ### #41 — the STRIKE SQUAD (Clash Squad) mode looked unclickable in the lobby
 
-> Renumbered from #32 when it was merged with the fifth pass below, which uses #32–#40.
+> Renumbered from #32 when it was merged with the fifth pass above, which uses #32–#40.
 
 **Symptom.** The mode selector showed the STRIKE SQUAD card, but clicking the card (title/body)
 did nothing; only the small DOCKYARD HARBOR button inside it worked. Separately, the dock's

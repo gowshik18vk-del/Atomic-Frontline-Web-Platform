@@ -13,9 +13,19 @@ export const LOBBY_CONFIG = Object.freeze({
     { id: 'strike-squad', label: 'Strike Squad · 4v4', map: 'dockyard', maxSize: 4, rounds: 7, wins: 4, buyPhaseSeconds: 18, startingCoins: 500 },
   ],
   events: [
+    { title: 'OPERATION SOLAR FLARE', detail: 'Weekly drop · Solar Titanium M4A1 & Cryo Alloy materials' },
     { title: 'REDLINE OPERATION', detail: 'Deploy to the warzone · limited-time objectives' },
     { title: 'DAILY REQUISITION', detail: 'Sign in to claim your field supply' },
   ],
+});
+
+export const WEEKLY_EVENT = Object.freeze({
+  id: 'operation-solar-flare',
+  name: 'OPERATION SOLAR FLARE',
+  tagline: 'WEEKLY SUNDAY OPERATION · THERMAL TITANIUM DROP',
+  detail: 'Complete Solar Flare Surge (8 eliminations) to unlock the Solar Flare Titanium M4A1 finish, Cryo Alloy materials, and the Solar Flare Standard banner.',
+  banner: 'assets/events/solar-flare-banner.svg',
+  materials: ['Solar Titanium (M4A1)', 'Cryo Alloy (MP5)'],
 });
 
 export const isBattleRoyaleMap = (mapKey) => mapKey === 'airdrop' || mapKey === 'ashfall';

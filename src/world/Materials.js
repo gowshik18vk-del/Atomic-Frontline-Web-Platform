@@ -48,6 +48,9 @@ const DEFS = {
   wornPlaster: { set: 'PaintedPlaster015', tint: 0xc4bcae, normal: 1.2, surface: 'concrete', grime: 0.35, wet: 0.5, rmin: 0.5 },
   facadeA: { set: 'Facade018A', tint: 0xa89d92, sat: 0.8, normal: 1, surface: 'concrete', grime: 0.5, wet: 0.6, rmin: 0.2 },
   facadeB: { set: 'Facade020A', tint: 0xa89d92, sat: 0.8, normal: 1, surface: 'concrete', grime: 0.5, wet: 0.6, rmin: 0.2 },
+  // Weekly Operation Solar Flare armor/weapon surface presets (reusing bundled CC0 metal scans).
+  solarTitanium: { set: 'Metal055A', tint: 0xd99b43, rough: 0.55, normal: 1.1, metal: 0.92, surface: 'metal', grime: 0.28, wet: 0.5, rmin: 0.24 },
+  cryoAlloy: { set: 'Metal063', tint: 0x6ea6c9, rough: 0.62, normal: 1.05, metal: 0.78, surface: 'metal', grime: 0.3, wet: 0.55, rmin: 0.28 },
 };
 
 /**

@@ -8,7 +8,7 @@ import { auth, AVATARS, checkNicknameAvailable, createPlayerProfile, createPlaye
 import { applyWeaponSkin, EVENT_COSMETICS, EVENT_MISSIONS, EVENT_OUTFITS, EVENT_SKINS, EVENT_SPIN_COST, EVENT_WHEEL_SECTORS, PASS_REWARDS, PASS_TIERS, Progression } from '../game/Progression.js';
 import { FriendsService, PresenceService, RoomService, SquadService } from '../services/firebaseServices.js';
 import { HudLayoutService } from '../services/hudLayoutService.js';
-import { LOBBY_CONFIG, isBattleRoyaleMap } from '../config/lobby.js';
+import { LOBBY_CONFIG, WEEKLY_EVENT, isBattleRoyaleMap } from '../config/lobby.js';
 import { ICONS } from './Icons.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -1277,11 +1277,11 @@ export class Menu {
       { day: 7, name: 'Longwatch · WM-338', type: 'skin', perk: 'Apex Finish · 6% Faster ADS', icon: 'weapon', color: '#38bdf8' },
     ];
 
-    const currentDayIndex = today ? (d.loginStreak || 1) : ((d.loginStreak % 7) + 1);
+    const currentDayIndex = p.nextLoginDay();
 
     const skins = Object.values(EVENT_SKINS).map((skin) => {
       const owned = d.ownedSkins.includes(skin.id), equipped = d.equippedSkins[skin.weapon] === skin.id;
-      const source = skin.id === 'redline_ak' ? 'DAY 1 LOGIN REWARD' : skin.id === 'longwatch_awm' ? 'DAY 7 LOGIN REWARD' : 'LUCKY ROYALE REWARD';
+      const source = skin.id === 'redline_ak' ? 'DAY 1 LOGIN REWARD' : skin.id === 'longwatch_awm' ? 'DAY 7 LOGIN REWARD' : (skin.id === 'solar_flare_m4' || skin.id === 'cryo_alloy_mp5') ? 'OPERATION SOLAR FLARE' : 'LUCKY ROYALE REWARD';
       return `<article class="operation-skin" style="--skin-accent:${skin.color}"><div class="skin-mark">◆</div><div class="skin-copy"><small>${skin.rarity} ARMORY ISSUE · ${esc(skin.weaponName)}</small><h3>${esc(skin.name)}</h3><p>${esc(skin.perk)}</p></div><button type="button" data-equip-skin="${skin.id}" ${!owned || equipped || loadoutLocked ? 'disabled' : ''}>${equipped ? 'EQUIPPED' : loadoutLocked ? 'LOADOUT LOCKED' : owned ? 'EQUIP' : source}</button></article>`;
     }).join('');
 
@@ -1312,6 +1312,15 @@ export class Menu {
         <button type="button" class="${curTab === 'missions' ? 'active' : ''}" data-event-tab="missions">${ICONS.trophy} MISSIONS</button>
         <button type="button" class="${curTab === 'armory' ? 'active' : ''}" data-event-tab="armory">${ICONS.armory} WEAPON TRIALS</button>
       </nav>
+
+      <div class="weekly-event-banner">
+        <img class="weekly-event-art" src="${esc(WEEKLY_EVENT.banner)}" alt="${esc(WEEKLY_EVENT.name)} Banner">
+        <div class="weekly-event-copy">
+          <small>${esc(WEEKLY_EVENT.tagline)}</small>
+          <h3>${esc(WEEKLY_EVENT.name)}</h3>
+          <p>${esc(WEEKLY_EVENT.detail)}</p>
+        </div>
+      </div>
 
       <!-- TAB 1: LUCKY ROYALE -->
       ${curTab === 'draw' ? `
@@ -1397,7 +1406,7 @@ export class Menu {
           <div class="login-cards-grid">
             ${rewards7.map((r) => {
               const day = r.day;
-              const isPast = today && day < currentDayIndex;
+              const isPast = day < currentDayIndex;
               const isToday = day === currentDayIndex;
               const isCompleted = isPast || (isToday && !canClaimDaily);
               const isReady = isToday && canClaimDaily;
@@ -1814,7 +1823,8 @@ export class Menu {
       if (res.error) {
         this.showRubyToast(0, res.error.toUpperCase());
       } else {
-        this.showRubyToast(0, `+${res.tokens} EVENT TOKENS SECURED`);
+        const extra = res.bonusItems?.length ? ' + SOLAR FLARE REWARDS' : '';
+        this.showRubyToast(0, `+${res.tokens} EVENT TOKENS${extra} SECURED`);
         g.audio?.ui('streak');
         this.renderPage();
       }

@@ -17,6 +17,14 @@ export const EVENT_SKINS = {
     id: 'ironveil_ak', weapon: 'ak', weaponName: 'KR-47', name: 'Ironveil', rarity: 'ELITE',
     perk: '4% faster reload cycle', color: '#c49b55',
   },
+  solar_flare_m4: {
+    id: 'solar_flare_m4', weapon: 'm4', weaponName: 'M4A1', name: 'Solar Flare Titanium', rarity: 'EPIC',
+    perk: '5% faster tactical reload · anodized titanium alloy', color: '#f59e0b',
+  },
+  cryo_alloy_mp5: {
+    id: 'cryo_alloy_mp5', weapon: 'mp5', weaponName: 'MP5', name: 'Cryo Alloy', rarity: 'ELITE',
+    perk: '5% tighter sustained spread · brushed cryo steel', color: '#38bdf8',
+  },
 };
 
 export const EVENT_OUTFITS = {
@@ -28,12 +36,14 @@ export const EVENT_OUTFITS = {
 
 export const EVENT_COSMETICS = {
   steelwall_banner: { id: 'steelwall_banner', type: 'banner', name: 'Steelwall Insignia', rarity: 'ELITE', color: '#9daab0' },
+  solar_flare_banner: { id: 'solar_flare_banner', type: 'banner', name: 'Solar Flare Standard', rarity: 'EPIC', color: '#f59e0b' },
   lastlight_emote: { id: 'lastlight_emote', type: 'emote', name: 'Last Light Salute', rarity: 'ELITE', color: '#c3a36a' },
 };
 
 export const EVENT_MISSIONS = [
   { id: 'daily-contact', eventId: 'tactical-challenge', category: 'daily', title: 'CONTACT REPORT', description: 'Eliminate 3 enemy operators in any match.', metric: 'kills', target: 3, tokens: 1 },
   { id: 'weekly-victories', eventId: 'weekly-mission', category: 'weekly', title: 'HOLD THE LINE', description: 'Win 2 matches this week.', metric: 'wins', target: 2, tokens: 3 },
+  { id: 'solar-flare-surge', eventId: 'operation-solar-flare', category: 'weekly', title: 'SOLAR FLARE SURGE', description: 'Eliminate 8 enemy operators to unlock Solar Flare Titanium, Cryo Alloy & Solar Flare Banner.', metric: 'kills', target: 8, tokens: 4 },
   { id: 'shadow-strike', eventId: 'operation-shadow-strike', category: 'operations', title: 'SHADOW STRIKE', description: 'Record 15 eliminations before the operation closes.', metric: 'kills', target: 15, tokens: 5 },
 ];
 
@@ -295,9 +305,18 @@ export class Progression {
     if (this.data.eventWeeklyKey !== week) {
       this.data.eventWeeklyKey = week;
       roll(this.data.eventMissions['weekly-victories']);
+      roll(this.data.eventMissions['solar-flare-surge']);
     }
     if (changed) this._save();
     return { seasonEndsAt: this.data.eventSeasonStart + EVENT_SEASON_MS, nextDailyAt: Date.parse(`${today}T00:00:00.000Z`) + 86400000, nextWeeklyAt: Date.parse(`${week}T00:00:00.000Z`) + 7 * 86400000 };
+  }
+
+  /** Streak day (1-7) shown for today's Daily Check-In card and claim button, matching recordDailyLogin(). */
+  nextLoginDay(date = new Date()) {
+    const today = dayKey(date);
+    if (this.data.lastLogin === today) return this.data.loginStreak || 1;
+    if (this.data.lastLogin === yesterdayKey(date)) return (this.data.loginStreak % 7) + 1;
+    return 1;
   }
 
   canClaimDailyLogin(date = new Date()) {
@@ -391,6 +410,7 @@ export class Progression {
       state.progress = Math.min(def.target, state.progress + amount);
     };
     add('daily-contact', kills);
+    add('solar-flare-surge', kills);
     add('shadow-strike', kills);
     if (won) add('weekly-victories', 1);
     this.data.totalMatches++;
@@ -410,8 +430,14 @@ export class Progression {
     if (!mission || mission.claimed || mission.progress < mission.target) return { error: 'Complete the objective before claiming its reward.' };
     this.data.eventMissions[id].claimed = true;
     this.data.eventTokens += mission.tokens;
+    const bonusItems = [];
+    if (id === 'solar-flare-surge') {
+      bonusItems.push(this._grantSkin('solar_flare_m4'));
+      bonusItems.push(this._grantSkin('cryo_alloy_mp5'));
+      bonusItems.push(this._grantCosmetic('solar_flare_banner'));
+    }
     this._save();
-    return { tokens: mission.tokens, balance: this.data.eventTokens };
+    return { tokens: mission.tokens, balance: this.data.eventTokens, bonusItems };
   }
 
   // ---------------------------------------------------------------- Elite Pass

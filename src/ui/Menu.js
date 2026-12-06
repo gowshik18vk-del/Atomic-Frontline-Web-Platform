@@ -476,7 +476,8 @@ export class Menu {
     if (!paused) this.game.paused = false;
     this.page = page || (paused ? 'home' : (this.operatorProfile ? 'home' : 'login'));
     // A gameplay cursor must never remain active above a full-screen menu, where it can swallow normal UI input.
-    this.game.input?.dismissCursor();
+    this.game.input?.dismissCursor?.();
+    this.game.input?.unlock?.();
     this.el.classList.add('on');
     this.el.classList.toggle('paused', paused);
     this.renderPage();
@@ -484,6 +485,7 @@ export class Menu {
   }
 
   close() {
+    this.activeDrawer = null;
     this.el.classList.remove('on');
     this._stopGunPreview();
     this.game.lobby?.show(false);
@@ -502,9 +504,12 @@ export class Menu {
       this.close();
       g.startMatch(mode, g.selectedMap);
       if (!g.input.touchActive) g.input.lock();
-    } else if (act === 'multiplayer') {
+    } else if (act === 'multiplayer' || act === 'mp-private') {
       this.close();
-      g.multiplayer?.open();
+      g.multiplayer?.open('private');
+    } else if (act === 'mp-random') {
+      this.close();
+      g.multiplayer?.open('random');
     } else if (act === 'tdm' || act === 'ffa' || act === 'gungame' || act === 'duel') {
       this.close();
       g.startMatch(act, g.selectedMap);
@@ -527,7 +532,8 @@ export class Menu {
       // match boundary and hijacks the next match (see Game.startMatch).
       g.airdrop?.cancel?.();
       g.started = false; g.hud.show(false); g.match.state = 'idle';
-      g.airdrop?.cancel?.();
+      g.input?.unlock?.();
+      g.multiplayer?.leaveMatchRoom?.();
       g.mapLoot?.reset?.();
       g.zoneCircle?.stop?.();
       g.vehicles?.hideAll?.();
@@ -554,6 +560,9 @@ export class Menu {
 
     // CRITICAL: Ensure 3D lobby depot scene is ONLY visible during the home lobby, hiding map props
     this.game.lobby?.show(isHomeLobby);
+    if (isHomeLobby && this.authState === 'authenticated' && !this.game.multiplayer?.ws) {
+      this.game.multiplayer?.ensureSocialConnection?.();
+    }
     if (this.game.level?.group) {
       this.game.level.group.visible = !isHomeLobby;
     }
@@ -711,6 +720,34 @@ export class Menu {
     }
   }
 
+  onPrivateRoomUpdated(room) {
+    this.createdRoomCode = room?.code || '';
+    if (this.page === 'social' || this.page === 'home') {
+      this.renderPage();
+    }
+  }
+
+  onFriendsUpdated() {
+    if (this.page === 'social') {
+      this.renderPage();
+    }
+  }
+
+  onFriendSearchResult(res) {
+    this._lastUidSearch = res;
+    if (this.page === 'social') {
+      this.renderPage();
+    }
+  }
+
+  onPrivateChatUpdated() {
+    const log = this.main?.querySelector('#socialRoomChatLog');
+    if (log && this.game.multiplayer?.roomChat) {
+      log.innerHTML = this.game.multiplayer.roomChat.map((c) => `<div><b style="color:#dcae4f;">${esc(c.from)}:</b> ${esc(c.text)}</div>`).join('');
+      log.scrollTop = log.scrollHeight;
+    }
+  }
+
   toast(text) {
     this.showRubyToast(0, text);
   }
@@ -774,7 +811,8 @@ export class Menu {
               <div class="ff-rank-emblem" title="Heroic Rank">${ICONS.rankWings}</div>
             </div>
             <div class="ff-profile-subline">
-              <span class="ff-lvl-tag">LEVEL ${lvl}</span>
+              <span class="ff-lvl-tag">LV.${lvl}</span>
+              <span class="ff-uid-tag" title="Your Unique Player ID">UID ${esc(g.multiplayer?.playerUid || 'LOCAL')}</span>
               <div class="ff-lvl-bar-track"><i style="width: ${Math.round(lvlInfo.frac * 100)}%"></i></div>
             </div>
           </div>
@@ -813,15 +851,15 @@ export class Menu {
 
       ${this._nightglassArrivalHtml()}
 
-      <!-- LEFT NAVIGATION TILES (5-Button Stack Matching Reference) -->
+      <!-- LEFT NAVIGATION RAIL -->
       <nav class="ff-left-nav-stack" aria-label="Lobby Navigation">
-        <button type="button" class="ff-nav-tile" data-act="events" data-event-tab="missions" title="Event Missions">
-          <span class="ff-tile-ico">${ICONS.trophy}</span>
-          <span class="ff-tile-label">MISSIONS</span>
-        </button>
         <button type="button" class="ff-nav-tile" data-act="gunsmith" title="Weapon Customization & Armory">
           <span class="ff-tile-ico">${ICONS.armory}</span>
           <span class="ff-tile-label">ARMORY</span>
+        </button>
+        <button type="button" class="ff-nav-tile" data-act="events" data-event-tab="missions" title="Event Missions">
+          <span class="ff-tile-ico">${ICONS.trophy}</span>
+          <span class="ff-tile-label">MISSIONS</span>
         </button>
         <button type="button" class="ff-nav-tile" data-act="events" data-event-tab="requisition" title="Active Operations & Events">
           <span class="ff-tile-ico">${ICONS.calendar}</span>
@@ -831,13 +869,9 @@ export class Menu {
           <span class="ff-tile-ico">${ICONS.medal || ICONS.trophy}</span>
           <span class="ff-tile-label">ELITE PASS</span>
         </button>
-        <button type="button" class="ff-nav-tile" data-act="social" title="Ranked Tiers & Leaderboards">
-          <span class="ff-tile-ico">${ICONS.trophy}</span>
-          <span class="ff-tile-label">RANKED</span>
-        </button>
-        <button type="button" class="ff-nav-tile ff-nav-lucky" data-act="lucky-royale" title="Lucky Royale Wheel">
-          <span class="ff-tile-ico">${ICONS.spin}</span>
-          <span class="ff-tile-label">LUCKY ROYALE</span>
+        <button type="button" class="ff-nav-tile" data-act="social" title="UID Friends Search & Private Rooms">
+          <span class="ff-tile-ico">${ICONS.friends}</span>
+          <span class="ff-tile-label">FRIENDS · UID</span>
         </button>
       </nav>
 
@@ -885,25 +919,37 @@ export class Menu {
       <!-- BOTTOM ACTION DOCK -->
       <footer class="ff-bottom-action-dock">
         <div class="ff-dock-comms">
-          <button type="button" class="ff-dock-round-btn" data-toggle-drawer="squad" title="Squad Comms & Chat">
-            ${ICONS.chat}
+          <button type="button" class="ff-action-pill ${g.multiplayer?.mic ? 'active' : ''}" id="btnToggleLobbyMic" title="Toggle Voice Mic (WebRTC Comms)">
+            <span>🎙️</span>
+            <span>${g.multiplayer?.mic ? 'MIC ON' : 'VOICE MIC'}</span>
           </button>
-          <button type="button" class="ff-dock-round-btn" data-toggle-drawer="squad" title="Squad Party & Invitation Code">
-            ${ICONS.flag}
+          <button type="button" class="ff-action-pill" data-toggle-drawer="squad" title="Squad Code & Roster">
+            <span>SQUAD</span>
+            <small>${esc(g.multiplayer?.currentPrivateRoom?.code || party.code || '')}</small>
           </button>
         </div>
 
         <div class="ff-dock-right-action">
-          <button type="button" class="ff-map-open-btn" data-toggle-modal="mode">${ICONS.map} <span>MODE &amp; MAP</span></button>
-          <div class="ff-dock-mode-pills">
-            <button type="button" class="ff-dock-mode-pill ${partyMode === 'br' ? 'active' : ''}" data-party-mode="br">BATTLE ROYALE</button>
-            <button type="button" class="ff-dock-mode-pill ${partyMode === 'tdm' ? 'active' : ''}" data-party-mode="tdm">STRIKE SQUAD</button>
+          <div class="ff-dock-mode-bar">
+            <button type="button" class="ff-map-open-btn" data-toggle-modal="mode">${ICONS.map} <span>MAP: ${esc(curMap.toUpperCase())}</span></button>
+            <div class="ff-dock-mode-pills">
+              <button type="button" class="ff-dock-mode-pill ${(partyMode === 'br' || partyMode.startsWith('br-')) ? 'active' : ''}" data-party-mode="br">BATTLE ROYALE</button>
+              <button type="button" class="ff-dock-mode-pill ${['tdm', 'strike', 'strike-squad'].includes(partyMode) ? 'active' : ''}" data-party-mode="strike-squad">CLASH SQUAD</button>
+            </div>
           </div>
+
           <button type="button" class="ff-start-btn-radiant ${allReady ? 'ready' : ''}" data-party-start-btn>
-            <span class="ff-start-sheen"></span>
-            <span class="ff-start-diamond-accent"></span>
             <strong class="ff-start-label">${isHost ? 'START' : (isReady ? 'READY' : 'NOT READY')}</strong>
           </button>
+
+          <div class="ff-dock-mp-split" aria-label="Multiplayer Options">
+            <button type="button" class="ff-mp-split-btn" data-act="mp-private" title="Part 1: Pre-generated Room Code + Room Chat">
+              <span>PRIVATE ROOM</span>
+            </button>
+            <button type="button" class="ff-mp-split-btn" data-act="mp-random" title="Part 2: Connect Randomly With Online Players">
+              <span>RANDOM MATCH</span>
+            </button>
+          </div>
         </div>
       </footer>
 
@@ -1219,38 +1265,92 @@ export class Menu {
         <h2>OPERATOR NETWORK & SOCIAL</h2>
       </div>
       <div class="card op-profile-card">
-        <h3>OPERATOR PROFILE</h3>
-        ${!this.operatorProfile?.isGuest && this.operatorProfile?.name ? `<div class="operator-account"><span class="profile-insignia" aria-label="${esc(this.operatorProfile.avatar || 'operator')} insignia">${insignia}</span><div><b>${esc(this.operatorProfile.name)}</b><small>PLAYER ID: ${esc(this.operatorProfile.playerId || this.operatorProfile.id)}</small><small>${esc(this.operatorProfile.email || 'FIREBASE ACCOUNT')}</small></div><button type="button" class="btn-login-save" data-signout>SIGN OUT</button></div>` : `<div class="auth-copy">Currently active as <b>${esc(this.operatorProfile?.name || opName)} (Guest Session)</b>. Sign in with Google to sync stats, loadouts, and rankings to the cloud.</div><button type="button" class="btn-login-save" data-act="login">LINK GOOGLE ACCOUNT</button>`}
+        <h3>OPERATOR PROFILE &amp; UNIQUE ID (UID)</h3>
+        ${!this.operatorProfile?.isGuest && this.operatorProfile?.name ? `<div class="operator-account"><span class="profile-insignia" aria-label="${esc(this.operatorProfile.avatar || 'operator')} insignia">${insignia}</span><div><b>${esc(this.operatorProfile.name)}</b><small>UID: <strong data-own-uid>${esc(this.game.multiplayer?.playerUid || this.operatorProfile.playerId || this.operatorProfile.id)}</strong> <button type="button" id="btnCopyOwnUid">COPY UID</button></small><small>${esc(this.operatorProfile.email || 'FIREBASE ACCOUNT')}</small></div><button type="button" class="btn-login-save" data-signout>SIGN OUT</button></div>` : `<div class="auth-copy">Active Operator: <b>${esc(this.operatorProfile?.name || opName)}</b> · Your UID: <strong data-own-uid style="color:#dcae4f;">${esc(this.game.multiplayer?.playerUid || 'UID-LOCAL')}</strong> <button type="button" id="btnCopyOwnUid" class="btn-login-save" style="padding:3px 8px;font-size:11px;">COPY UID</button></div><button type="button" class="btn-login-save" data-act="login">LINK GOOGLE ACCOUNT</button>`}
         <div class="op-stats-summary">
-          <span>STATUS: <b>${!this.operatorProfile?.isGuest && this.operatorProfile?.name ? 'GOOGLE VERIFIED' : 'GUEST OPERATOR'}</b></span>
+          <span>STATUS: <b>${!this.operatorProfile?.isGuest && this.operatorProfile?.name ? 'GOOGLE VERIFIED' : 'ONLINE READY (GUEST)'}</b></span>
           <span>DIVISION: <b>SPECOPS RECON</b></span>
-          <span>SQUAD COMMS: <b>AVAILABLE IN LOBBY & MATCH</b></span>
+          <span>VOICE MIC: <b>${this.game.multiplayer?.mic ? 'ACTIVE' : 'OFF (PRESS M IN MATCH)'}</b></span>
         </div>
       </div>
 
       <div class="card friends-list-card">
         <div class="friends-head">
-          <h3>SQUAD FRIENDS LIST</h3>
-          <small>${friends.length} FRIENDS · LIVE STATUS</small>
+          <h3>FIND REAL FRIEND BY UID</h3>
+          <small>${(this.game.multiplayer?.onlineUsers?.length || 0)} OTHER ONLINE NOW</small>
         </div>
-        <div class="friends-grid">
-          ${friends.length > 0 ? friends.map((f) => `
+        <div class="search-player-bar" style="margin-bottom:10px;">
+          <input id="uidSearchInput" value="${esc(this._lastUidSearch?.query || '')}" placeholder="Enter friend's exact UID or Callsign (e.g. UID-48291035)" autocomplete="off">
+          <button type="button" id="btnSearchUid">SEARCH UID</button>
+        </div>
+        ${(() => {
+          const sr = this._lastUidSearch;
+          if (!sr) return '';
+          if (!sr.results?.length) {
+            return `<div id="uidSearchResult" class="empty-state-notice" style="padding:12px;border:1px solid rgba(248,113,113,.35);color:#fca5a5;"><strong>NOT AVAILABLE</strong><p>${esc(sr.message || `No real operator found matching "${sr.query}".`)}</p></div>`;
+          }
+          return `<div id="uidSearchResult" class="friends-grid">${sr.results.map((u) => `
             <div class="friend-row">
               <div class="friend-info">
-                <span class="friend-name"><b>${esc(f.displayName || 'OPERATOR')}</b> <small>${esc(f.playerId || '')}</small></span>
-                <span class="friend-status">${this.presenceByUid?.[f.uid]?.state === 'online' ? 'ONLINE · READY TO PLAY' : 'OFFLINE'}</span>
+                <span class="friend-name"><b>${esc(u.name)}</b> <small>${esc(u.uid)}</small></span>
+                <span class="friend-status">${esc(u.statusLabel)}</span>
               </div>
               <div class="friend-actions">
-                <button type="button" class="btn-fr-invite" data-cloud-invite="${esc(f.uid)}" ${this.presenceByUid?.[f.uid]?.state !== 'online' ? 'disabled' : ''}>INVITE TO SQUAD</button>
+                ${u.isOnline ? `<button type="button" class="btn-fr-invite" data-send-friend-req="${esc(u.uid)}">ADD FRIEND</button>` : `<small>OFFLINE</small>`}
               </div>
             </div>
-          `).join('') : `
-            <div class="empty-state-notice">
-              <span class="empty-state-icon">${ICONS.friends}</span>
-              <strong>YOU HAVEN'T ADDED ANY FRIENDS YET</strong>
-              <p>Add an operator using their Player ID.</p>
+          `).join('')}</div>`;
+        })()}
+        ${(() => {
+          const reqs = this.game.multiplayer?.incomingFriendRequests || [];
+          if (!reqs.length) return '';
+          return `<div style="margin:10px 0;"><h4 style="margin:0 0 6px;color:#dcae4f;">INCOMING FRIEND REQUESTS</h4>${reqs.map((r) => `
+            <div class="friend-row">
+              <span><b>${esc(r.name)}</b> <small>${esc(r.uid)}</small></span>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn-fr-invite" data-accept-friend="${esc(r.uid)}">ACCEPT</button>
+                <button type="button" data-decline-friend="${esc(r.uid)}">DECLINE</button>
+              </div>
             </div>
-          `}
+          `).join('')}</div>`;
+        })()}
+        <div class="friends-head" style="margin-top:10px;">
+          <h3>REAL FRIENDS LIST</h3>
+          <small>${(this.game.multiplayer?.realFriends?.length || 0) + friends.length} SAVED FRIENDS</small>
+        </div>
+        <div class="friends-grid">
+          ${(() => {
+            const realList = this.game.multiplayer?.realFriends || [];
+            const onlineUsers = this.game.multiplayer?.onlineUsers || [];
+            if (!realList.length && !friends.length) {
+              return `<div class="empty-state-notice"><span class="empty-state-icon">${ICONS.friends}</span><strong>NO FRIENDS ADDED YET</strong><p>Search your friend's real UID above to check if they are online and add them.</p></div>`;
+            }
+            const realHtml = realList.map((rf) => {
+              const live = onlineUsers.find((u) => u.uid?.toLowerCase() === rf.uid?.toLowerCase());
+              const statusTxt = live?.room ? 'ONLINE · IN MATCH' : live ? 'ONLINE · IN LOBBY' : 'OFFLINE';
+              return `<div class="friend-row">
+                <div class="friend-info">
+                  <span class="friend-name"><b>${esc(rf.name)}</b> <small>${esc(rf.uid)}</small></span>
+                  <span class="friend-status">${statusTxt}</span>
+                </div>
+                <div class="friend-actions">
+                  <button type="button" class="btn-fr-invite" data-invite-friend="${esc(rf.uid)}" ${!live ? 'disabled' : ''}>INVITE TO ROOM</button>
+                </div>
+              </div>`;
+            }).join('');
+            const cloudHtml = friends.map((f) => `
+              <div class="friend-row">
+                <div class="friend-info">
+                  <span class="friend-name"><b>${esc(f.displayName || 'OPERATOR')}</b> <small>${esc(f.playerId || '')}</small></span>
+                  <span class="friend-status">${this.presenceByUid?.[f.uid]?.state === 'online' ? 'ONLINE · READY TO PLAY' : 'OFFLINE'}</span>
+                </div>
+                <div class="friend-actions">
+                  <button type="button" class="btn-fr-invite" data-cloud-invite="${esc(f.uid)}" ${this.presenceByUid?.[f.uid]?.state !== 'online' ? 'disabled' : ''}>INVITE TO SQUAD</button>
+                </div>
+              </div>
+            `).join('');
+            return realHtml + cloudHtml;
+          })()}
         </div>
       </div>
       <div class="card friends-list-card"><h3>SQUAD CONTROL</h3>
@@ -1258,7 +1358,7 @@ export class Menu {
         ${this.squadState ? `<p>MODE: ${esc(this.squadState.mode)} · MAP: ${esc(this.squadState.map)} · HOST: ${esc(this.squadState.hostUid === this.authUser?.uid ? 'YOU' : 'SQUAD LEADER')}</p>${this.squadState.hostUid === this.authUser?.uid ? `<div class="search-player-bar"><select id="squadMode"><option value="br-solo">Battle Royale · Solo</option><option value="br-duo">Battle Royale · Duo</option><option value="br-squad">Battle Royale · Squad</option><option value="strike-squad">Strike Squad · 4v4</option></select><select id="squadMap"><option value="ashfall">Ashfall City</option><option value="airdrop">Airdrop Warzone</option><option value="dockyard">Dockyard Harbor</option></select><button type="button" data-squad-mode>UPDATE MODE</button></div>` : ''}<div class="friends-grid">${Object.entries(this.squadState.members || {}).map(([uid, member]) => `<div class="friend-row"><b>${uid === this.authUser?.uid ? 'YOU' : esc(member.displayName || 'SQUADMATE')}</b><span>${member.ready ? 'READY' : 'NOT READY'} ${uid === this.squadState.hostUid ? ' · HOST' : ''}</span>${this.squadState.hostUid === this.authUser?.uid && uid !== this.authUser?.uid ? `<button data-kick-member="${esc(uid)}">REMOVE</button>` : ''}</div>`).join('')}</div><button type="button" data-squad-share>SHARE SQUAD LINK</button><button type="button" data-squad-ready="${this.squadState.members?.[this.authUser?.uid]?.ready ? 'false' : 'true'}">${this.squadState.members?.[this.authUser?.uid]?.ready ? 'NOT READY' : 'READY UP'}</button><button type="button" data-squad-leave>LEAVE SQUAD</button>` : `<p>No active squad.</p><button type="button" data-squad-create>CREATE SQUAD</button><div class="search-player-bar"><input id="squadCode" placeholder="SQUAD CODE"><button type="button" data-squad-join>JOIN</button></div>`}
         ${this.socialNotice ? `<p role="status">${esc(this.socialNotice)}</p>` : ''}
       </div>
-      <div class="card friends-list-card"><h3>PRIVATE MATCH (CUSTOM ROOM)</h3><p>One Room Pass per UTC day. Create a dedicated match with custom health, movement speed, and spectator slots.</p><label>Mode <select id="roomMode"><option value="br-squad">Battle Royale</option><option value="strike-squad">Strike Squad</option></select></label><label>Map <select id="roomMap"><option value="ashfall">Ashfall City</option><option value="airdrop">Airdrop Warzone</option><option value="dockyard">Dockyard Harbor</option></select></label><label>Team size <select id="roomTeamSize"><option>1</option><option>2</option><option selected>4</option></select></label><label>Max players <input id="roomMaxPlayers" type="number" min="2" max="32" value="16"></label><label>Spectator slots <input id="roomSpectators" type="number" min="0" max="8" value="2"></label><label>Movement speed <input id="roomSpeed" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>HP <input id="roomHp" type="number" min="100" max="300" step="25" value="200"></label><label>Jump height <input id="roomJump" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>Password (optional) <input id="roomPassword" maxlength="32"></label><button type="button" data-room-create>CREATE PRIVATE MATCH</button><button type="button" data-buy-room-pass>BUY ROOM PASS · 5,000 GOLD</button>${this.createdRoomCode ? `<p>ROOM CODE: <b>${esc(this.createdRoomCode)}</b> <button type="button" data-share-room>SHARE CODE</button></p>` : ''}<div class="search-player-bar"><input id="roomCode" placeholder="ROOM CODE"><input id="roomJoinPassword" placeholder="PASSWORD"><button type="button" data-room-join>JOIN</button></div>
+      <div class="card friends-list-card"><h3>PRIVATE MATCH (CUSTOM ROOM)</h3><p>Free Private Rooms active for LAN &amp; Online PC play. Configure mode, map, HP, speed, jump, and optional password.</p><label>Mode <select id="roomMode"><option value="strike-squad">Clash Squad · 4v4</option><option value="br-squad">Battle Royale</option><option value="tdm">Team Deathmatch</option><option value="duel">1 vs 1 Duel</option><option value="ffa">Free For All</option></select></label><label>Map <select id="roomMap"><option value="ashfall">Ashfall City (BR)</option><option value="airdrop">Airdrop Warzone (BR)</option><option value="dockyard">Dockyard Harbor (Clash Squad)</option><option value="arena">Arena</option><option value="crossroads">Crossroads</option><option value="hangar">Hangar</option></select></label><label>Team size <select id="roomTeamSize"><option>1</option><option>2</option><option selected>4</option></select></label><label>Max players <input id="roomMaxPlayers" type="number" min="2" max="32" value="16"></label><label>Spectator slots <input id="roomSpectators" type="number" min="0" max="8" value="2"></label><label>Movement speed <input id="roomSpeed" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>HP <input id="roomHp" type="number" min="100" max="300" step="25" value="200"></label><label>Jump height <input id="roomJump" type="number" min="0.75" max="1.25" step="0.05" value="1"></label><label>Password (optional) <input id="roomPassword" maxlength="32"></label><button type="button" data-room-create>CREATE PRIVATE MATCH</button>${(() => { const pr = this.game.multiplayer?.currentPrivateRoom; const code = pr?.code || this.createdRoomCode; return code ? `<div style="margin:10px 0;padding:10px;border:1px solid rgba(250,204,21,.4);border-radius:6px;"><p>ROOM CODE: <b data-private-code>${esc(code)}</b> (${pr?.members?.length || 1} in room) <button type="button" data-share-room>COPY CODE</button></p>${!pr || pr.hostId === this.game.multiplayer?.id ? `<button type="button" data-room-start>START PRIVATE MATCH</button>` : `<p>Waiting for room host to launch...</p>`}</div>` : ''; })()}<div class="search-player-bar"><input id="roomCode" placeholder="ROOM CODE (e.g. PRV-1234)"><input id="roomJoinPassword" placeholder="PASSWORD"><button type="button" data-room-join>JOIN</button></div>
       </div>
     </div>`;
   }
@@ -1983,7 +2083,7 @@ export class Menu {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         const mode = btn.dataset.partyMode;
-        const mapKey = mode === 'tdm' ? 'dockyard' : 'ashfall';
+        const mapKey = ['tdm', 'strike', 'strike-squad', 'duel', 'ffa', 'gungame'].includes(mode) ? 'dockyard' : 'ashfall';
         g.selectedMap = mapKey;
         g.multiplayer?.setPartyMode(mode, mapKey);
         this.renderPage();
@@ -2152,13 +2252,89 @@ export class Menu {
       });
     });
 
-    // Mic Toggle Buttons
+    // Mic Toggle Buttons (connects real WebRTC squad mic in addition to lobby visualizer)
     m.querySelectorAll('#btnToggleLobbyMic, #btnToggleLobbyMic2').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        g.lobby?.toggleMic();
+      btn.addEventListener('click', async () => {
+        if (g.multiplayer?.voice) {
+          const active = await g.multiplayer.voice();
+          if (g.lobby) g.lobby.micActive = !!active;
+        } else {
+          g.lobby?.toggleMic();
+        }
         g.audio?.ui('click');
         this.renderPage();
       });
+    });
+
+    // Real UID Copy & Search Friend handlers
+    m.querySelector('#btnCopyOwnUid')?.addEventListener('click', () => {
+      const uid = g.multiplayer?.playerUid || '';
+      if (uid && navigator.clipboard?.writeText) navigator.clipboard.writeText(uid).catch(() => {});
+      this.showRubyToast(0, `COPIED UID: ${uid}`);
+      g.audio?.ui('click');
+    });
+    const uidSearchInput = m.querySelector('#uidSearchInput');
+    const doUidSearch = () => {
+      const q = uidSearchInput?.value?.trim();
+      g.multiplayer?.searchByUid(q);
+      g.audio?.ui('click');
+    };
+    m.querySelector('#btnSearchUid')?.addEventListener('click', doUidSearch);
+    uidSearchInput?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') doUidSearch();
+    });
+    m.querySelectorAll('[data-send-friend-req]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        g.multiplayer?.sendFriendRequest(btn.dataset.sendFriendReq);
+        this.showRubyToast(0, 'FRIEND REQUEST SENT');
+        g.audio?.ui('click');
+      });
+    });
+    m.querySelectorAll('[data-accept-friend]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        g.multiplayer?.acceptFriendRequest(btn.dataset.acceptFriend);
+        this.showRubyToast(0, 'FRIEND ADDED');
+        g.audio?.ui('click');
+      });
+    });
+    m.querySelectorAll('[data-decline-friend]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        g.multiplayer?.declineFriendRequest(btn.dataset.declineFriend);
+        g.audio?.ui('click');
+      });
+    });
+
+    // Private Match (Custom Room) handlers
+    m.querySelector('[data-room-create]')?.addEventListener('click', () => {
+      const mode = m.querySelector('#roomMode')?.value || 'strike-squad';
+      const mapKey = m.querySelector('#roomMap')?.value || (mode.startsWith('br') ? 'ashfall' : 'dockyard');
+      const teamSize = Number(m.querySelector('#roomTeamSize')?.value) || 4;
+      const maxPlayers = Number(m.querySelector('#roomMaxPlayers')?.value) || 16;
+      const speed = Number(m.querySelector('#roomSpeed')?.value) || 1;
+      const hp = Number(m.querySelector('#roomHp')?.value) || 200;
+      const jump = Number(m.querySelector('#roomJump')?.value) || 1;
+      const password = m.querySelector('#roomPassword')?.value || '';
+      g.multiplayer?.createPrivateRoom({ mode, mapKey, teamSize, maxPlayers, speed, hp, jump, password });
+      this.showRubyToast(0, 'CREATING PRIVATE ROOM…');
+      g.audio?.ui('click');
+    });
+    m.querySelector('[data-share-room]')?.addEventListener('click', () => {
+      const code = g.multiplayer?.currentPrivateRoom?.code || this.createdRoomCode || '';
+      if (code && navigator.clipboard?.writeText) navigator.clipboard.writeText(code).catch(() => {});
+      this.showRubyToast(0, `PRIVATE ROOM CODE: ${code}`);
+    });
+    m.querySelector('[data-room-join]')?.addEventListener('click', () => {
+      const code = m.querySelector('#roomCode')?.value?.trim();
+      const pw = m.querySelector('#roomJoinPassword')?.value || '';
+      if (!code) return this.showRubyToast(0, 'ENTER PRIVATE ROOM CODE FIRST');
+      g.multiplayer?.joinPrivateRoom(code, pw);
+      this.showRubyToast(0, `JOINING ROOM ${code.toUpperCase()}…`);
+      g.audio?.ui('click');
+    });
+    m.querySelector('[data-room-start]')?.addEventListener('click', () => {
+      const code = g.multiplayer?.currentPrivateRoom?.code || this.createdRoomCode;
+      if (code) g.multiplayer?.startPrivateRoom(code);
+      g.audio?.ui('click');
     });
 
 
@@ -2612,6 +2788,7 @@ export class Menu {
       clearTimeout(this._autoLobbyTimer);
       endCard.remove();
       this.game.match.state = 'idle';
+      this.game.multiplayer?.leaveMatchRoom?.();
       this.open(false, 'home');
     };
     endCard.querySelector('[data-act="home"]')?.addEventListener('click', returnHome);

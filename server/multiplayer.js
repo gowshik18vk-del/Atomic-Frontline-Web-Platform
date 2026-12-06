@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { WebSocketServer } from 'ws';
-import { randomUUID } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
@@ -17,6 +17,68 @@ let profileWrite = Promise.resolve();
 const rooms = new Map();
 /** Squad parties: partyId -> { id, code, hostId, mode, mapKey, members: Map(ws -> memberData), invited: Set(ws), started } */
 const parties = new Map();
+/** Private custom rooms: code -> { code, password, hostId, mode, mapKey, hp, speed, jump, teamSize, maxPlayers, members: Set(ws) } */
+const privateRooms = new Map();
+
+function generateUniqueNumericCode(mapToCheck) {
+  let code;
+  let attempts = 0;
+  do {
+    code = String(randomInt(100000, 1000000));
+    attempts++;
+  } while (mapToCheck.has(code) && attempts < 1000);
+  return code;
+}
+
+function getPrivateRoomOf(ws) {
+  for (const pr of privateRooms.values()) {
+    if (pr.members.has(ws)) return pr;
+  }
+  return null;
+}
+
+function createOrGetPrivateRoom(ws, mode = 'strike-squad', mapKey = 'dockyard') {
+  const existing = getPrivateRoomOf(ws);
+  if (existing) return existing;
+  const code = generateUniqueNumericCode(privateRooms);
+  const room = {
+    code,
+    password: '',
+    hostId: ws.id,
+    mode,
+    mapKey,
+    hp: 200,
+    speed: 1,
+    jump: 1,
+    teamSize: 4,
+    maxPlayers: 16,
+    members: new Set([ws]),
+    chat: [],
+  };
+  privateRooms.set(code, room);
+  return room;
+}
+
+function sanitizePrivateRoom(r) {
+  if (!r) return null;
+  return {
+    code: r.code,
+    hostId: r.hostId,
+    mode: r.mode,
+    mapKey: r.mapKey,
+    hp: r.hp,
+    speed: r.speed,
+    jump: r.jump,
+    teamSize: r.teamSize,
+    maxPlayers: r.maxPlayers,
+    hasPassword: !!r.password,
+    members: [...r.members].map((w) => ({
+      id: w.id,
+      name: w.playerName || 'OPERATOR',
+      isHost: w.id === r.hostId,
+    })),
+  };
+}
 
 function sanitizeParty(party) {
   if (!party) return null;
@@ -87,6 +149,8 @@ function createOrGetParty(ws, defaultMode = 'br', defaultMap = 'ashfall') {
 }
 /** Online operators by lower-cased callsign -> ws. */
 const onlineNames = new Map();
+/** Online operators by lower-cased UID -> ws. */
+const onlineByUid = new Map();
 try { profiles = JSON.parse(await readFile(profilesPath, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') console.error('Unable to read operator profiles:', error.message); }
 
 function reply(res, status, data) {
@@ -140,13 +204,32 @@ export async function handleApi(req, res) {
     if (!q || q.length < 2) return reply(res, 200, { results: [] });
     const matches = [];
     for (const [id, prof] of Object.entries(profiles)) {
-      if (prof.name && prof.name.toLowerCase().includes(q)) {
-        matches.push({ id, name: prof.name, isOnline: onlineNames.has(prof.name.toLowerCase()), level: prof.stats?.wins ? Math.max(1, Math.floor(prof.stats.wins / 2) + 1) : 1 });
+      const uidMatch = id.toLowerCase() === q || id.toLowerCase().includes(q);
+      const nameMatch = prof.name && prof.name.toLowerCase().includes(q);
+      if (uidMatch || nameMatch) {
+        const wsOnline = onlineByUid.get(id.toLowerCase()) || (prof.name ? onlineNames.get(prof.name.toLowerCase()) : null);
+        matches.push({
+          uid: id,
+          id,
+          name: prof.name || 'OPERATOR',
+          isOnline: !!wsOnline,
+          inMatch: !!wsOnline?.room,
+          level: prof.stats?.wins ? Math.max(1, Math.floor(prof.stats.wins / 2) + 1) : 1,
+        });
       }
     }
-    for (const [nameKey, ws] of onlineNames.entries()) {
-      if (nameKey.includes(q) && !matches.some(m => m.name.toLowerCase() === nameKey)) {
-        matches.push({ id: ws.id, name: ws.playerName, isOnline: true, level: 1 });
+    for (const [uidKey, ws] of onlineByUid.entries()) {
+      const uidMatch = uidKey.includes(q);
+      const nameMatch = (ws.playerName || '').toLowerCase().includes(q);
+      if ((uidMatch || nameMatch) && !matches.some((m) => (m.uid || '').toLowerCase() === uidKey || m.name.toLowerCase() === (ws.playerName || '').toLowerCase())) {
+        matches.push({
+          uid: ws.uid || ws.id,
+          id: ws.uid || ws.id,
+          name: ws.playerName || 'OPERATOR',
+          isOnline: true,
+          inMatch: !!ws.room,
+          level: ws.playerLevel || 1,
+        });
       }
     }
     return reply(res, 200, { results: matches.slice(0, 10) });
@@ -201,31 +284,49 @@ function broadcastOnline() {
   const players = [];
   for (const [key, ws] of onlineNames.entries()) {
     if (ws.readyState !== 1) continue;
-    players.push({ name: ws.playerName || key, room: ws.room || null });
+    players.push({ name: ws.playerName || key, uid: ws.uid || ws.id, room: ws.room || null });
   }
   const payload = { type: 'online-list', players };
   for (const ws of onlineNames.values()) send(ws, payload);
+}
+
+/** Removes a socket from its active match room and notifies remaining peers. */
+function leaveRoom(ws) {
+  if (!ws?.room) return;
+  const roomKey = ws.room;
+  const r = rooms.get(roomKey);
+  ws.room = null;
+  if (!r) return;
+  r.delete(ws.id);
+  if (r.hostId === ws.id) r.hostId = r.keys().next().value || null;
+  broadcast(roomKey, { type: 'peer-left', id: ws.id, count: r.size, hostId: r.hostId });
+  if (!r.size) rooms.delete(roomKey);
 }
 
 /**
  * Puts a socket into a match room and tells everyone about it. The room keeps a map of member id -> member
  * (ws, name, team, state), so the relay can broadcast state/shot/down messages without the clients polling.
  */
-function joinRoom(ws, roomKey, name, mode = 'tdm', mapKey = 'dockyard') {
+function joinRoom(ws, roomKey, name, mode = 'tdm', mapKey = 'dockyard', forcedTeam = null) {
+  if (ws.room) leaveRoom(ws);
   let room = rooms.get(roomKey);
   if (!room) {
     room = new Map();
     room.mode = mode;
-    room.mapKey = ['airdrop', 'ashfall'].includes(mapKey) ? mapKey : 'dockyard';
+    room.mapKey = String(mapKey || 'dockyard').trim() || 'dockyard';
     room.hostId = null;
     rooms.set(roomKey, room);
   }
   if (room.size >= 8) { send(ws, { type: 'error', message: 'That match is full.' }); return; }
-  // Balance the teams so a match does not start 6 vs 1.
+  // Balance the teams so a match does not start 6 vs 1, unless a squad co-op team is requested.
   let team = 0;
-  let count0 = 0, count1 = 0;
-  for (const m of room.values()) { if (m.team === 0) count0++; else count1++; }
-  team = count0 <= count1 ? 0 : 1;
+  if (forcedTeam === 0 || forcedTeam === 1) {
+    team = forcedTeam;
+  } else {
+    let count0 = 0, count1 = 0;
+    for (const m of room.values()) { if (m.team === 0) count0++; else count1++; }
+    team = count0 <= count1 ? 0 : 1;
+  }
   const member = { ws, name: name || ws.playerName || 'OPERATOR', team, state: null };
   room.set(ws.id, member);
   ws.room = roomKey;
@@ -264,7 +365,7 @@ export function attachMultiplayer(server) {
       if (m.type === 'identify') {
         let name = String(m.name || '').trim().replace(/\s+/g, '_').replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 20);
         if (name.length < 3) return send(ws, { type: 'error', message: 'Choose a callsign with at least 3 characters.' });
-        if (m.credential) {
+        if (m.credential && m.provider !== 'guest') {
           let user;
           if (m.provider === 'firebase') {
             try { user = await verifiedFirebasePlayer(m.credential, name); }
@@ -280,18 +381,30 @@ export function attachMultiplayer(server) {
           }
         } else {
           const claimed = Object.values(profiles).find(profile => profile.name?.replace(/\s+/g, '_').toLowerCase() === name.toLowerCase());
-          if (claimed) return send(ws, { type: 'error', message: 'That callsign is registered. Sign in with its Google account.' });
+          if (claimed) name = `${name.slice(0, 15)}_${ws.id.slice(0, 3)}`;
           ws.userId = null;
         }
         const key = name.toLocaleLowerCase();
         const current = onlineNames.get(key);
-        if (current && current !== ws) return send(ws, { type: 'error', message: 'That callsign is already online. Choose a different one.' });
-        if (ws.playerKey && ws.playerKey !== key && onlineNames.get(ws.playerKey) === ws) onlineNames.delete(ws.playerKey);
-        ws.playerName = name; ws.playerKey = key; ws.playerLevel = m.level || 1; ws.equippedWeapon = m.weapon || 'm4';
-        onlineNames.set(key, ws);
+        if (current && current !== ws) {
+          name = `${name.slice(0, 15)}_${ws.id.slice(0, 3)}`;
+        }
+        const finalKey = name.toLocaleLowerCase();
+        if (ws.playerKey && ws.playerKey !== finalKey && onlineNames.get(ws.playerKey) === ws) onlineNames.delete(ws.playerKey);
+        const uidClean = String(m.uid || ws.userId || ws.id).trim().replace(/[^\w-]/g, '').slice(0, 24) || ws.id;
+        const uidKey = uidClean.toLowerCase();
+        if (ws.uidKey && ws.uidKey !== uidKey && onlineByUid.get(ws.uidKey) === ws) onlineByUid.delete(ws.uidKey);
+        ws.uid = uidClean; ws.uidKey = uidKey;
+        ws.playerName = name; ws.playerKey = finalKey; ws.playerLevel = m.level || 1; ws.equippedWeapon = m.weapon || 'm4';
+        onlineNames.set(finalKey, ws);
+        onlineByUid.set(uidKey, ws);
 
         const party = createOrGetParty(ws, m.mode || 'br', m.mapKey || 'ashfall');
-        send(ws, { type: 'party-update', party: sanitizeParty(party) });
+        const mem = party.members.get(ws);
+        if (mem) { mem.name = name; mem.level = ws.playerLevel; mem.weapon = ws.equippedWeapon; }
+        const privRoom = createOrGetPrivateRoom(ws, m.mode || 'strike-squad', m.mapKey || 'dockyard');
+        broadcastParty(party);
+        send(ws, { type: 'private-created', room: sanitizePrivateRoom(privRoom) });
         broadcastOnline();
         return;
       }
@@ -349,11 +462,9 @@ export function attachMultiplayer(server) {
       if (m.type === 'party-set-mode') {
         const party = getPartyOf(ws);
         if (party && party.hostId === ws.id) {
-          // The client offers "BATTLE ROYALE" (`br`) and "STRIKE SQUAD" (`tdm`). Keep both distinguishable
-          // so the round rules match the label the player picked — collapsing `tdm` into `br` made the
-          // STRIKE SQUAD pill start a Battle Royale.
-          party.mode = (m.mode === 'strike' || m.mode === 'tdm' || m.mode === 'strike-squad') ? 'strike' : 'br';
-          if (m.mapKey) party.mapKey = m.mapKey;
+          const allowedModes = ['br', 'br-solo', 'br-duo', 'br-squad', 'strike', 'strike-squad', 'tdm', 'ffa', 'gungame', 'duel'];
+          party.mode = allowedModes.includes(m.mode) ? m.mode : 'br';
+          if (m.mapKey) party.mapKey = String(m.mapKey).trim() || party.mapKey;
           broadcastParty(party);
         }
         return;
@@ -408,12 +519,19 @@ export function attachMultiplayer(server) {
       if (m.type === 'party-start') {
         const party = getPartyOf(ws);
         if (party && party.hostId === ws.id) {
-          const matchRoom = `MATCH_${(party.mode || 'br').toUpperCase()}_${party.code}`;
+          const mode = party.mode || 'br';
+          const mapKey = party.mapKey || 'ashfall';
+          const matchRoom = `MATCH_${mode.toUpperCase()}_${party.code}_${Date.now().toString(36).slice(-4)}`;
+          const isCoopSquad = mode === 'br' || mode.startsWith('br-') || mode === 'strike' || mode === 'strike-squad';
+          // Put every squad member into the shared match room first so room roster & peer sync are ready immediately.
+          for (const [memberWs, data] of party.members.entries()) {
+            joinRoom(memberWs, matchRoom, data?.name || memberWs.playerName, mode, mapKey, isCoopSquad ? 0 : null);
+          }
           const payload = {
             type: 'party-match-start',
             room: matchRoom,
-            mode: party.mode || 'br',
-            mapKey: party.mapKey || 'ashfall',
+            mode,
+            mapKey,
           };
           for (const memberWs of party.members.keys()) {
             send(memberWs, payload);
@@ -421,42 +539,245 @@ export function attachMultiplayer(server) {
         }
         return;
       }
+      if (m.type === 'leave-room') {
+        leaveRoom(ws);
+        broadcastOnline();
+        return;
+      }
+      if (m.type === 'private-create') {
+        const old = getPrivateRoomOf(ws);
+        if (old && old.hostId === ws.id) privateRooms.delete(old.code);
+        else if (old) old.members.delete(ws);
+        const code = generateUniqueNumericCode(privateRooms);
+        const allowedModes = ['br', 'br-solo', 'br-duo', 'br-squad', 'strike', 'strike-squad', 'tdm', 'ffa', 'gungame', 'duel'];
+        const mode = allowedModes.includes(m.mode) ? m.mode : 'strike-squad';
+        const mapKey = String(m.mapKey || (mode.startsWith('br') ? 'ashfall' : 'dockyard')).trim() || 'dockyard';
+        const room = {
+          code,
+          password: String(m.password || '').trim(),
+          hostId: ws.id,
+          mode,
+          mapKey,
+          hp: Math.max(100, Math.min(300, Number(m.hp) || 200)),
+          speed: Math.max(0.75, Math.min(1.25, Number(m.speed) || 1)),
+          jump: Math.max(0.75, Math.min(1.25, Number(m.jump) || 1)),
+          teamSize: Math.max(1, Math.min(4, Number(m.teamSize) || 4)),
+          maxPlayers: Math.max(2, Math.min(32, Number(m.maxPlayers) || 16)),
+          members: new Set([ws]),
+          chat: [],
+        };
+        privateRooms.set(code, room);
+        send(ws, { type: 'private-created', room: sanitizePrivateRoom(room) });
+        return;
+      }
+      if (m.type === 'room-chat') {
+        const text = String(m.text || '').trim().slice(0, 240);
+        if (!text) return;
+        const msg = {
+          type: 'room-chat',
+          from: ws.playerName || 'OPERATOR',
+          uid: ws.uid || ws.id,
+          text,
+          ts: Date.now(),
+        };
+        const priv = (m.code ? privateRooms.get(String(m.code).trim().toUpperCase()) : null) || getPrivateRoomOf(ws);
+        if (priv && priv.members.has(ws)) {
+          for (const memberWs of priv.members) send(memberWs, msg);
+          return;
+        }
+        const party = getPartyOf(ws);
+        if (party && party.members.has(ws)) {
+          for (const memberWs of party.members.keys()) send(memberWs, msg);
+          return;
+        }
+        if (ws.room && rooms.has(ws.room)) {
+          for (const mem of rooms.get(ws.room).values()) send(mem.ws, msg);
+          return;
+        }
+        send(ws, msg);
+        return;
+      }
+      if (m.type === 'private-join') {
+        const code = String(m.code || '').trim().toUpperCase().replace(/\s+/g, '');
+        let found = null;
+        for (const r of privateRooms.values()) {
+          if (r.code.toUpperCase().replace(/[-_\s]/g, '') === code.replace(/[-_\s]/g, '')) { found = r; break; }
+        }
+        if (!found) return send(ws, { type: 'private-error', message: `Private Room "${code}" not available / not found.` });
+        if (found.password && found.password !== String(m.password || '').trim()) {
+          return send(ws, { type: 'private-error', message: 'Incorrect room password.' });
+        }
+        if (found.members.size >= found.maxPlayers) {
+          return send(ws, { type: 'private-error', message: 'Private room is full.' });
+        }
+        const prev = getPrivateRoomOf(ws);
+        if (prev && prev !== found) {
+          prev.members.delete(ws);
+          if (prev.members.size === 0) privateRooms.delete(prev.code);
+          else {
+            if (prev.hostId === ws.id) prev.hostId = prev.members.values().next().value.id;
+            const prevSummary = sanitizePrivateRoom(prev);
+            for (const mw of prev.members) send(mw, { type: 'private-updated', room: prevSummary });
+          }
+        }
+        found.members.add(ws);
+        const summary = sanitizePrivateRoom(found);
+        for (const memberWs of found.members) {
+          send(memberWs, { type: 'private-updated', room: summary });
+        }
+        return;
+      }
+      if (m.type === 'private-start') {
+        const code = String(m.code || '').trim().toUpperCase();
+        const found = privateRooms.get(code);
+        if (!found || found.hostId !== ws.id) return send(ws, { type: 'private-error', message: 'Only the room host can launch this private match.' });
+        const allowedModes = ['br', 'br-solo', 'br-duo', 'br-squad', 'strike', 'strike-squad', 'tdm', 'ffa', 'gungame', 'duel'];
+        if (m.mode && allowedModes.includes(m.mode)) found.mode = m.mode;
+        if (m.mapKey) found.mapKey = String(m.mapKey).trim() || found.mapKey;
+        const matchRoom = `PRIV_${found.mode.toUpperCase()}_${found.code}_${Date.now().toString(36).slice(-4)}`;
+        const customSettings = { hp: found.hp, speed: found.speed, jump: found.jump, teamSize: found.teamSize, maxPlayers: found.maxPlayers };
+        // In Battle Royale custom rooms put party on team 0 together vs bots; in PvP/Clash Squad/Duel balance teams so friends can verse each other!
+        const forceCoop = found.mode === 'br' || found.mode.startsWith('br-');
+        for (const memberWs of found.members) {
+          joinRoom(memberWs, matchRoom, memberWs.playerName, found.mode, found.mapKey, forceCoop ? 0 : null);
+        }
+        const payload = {
+          type: 'party-match-start',
+          room: matchRoom,
+          mode: found.mode,
+          mapKey: found.mapKey,
+          customSettings,
+        };
+        for (const memberWs of found.members) {
+          send(memberWs, payload);
+        }
+        return;
+      }
+      if (m.type === 'friend-search') {
+        const rawQuery = String(m.query || '').trim();
+        const q = rawQuery.toLowerCase();
+        if (!q || q.length < 2) {
+          return send(ws, { type: 'friend-search-result', query: rawQuery, results: [], available: false, message: 'Enter at least 2 characters or a UID.' });
+        }
+        const results = [];
+        const seenUids = new Set();
+        for (const [uidKey, targetWs] of onlineByUid.entries()) {
+          if (targetWs.readyState !== 1) continue;
+          const uid = targetWs.uid || targetWs.id;
+          const pname = targetWs.playerName || '';
+          if (uidKey === q || uidKey.includes(q) || pname.toLowerCase() === q || pname.toLowerCase().includes(q)) {
+            if (targetWs === ws) continue;
+            seenUids.add(uidKey);
+            results.push({
+              uid,
+              name: pname,
+              level: targetWs.playerLevel || 1,
+              isOnline: true,
+              inMatch: !!targetWs.room,
+              statusLabel: targetWs.room ? 'ONLINE · IN MATCH' : 'ONLINE · IN LOBBY',
+            });
+          }
+        }
+        for (const [id, prof] of Object.entries(profiles)) {
+          const idLow = id.toLowerCase();
+          if (seenUids.has(idLow) || idLow === (ws.uidKey || '')) continue;
+          if (idLow === q || idLow.includes(q) || (prof.name || '').toLowerCase().includes(q)) {
+            const live = onlineByUid.get(idLow);
+            results.push({
+              uid: id,
+              name: prof.name || 'OPERATOR',
+              level: prof.stats?.wins ? Math.max(1, Math.floor(prof.stats.wins / 2) + 1) : 1,
+              isOnline: !!live,
+              inMatch: !!live?.room,
+              statusLabel: live?.room ? 'ONLINE · IN MATCH' : live ? 'ONLINE · IN LOBBY' : 'OFFLINE',
+            });
+          }
+        }
+        send(ws, {
+          type: 'friend-search-result',
+          query: rawQuery,
+          results: results.slice(0, 8),
+          available: results.length > 0,
+          message: results.length > 0 ? `${results.length} real operator(s) found.` : `Operator "${rawQuery}" is NOT AVAILABLE.`,
+        });
+        return;
+      }
+      if (m.type === 'friend-request') {
+        const targetUid = String(m.targetUid || '').trim().toLowerCase();
+        const target = onlineByUid.get(targetUid);
+        if (!target || target === ws || target.readyState !== 1) {
+          return send(ws, { type: 'friend-error', message: 'Operator is currently offline or unavailable.' });
+        }
+        send(target, {
+          type: 'friend-request-received',
+          from: { uid: ws.uid || ws.id, name: ws.playerName || 'OPERATOR', level: ws.playerLevel || 1 },
+        });
+        send(ws, { type: 'friend-request-sent', to: target.playerName, uid: target.uid || target.id });
+        return;
+      }
+      if (m.type === 'friend-accept') {
+        const fromUid = String(m.fromUid || '').trim().toLowerCase();
+        const requester = onlineByUid.get(fromUid);
+        if (requester && requester.readyState === 1) {
+          send(requester, { type: 'friend-accepted', friend: { uid: ws.uid || ws.id, name: ws.playerName || 'OPERATOR', level: ws.playerLevel || 1, isOnline: true, inMatch: !!ws.room } });
+          send(ws, { type: 'friend-accepted', friend: { uid: requester.uid || requester.id, name: requester.playerName || 'OPERATOR', level: requester.playerLevel || 1, isOnline: true, inMatch: !!requester.room } });
+        } else {
+          send(ws, { type: 'friend-error', message: 'That operator went offline.' });
+        }
+        return;
+      }
       if (m.type === 'party-invite') {
-        const targetName = String(m.to || '').trim().toLocaleLowerCase();
-        const target = onlineNames.get(targetName);
+        const targetKey = String(m.to || '').trim().toLocaleLowerCase();
+        const target = onlineByUid.get(targetKey) || onlineNames.get(targetKey);
         if (!ws.playerName) return send(ws, { type: 'error', message: 'Connect to the squad service first.' });
         if (!target || target === ws) return send(ws, { type: 'error', message: 'Friend is offline or unavailable.' });
         if (target.room) return send(ws, { type: 'error', message: `${target.playerName} is already in a match.` });
-        let party = [...parties.values()].find(p => p.host === ws);
-        if (!party) {
-          const id = randomUUID().slice(0, 10).toUpperCase();
-          party = { id, room: `PARTY_${id}`, host: ws, mode: ['duel','tdm','ffa','gungame'].includes(m.mode) ? m.mode : 'tdm', mapKey: ['airdrop', 'ashfall'].includes(m.mapKey) ? m.mapKey : 'dockyard', invited: new Set(), started: false };
-          parties.set(id, party);
-        }
+        const party = createOrGetParty(ws, m.mode || 'br', m.mapKey || 'ashfall');
+        if (m.mode) party.mode = m.mode;
+        if (m.mapKey) party.mapKey = m.mapKey;
         party.invited.add(target);
-        send(target, { type: 'party-invitation', party: party.id, from: ws.playerName, mode: party.mode, mapKey: party.mapKey });
-        send(ws, { type: 'party-invite-sent', to: target.playerName, party: party.id });
+        send(target, { type: 'party-invitation', party: party.id, code: party.code, from: ws.playerName, mode: party.mode, mapKey: party.mapKey });
+        send(ws, { type: 'party-invite-sent', to: target.playerName, party: party.id, code: party.code });
         return;
       }
       if (m.type === 'party-response') {
         const party = parties.get(String(m.party || ''));
         if (!party || !party.invited.has(ws)) return send(ws, { type: 'error', message: 'That squad invite has expired.' });
         party.invited.delete(ws);
-        if (!m.accept) { send(party.host, { type: 'party-declined', name: ws.playerName }); return; }
-        if (party.host.readyState !== 1) return send(ws, { type: 'error', message: 'The party host disconnected.' });
-        if (!party.started) {
-          party.started = true;
-          joinRoom(party.host, party.room, party.host.playerName, party.mode, party.mapKey);
+        let hostWs = null;
+        for (const memberWs of party.members.keys()) {
+          if (memberWs.id === party.hostId) { hostWs = memberWs; break; }
         }
-        joinRoom(ws, party.room, ws.playerName, party.mode, party.mapKey);
-        send(party.host, { type: 'party-member-joined', name: ws.playerName });
+        if (!m.accept) { if (hostWs) send(hostWs, { type: 'party-declined', name: ws.playerName }); return; }
+        if (!hostWs || hostWs.readyState !== 1) return send(ws, { type: 'error', message: 'The party host disconnected.' });
+        const oldParty = getPartyOf(ws);
+        if (oldParty && oldParty !== party) {
+          oldParty.members.delete(ws);
+          if (oldParty.hostId === ws.id) {
+            const nextHost = oldParty.members.keys().next().value;
+            if (nextHost) oldParty.hostId = nextHost.id;
+            else parties.delete(oldParty.id);
+          }
+          broadcastParty(oldParty);
+        }
+        party.members.set(ws, {
+          name: ws.playerName || 'OPERATOR',
+          level: ws.playerLevel || 1,
+          avatar: 'recon',
+          weapon: ws.equippedWeapon || 'm4',
+          ready: true,
+        });
+        broadcastParty(party);
+        send(hostWs, { type: 'party-member-joined', name: ws.playerName });
         return;
       }
-      if (m.type === 'quick-match') {
-        const mode = ['duel', 'tdm', 'ffa', 'gungame'].includes(m.mode) ? m.mode : 'tdm';
+      if (m.type === 'quick-match' || m.type === 'random-match') {
+        const allowedModes = ['br', 'br-solo', 'br-duo', 'br-squad', 'strike', 'strike-squad', 'tdm', 'ffa', 'gungame', 'duel'];
+        const mode = allowedModes.includes(m.mode) ? m.mode : 'tdm';
+        const mapKey = m.mapKey || (mode.startsWith('br') ? 'ashfall' : 'dockyard');
         let foundRoom = null;
         for (const [key, r] of rooms.entries()) {
-          if (key.startsWith(`PUB_${mode.toUpperCase()}`) && r.size < 8) {
+          if (key.startsWith(`PUB_${mode.toUpperCase()}_`) && r.size < 8) {
             foundRoom = key;
             break;
           }
@@ -464,7 +785,8 @@ export function attachMultiplayer(server) {
         if (!foundRoom) {
           foundRoom = `PUB_${mode.toUpperCase()}_${Math.floor(Math.random() * 900 + 100)}`;
         }
-        joinRoom(ws, foundRoom, m.name, mode, m.mapKey);
+        const forceTeam = mode === 'br' || mode.startsWith('br-') ? 0 : null;
+        joinRoom(ws, foundRoom, m.name || ws.playerName, mode, mapKey, forceTeam);
         return;
       }
       const room = rooms.get(ws.room), me = room?.get(ws.id); if (!me) return;
@@ -481,6 +803,7 @@ export function attachMultiplayer(server) {
     });
     ws.on('close', () => {
       if (ws.playerKey && onlineNames.get(ws.playerKey) === ws) onlineNames.delete(ws.playerKey);
+      if (ws.uidKey && onlineByUid.get(ws.uidKey) === ws) onlineByUid.delete(ws.uidKey);
       const party = getPartyOf(ws);
       if (party) {
         party.members.delete(ws);
@@ -496,7 +819,17 @@ export function attachMultiplayer(server) {
         else p.invited.delete(ws);
       }
       broadcastOnline();
-      if (ws.room) { const r = rooms.get(ws.room); r?.delete(ws.id); if(r?.hostId===ws.id)r.hostId=r.keys().next().value||null; broadcast(ws.room, { type: 'peer-left', id: ws.id, count:r?.size||0, hostId:r?.hostId }); if (!r?.size) rooms.delete(ws.room); }
+      leaveRoom(ws);
+      for (const [code, pr] of privateRooms.entries()) {
+        if (pr.members.delete(ws)) {
+          if (pr.members.size === 0) privateRooms.delete(code);
+          else {
+            if (pr.hostId === ws.id) pr.hostId = pr.members.values().next().value.id;
+            const summary = sanitizePrivateRoom(pr);
+            for (const w of pr.members) send(w, { type: 'private-updated', room: summary });
+          }
+        }
+      }
     });
   });
   wss.on('close', () => server.off('upgrade', onUpgrade));

@@ -28,13 +28,29 @@ export class Multiplayer {
     this.hostId = '';
     this.playerCount = 1;
     this.playerName = localStorage.getItem('atomicfrontline.callsign') || `OPERATOR_${Math.floor(100 + Math.random() * 900)}`;
+    let savedUid = localStorage.getItem('atomicfrontline.uid');
+    if (!savedUid || savedUid.length < 6) {
+      savedUid = `UID-${Math.floor(10000000 + Math.random() * 89999999)}`;
+      try { localStorage.setItem('atomicfrontline.uid', savedUid); } catch {}
+    }
+    this.playerUid = savedUid;
     this.googleCredential = '';
     this.identityProvider = '';
     game.lobby?.setOperatorName(this.playerName);
     this.onlinePlayers = [];
+    this.onlineUsers = [];
     this.pendingSocketActions = [];
     this.selectedMode = 'br';
+    this.activeMpTab = 'private';
     this.isQuickMatch = false;
+    this._activeMatchRoom = '';
+    this.currentPrivateRoom = null;
+    this.activeCustomSettings = null;
+    this.roomChat = [];
+    this.realFriends = [];
+    this.incomingFriendRequests = [];
+    this.lastSearchResult = null;
+    this._loadRealFriends();
     this.currentParty = {
       id: 'SOLO_' + Math.floor(1000 + Math.random() * 9000),
       code: `AF-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -63,39 +79,94 @@ export class Multiplayer {
       </header>
       
       <div class="mp-entry" data-entry>
-        <div class="mp-quick-section">
-          <div class="mp-mode-pills">
-            <button class="mp-pill on" data-set-mode="tdm">TEAM DEATHMATCH</button>
-            <button class="mp-pill" data-set-mode="gungame">GUN GAME (ARMS RACE)</button>
-            <button class="mp-pill" data-set-mode="ffa">FREE FOR ALL</button>
-            <button class="mp-pill" data-set-mode="duel">1 VS 1 DUEL</button>
-          </div>
-          <button class="mp-primary mp-quick-cta" data-quick>
-            <span class="mp-plus">▶</span>
-            <span>
-              <b>PLAY VS AI OPERATORS</b>
-              <small>Instant local match · no player search or wait</small>
-            </span>
-          </button>
+        <div class="mp-tabs-bar" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+          <button type="button" class="mp-pill on" data-mp-tab="private" style="padding:10px 8px;border:1px solid rgba(250,204,21,.45);border-radius:6px;">PART 1 · PRIVATE ROOM</button>
+          <button type="button" class="mp-pill" data-mp-tab="random" style="padding:10px 8px;border:1px solid rgba(255,255,255,.18);border-radius:6px;">PART 2 · RANDOM MATCH</button>
         </div>
 
         <div class="mp-comms-card">
           <div class="mp-comms-head">
-            <span>🎙️ TACTICAL VOICE COMMS</span>
+            <span>🎙️ VOICE MIC COMMS (UID: <b data-mp-my-uid>${this.playerUid}</b>)</span>
             <button class="mp-voice-btn" data-voice aria-pressed="false">ENABLE MIC</button>
           </div>
           <div class="mp-meter-track"><i data-meter style="width:0%"></i></div>
-          <small class="mp-comms-tip">Clear 48kHz audio comms with low-latency squad transmission.</small>
+          <small class="mp-comms-tip">Live 48kHz WebRTC squad voice chat · Press M during combat to mute/unmute.</small>
         </div>
 
-        <div class="mp-squad-card">
-          <div class="mp-party-label"><span>YOUR SQUAD</span><span data-online-count>CONNECT TO SEE ONLINE</span></div>
-          <label class="mp-name">YOUR CALLSIGN <input data-name maxlength="20" value="${this.playerName}" placeholder="Choose your callsign" autocomplete="nickname"></label>
-          <div class="mp-add-friend"><input data-friend-name maxlength="20" placeholder="Friend's callsign"><button type="button" data-add-friend>ADD FRIEND</button></div>
-          <div class="mp-roster mp-friends" data-friends></div>
-          <p class="mp-empty-friends" data-empty-friends>You haven't added any friends yet. Add a friend's callsign above to build your squad.</p>
+        <div data-mp-pane="private">
+          <div class="mp-squad-card">
+            <div class="mp-party-label"><span>PRIVATE ROOM (PRE-GENERATED CODE)</span><span data-online-count>CONNECTING…</span></div>
+            <div class="mp-party-code-row" style="display:flex;gap:8px;align-items:center;justify-content:space-between;background:rgba(255,255,255,0.06);padding:9px 12px;border-radius:6px;margin-bottom:8px;border:1px solid rgba(250,204,21,.35);">
+              <div>
+                <small style="display:block;font-size:10px;opacity:.75;letter-spacing:.08em;">PRE-GENERATED NUMERIC CODE</small>
+                <strong data-mp-priv-code style="font-size:20px;letter-spacing:.18em;color:#facc15;">------</strong>
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button type="button" data-mp-new-room style="padding:7px 10px;font-size:11px;">CREATE ROOM</button>
+                <button type="button" data-mp-copy-code style="padding:7px 10px;font-size:11px;">COPY CODE</button>
+              </div>
+            </div>
+            <div class="mp-add-friend" style="margin-bottom:8px;">
+              <input data-mp-join-input maxlength="12" placeholder="Paste friend's numeric code (e.g. 482917)" autocomplete="off" spellcheck="false">
+              <button type="button" data-mp-join-btn>JOIN ROOM</button>
+            </div>
+            <div class="mp-mode-pills" style="margin-bottom:8px;">
+              <button class="mp-pill on" data-set-mode="br">BATTLE ROYALE</button>
+              <button class="mp-pill" data-set-mode="strike-squad">CLASH SQUAD</button>
+              <button class="mp-pill" data-set-mode="tdm">TDM</button>
+              <button class="mp-pill" data-set-mode="duel">1v1 DUEL</button>
+            </div>
+            <div class="mp-roster" data-mp-party-members style="margin-bottom:8px;"></div>
+            <button type="button" class="mp-primary" data-mp-party-deploy style="width:100%;margin-bottom:10px;justify-content:center;">
+              <span>
+                <b>LAUNCH PRIVATE ROOM</b>
+                <small data-mp-party-tip>Share pre-generated code above, chat below, then click Launch</small>
+              </span>
+            </button>
+
+            <div class="mp-chat-box" style="background:rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,.12);border-radius:6px;padding:8px;margin-bottom:10px;">
+              <small style="display:block;font-size:10px;letter-spacing:.1em;opacity:.75;margin-bottom:4px;">PRIVATE ROOM CHAT</small>
+              <div data-mp-chat-log style="max-height:92px;overflow-y:auto;font-size:12px;line-height:1.4;margin-bottom:6px;color:#dbe4ec;"></div>
+              <div class="mp-add-friend" style="margin:0;">
+                <input data-mp-chat-input maxlength="200" placeholder="Message room members…">
+                <button type="button" data-mp-chat-send>SEND</button>
+              </div>
+            </div>
+
+            <label class="mp-name">YOUR CALLSIGN <input data-name maxlength="20" value="${this.playerName}" placeholder="Choose your callsign" autocomplete="nickname"></label>
+            <div class="mp-add-friend"><input data-mp-uid-input maxlength="24" placeholder="Search online friend by UID (e.g. UID-12345678)"><button type="button" data-mp-uid-btn>SEARCH UID</button></div>
+            <div data-mp-uid-result style="font-size:12px;margin:6px 0;"></div>
+            <div class="mp-roster mp-friends" data-friends></div>
+            <p class="mp-empty-friends" data-empty-friends>Search a real player by UID above to verify if they are online and add them.</p>
+          </div>
         </div>
-        <p class="mp-status" data-status role="status" aria-live="polite">Connect to the game service to see your friends online.</p>
+
+        <div data-mp-pane="random" hidden>
+          <div class="mp-quick-section">
+            <div class="mp-mode-pills">
+              <button class="mp-pill on" data-set-mode="br">BATTLE ROYALE</button>
+              <button class="mp-pill" data-set-mode="strike-squad">CLASH SQUAD (4V4)</button>
+              <button class="mp-pill" data-set-mode="tdm">TEAM DEATHMATCH</button>
+              <button class="mp-pill" data-set-mode="duel">1 VS 1 DUEL</button>
+            </div>
+            <button type="button" class="mp-primary mp-quick-cta" data-random-online style="margin-bottom:8px;">
+              <span class="mp-plus">🌐</span>
+              <span>
+                <b>FIND RANDOM ONLINE MATCH</b>
+                <small>Auto-match with random online players on live servers</small>
+              </span>
+            </button>
+            <button type="button" class="mp-primary mp-quick-cta" data-quick style="opacity:.9;">
+              <span class="mp-plus">▶</span>
+              <span>
+                <b>PLAY SOLO VS AI OPERATORS</b>
+                <small>Instant offline practice match</small>
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <p class="mp-status" data-status role="status" aria-live="polite">Connecting to live multiplayer service…</p>
       </div>
 
       <div class="mp-incoming" data-incoming hidden></div>
@@ -127,17 +198,69 @@ export class Multiplayer {
     document.body.append(this.panel);
 
     this.panel.addEventListener('click', (e) => {
+      const tabBtn = e.target.closest('[data-mp-tab]');
+      if (tabBtn) {
+        this.switchTab(tabBtn.dataset.mpTab);
+        this.g.audio?.ui?.('click');
+        return;
+      }
       const modePill = e.target.closest('[data-set-mode]');
       if (modePill) {
         this.selectedMode = modePill.dataset.setMode;
-        this.panel.querySelectorAll('[data-set-mode]').forEach((b) => b.classList.toggle('on', b === modePill));
+        this.panel.querySelectorAll('[data-set-mode]').forEach((b) => b.classList.toggle('on', b.dataset.setMode === this.selectedMode));
+        const mapKey = (this.selectedMode === 'tdm' || this.selectedMode === 'strike-squad' || this.selectedMode === 'duel') ? 'dockyard' : (this.g.selectedMap || 'ashfall');
+        this.setPartyMode(this.selectedMode, mapKey);
+        if (this.currentPrivateRoom) {
+          this.currentPrivateRoom.mode = this.selectedMode;
+          this.currentPrivateRoom.mapKey = mapKey;
+        }
         this.g.audio.ui('click');
         return;
       }
-      const a = e.target.closest('[data-quick],[data-add-friend],[data-invite-friend],[data-accept-invite],[data-decline-invite],[data-voice],[data-close],[data-leave],[data-mode]');
+      const a = e.target.closest('[data-quick],[data-random-online],[data-mp-new-room],[data-mp-uid-btn],[data-mp-add-uid],[data-mp-chat-send],[data-add-friend],[data-invite-friend],[data-accept-invite],[data-decline-invite],[data-voice],[data-close],[data-leave],[data-mode],[data-mp-copy-code],[data-mp-join-btn],[data-mp-party-deploy]');
       if (!a) return;
       if (a.hasAttribute('data-close')) this.close();
       else if (a.hasAttribute('data-quick')) this.quickMatch(this.selectedMode);
+      else if (a.hasAttribute('data-random-online')) this.randomMatch(this.selectedMode);
+      else if (a.hasAttribute('data-mp-new-room')) {
+        const mapKey = ['tdm', 'strike-squad', 'duel', 'ffa', 'gungame'].includes(this.selectedMode) ? 'dockyard' : (this.g.selectedMap || 'ashfall');
+        this.createPrivateRoom({ mode: this.selectedMode || 'br', mapKey });
+      }
+      else if (a.hasAttribute('data-mp-chat-send')) {
+        const inp = this.panel.querySelector('[data-mp-chat-input]');
+        if (inp?.value?.trim()) { this.sendRoomChat(inp.value); inp.value = ''; }
+      } else if (a.hasAttribute('data-mp-uid-btn')) {
+        const q = this.panel.querySelector('[data-mp-uid-input]')?.value?.trim();
+        this.searchByUid(q);
+      } else if (a.hasAttribute('data-mp-add-uid')) {
+        this.sendFriendRequest(a.dataset.mpAddUid);
+      } else if (a.hasAttribute('data-mp-copy-code')) {
+        const code = this.currentPrivateRoom?.code || this.currentParty?.code || '';
+        if (code && navigator.clipboard?.writeText) navigator.clipboard.writeText(code).catch(() => {});
+        this.status(`Copied Room Code ${code}. Share it with your friend!`);
+      } else if (a.hasAttribute('data-mp-join-btn')) {
+        const val = this.panel.querySelector('[data-mp-join-input]')?.value?.trim().toUpperCase();
+        if (!val) return this.status('Enter a pre-generated Room Code first.');
+        if (val.startsWith('AF')) this.joinPartyByCode(val);
+        else this.joinPrivateRoom(val);
+      } else if (a.hasAttribute('data-mp-party-deploy')) {
+        const priv = this.currentPrivateRoom;
+        if (priv && (!priv.hostId || priv.hostId === this.id)) {
+          const mapKey = ['tdm', 'strike-squad', 'duel', 'ffa', 'gungame'].includes(this.selectedMode) ? 'dockyard' : (this.g.selectedMap || 'ashfall');
+          this.send({ type: 'private-start', code: priv.code, mode: this.selectedMode, mapKey });
+        } else {
+          const party = this.currentParty;
+          const isHost = !party?.hostId || party.hostId === this.id || party.hostId === 'LOCAL_HOST';
+          if (isHost) {
+            this.setPartyMode(this.selectedMode || party?.mode || 'br', this.selectedMode === 'tdm' ? 'dockyard' : (this.g.selectedMap || 'ashfall'));
+            this.startPartyMatch();
+          } else {
+            const me = party?.members?.find((mem) => mem.id === this.id);
+            this.setPartyReady(!me?.ready);
+            this.status(!me?.ready ? 'Marked READY — waiting for Host to deploy.' : 'Marked NOT READY.');
+          }
+        }
+      }
       else if (a.hasAttribute('data-add-friend')) this.addFriend();
       else if (a.hasAttribute('data-invite-friend')) this.inviteFriend(a.dataset.inviteFriend);
       else if (a.hasAttribute('data-accept-invite')) this.respondInvite(a.dataset.acceptInvite, true);
@@ -145,6 +268,15 @@ export class Multiplayer {
       else if (a.hasAttribute('data-voice')) this.voice();
       else if (a.hasAttribute('data-leave')) this.leaveRoom();
       else if (a.hasAttribute('data-mode') && this.id === this.hostId) this.send({ type: 'choose-mode', mode: a.dataset.mode });
+    });
+    this.panel.querySelector('[data-mp-join-input]')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this.panel.querySelector('[data-mp-join-btn]')?.click();
+    });
+    this.panel.querySelector('[data-mp-chat-input]')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this.panel.querySelector('[data-mp-chat-send]')?.click();
+    });
+    this.panel.querySelector('[data-mp-uid-input]')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this.panel.querySelector('[data-mp-uid-btn]')?.click();
     });
 
     this.panel.querySelector('[data-name]').addEventListener('change', (e) => this.setPlayerName(e.target.value));
@@ -183,12 +315,18 @@ export class Multiplayer {
     this.g.lobby?.setOperatorName(clean);
     const input = this.panel.querySelector('[data-name]');
     if (input && input.value !== clean) input.value = clean;
-    if (sync && this.ws?.readyState === WebSocket.OPEN) this.send({ type: 'identify', name: clean, credential: this.googleCredential, provider: this.identityProvider });
+    if (sync && this.ws?.readyState === WebSocket.OPEN) this.send({ type: 'identify', name: clean, uid: this.playerUid, credential: this.googleCredential, provider: this.identityProvider });
   }
 
   setIdentity(credential, profile, provider = '') {
     this.googleCredential = credential || '';
     this.identityProvider = provider;
+    if (profile?.uid || profile?.playerId) {
+      this.playerUid = String(profile.uid || profile.playerId);
+    }
+    const uidBadge = this.panel.querySelector('[data-mp-my-uid]');
+    if (uidBadge) uidBadge.textContent = this.playerUid;
+    this._loadRealFriends();
     if (profile?.name) {
       this.playerName = profile.name;
       this.playerLevel = profile.level || 50;
@@ -210,12 +348,26 @@ export class Multiplayer {
       this.send({
         type: 'identify',
         name: this.playerName,
+        uid: this.playerUid,
         level: this.playerLevel,
         weapon: this.g.currentWeapon?.id || 'm4',
         credential: this.googleCredential,
         provider: this.identityProvider,
       });
+    } else {
+      this.ensureSocialConnection();
     }
+  }
+
+  _loadRealFriends() {
+    try {
+      const raw = localStorage.getItem(`atomicfrontline.realFriends.${this.playerUid}`);
+      this.realFriends = raw ? JSON.parse(raw) : [];
+    } catch { this.realFriends = []; }
+  }
+
+  _saveRealFriends() {
+    try { localStorage.setItem(`atomicfrontline.realFriends.${this.playerUid}`, JSON.stringify(this.realFriends || [])); } catch {}
   }
 
   addFriend() {
@@ -233,12 +385,53 @@ export class Multiplayer {
     const root = this.panel.querySelector('[data-friends]');
     if (!root) return;
     const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-    const friends = this.g.lobby?.friends || [];
+    const friends = this.realFriends || [];
     root.innerHTML = friends.map((friend) => {
-      const online = this.onlinePlayers.some((p) => p.toLowerCase() === friend.name.toLowerCase());
-      return `<div class="mp-player ${online ? 'online' : 'offline'}"><span><i></i>${esc(friend.name)}</span><small>${online ? 'ONLINE' : 'OFFLINE'}</small>${online ? `<button type="button" data-invite-friend="${esc(friend.name)}">INVITE</button>` : ''}</div>`;
+      const matchOnline = (this.onlineUsers || []).find((u) => (u.uid && friend.uid && u.uid.toLowerCase() === friend.uid.toLowerCase()) || u.name?.toLowerCase() === friend.name?.toLowerCase());
+      const online = !!matchOnline;
+      const stateText = matchOnline?.room ? 'IN MATCH' : online ? 'ONLINE' : 'OFFLINE';
+      return `<div class="mp-player ${online ? 'online' : 'offline'}"><span><i></i>${esc(friend.name)} <small style="opacity:.6;">(${esc(friend.uid)})</small></span><small>${stateText}</small>${online ? `<button type="button" data-invite-friend="${esc(friend.uid || friend.name)}">INVITE</button>` : ''}</div>`;
     }).join('');
     this.panel.querySelector('[data-empty-friends]').hidden = friends.length > 0;
+  }
+
+  searchByUid(query) {
+    const q = String(query || '').trim();
+    const out = this.panel.querySelector('[data-mp-uid-result]');
+    if (!q || q.length < 2) {
+      if (out) out.innerHTML = `<span style="color:#f87171;">Enter a valid UID or callsign (at least 2 chars).</span>`;
+      return;
+    }
+    if (this.ws?.readyState !== WebSocket.OPEN) {
+      this.ensureSocialConnection();
+      if (out) out.innerHTML = `<span style="color:#facc15;">Connecting to check real operators…</span>`;
+      this.pendingSocketActions.push(() => this.send({ type: 'friend-search', query: q }));
+      return;
+    }
+    this.send({ type: 'friend-search', query: q });
+  }
+
+  sendFriendRequest(targetUid) {
+    if (!targetUid) return;
+    this.send({ type: 'friend-request', targetUid });
+    this.status(`Friend request sent to ${targetUid}.`);
+  }
+
+  acceptFriendRequest(fromUid) {
+    if (!fromUid) return;
+    this.incomingFriendRequests = this.incomingFriendRequests.filter((r) => r.uid !== fromUid);
+    this.send({ type: 'friend-accept', fromUid });
+  }
+
+  declineFriendRequest(fromUid) {
+    this.incomingFriendRequests = this.incomingFriendRequests.filter((r) => r.uid !== fromUid);
+    this.g.menu?.onFriendsUpdated?.();
+  }
+
+  sendRoomChat(text) {
+    const clean = String(text || '').trim().slice(0, 240);
+    if (!clean) return;
+    this.send({ type: 'room-chat', text: clean, code: this.currentPrivateRoom?.code });
   }
 
   inviteFriend(name) {
@@ -258,10 +451,54 @@ export class Multiplayer {
     this.status(accept ? 'Joining your friend’s squad…' : 'Invite declined.');
   }
 
-  open() {
+  switchTab(tab = 'private') {
+    this.activeMpTab = tab === 'random' ? 'random' : 'private';
+    this.panel.querySelectorAll('[data-mp-tab]').forEach((b) => {
+      const on = b.dataset.mpTab === this.activeMpTab;
+      b.classList.toggle('on', on);
+      b.style.borderColor = on ? 'rgba(250,204,21,.65)' : 'rgba(255,255,255,.18)';
+    });
+    this.panel.querySelectorAll('[data-mp-pane]').forEach((pane) => {
+      pane.hidden = pane.dataset.mpPane !== this.activeMpTab;
+    });
+  }
+
+  open(tab = null) {
+    if (tab) this.switchTab(tab);
     this.panel.classList.add('open');
     this.launchButton?.setAttribute('aria-expanded', 'true');
     this.ensureSocialConnection();
+    this._syncPanelParty();
+  }
+
+  _syncPanelParty() {
+    const party = this.currentPrivateRoom || this.currentParty;
+    const privCodeEl = this.panel.querySelector('[data-mp-priv-code]');
+    if (privCodeEl) privCodeEl.textContent = this.currentPrivateRoom?.code || this.currentParty?.code || 'PRV-WAIT';
+    const membersEl = this.panel.querySelector('[data-mp-party-members]');
+    if (membersEl && party) {
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      membersEl.innerHTML = (party.members || []).map((mem) =>
+        `<div class="mp-player ${mem.isHost ? 'own' : 'online'}"><span><i></i>${esc(mem.name || 'OPERATOR')} ${mem.isHost ? '<b>HOST</b>' : ''}</span><small>${mem.ready !== false ? 'READY' : 'PREP'}</small></div>`
+      ).join('');
+    }
+    const deployBtn = this.panel.querySelector('[data-mp-party-deploy]');
+    if (deployBtn && party) {
+      const isHost = !party.hostId || party.hostId === this.id || party.hostId === 'LOCAL_HOST';
+      const titleEl = deployBtn.querySelector('b');
+      const tipEl = deployBtn.querySelector('[data-mp-party-tip]');
+      if (titleEl) titleEl.textContent = isHost ? `LAUNCH PRIVATE ROOM (${(party.members || []).length} IN ROOM)` : 'CONNECTED TO FRIEND ROOM';
+      if (tipEl) tipEl.textContent = isHost ? 'Share pre-generated code above, chat below, then click Launch' : 'Waiting for Room Host to launch the match';
+    }
+  }
+
+  randomMatch(mode = 'tdm') {
+    this.selectedMode = mode;
+    const mapKey = ['tdm', 'strike-squad', 'duel', 'ffa', 'gungame'].includes(mode) ? 'dockyard' : (this.g.selectedMap || 'ashfall');
+    this.isQuickMatch = true;
+    this.status(`Searching random online ${mode.toUpperCase()} match…`);
+    this.ensureSocialConnection();
+    this.send({ type: 'random-match', mode, mapKey, name: this.playerName });
   }
 
   close() {
@@ -294,7 +531,7 @@ export class Multiplayer {
     this.ws = socket;
     socket.onopen = () => {
       this.setPlayerName(this.panel.querySelector('[data-name]')?.value || this.playerName, false);
-      socket.send(JSON.stringify({ type: 'identify', name: this.playerName, credential: this.googleCredential, provider: this.identityProvider }));
+      socket.send(JSON.stringify({ type: 'identify', name: this.playerName, uid: this.playerUid, level: this.playerLevel, credential: this.googleCredential, provider: this.identityProvider }));
       onOpen?.();
       for (const action of this.pendingSocketActions.splice(0)) action();
     };
@@ -313,10 +550,11 @@ export class Multiplayer {
       this.id = m.id;
       this.panel.querySelector('[data-id]').textContent = `OPERATOR ID · ${this.id}`;
       this.renderRoster();
+      this._syncPanelParty();
     }
     if (m.type === 'joined') {
       this.room = m.room;
-      if (['airdrop', 'dockyard', 'ashfall'].includes(m.mapKey)) this.g.selectedMap = m.mapKey;
+      if (m.mapKey) this.g.selectedMap = m.mapKey;
       this.hostId = m.hostId;
       this.playerCount = m.count;
       this.team = m.team;
@@ -325,14 +563,17 @@ export class Multiplayer {
       this.panel.querySelector('[data-entry]').hidden = true;
       this.panel.querySelector('[data-lobby]').hidden = false;
       this.panel.querySelector('[data-active-room]').textContent = `${(m.mode || this.selectedMode).toUpperCase()} · SQUAD MATCH`;
-      this.renderLobby();
-      this.status('Your squad is deployed.');
       for (const p of m.roster || []) {
         this.makeAvatar(p.id, p.name, p.team);
-        this.ensureVoice(p.id, true);
+        if (this.mic && this.id < p.id) this.ensureVoice(p.id, true);
       }
-      // If player clicked quick match or auto-connect, drop directly into the action
-      if (this.isQuickMatch || !this.g.started) {
+      this.g.match?.syncRemoteActors?.();
+      this.renderLobby();
+      this.status('Your squad is deployed.');
+      // If quickMatch explicitly started a room without a separate party-match-start event, drop right in.
+      if (this.isQuickMatch && this._activeMatchRoom !== this.room) {
+        this.isQuickMatch = false;
+        this._activeMatchRoom = this.room;
         this.close();
         this.g.menu?.close();
         const mode = m.mode || this.selectedMode || 'tdm';
@@ -346,7 +587,8 @@ export class Multiplayer {
       this.playerCount = m.count;
       this.hostId = m.hostId;
       this.makeAvatar(m.id, m.name, m.team);
-      this.ensureVoice(m.id, true);
+      this.g.match?.syncRemoteActors?.();
+      if (this.mic && this.id < m.id) this.ensureVoice(m.id, true);
       this.renderLobby();
       this.status(`${m.name} joined the squad.`);
       this.g.hud.banner('OPERATOR DEPLOYED', `${m.name.toUpperCase()} HAS JOINED THE MATCH`, 2.5, m.team === this.team ? 'ally' : 'enemy');
@@ -354,21 +596,66 @@ export class Multiplayer {
     }
     if (m.type === 'peer-left') {
       this.remove(m.id);
+      this.g.match?.syncRemoteActors?.();
       this.playerCount = m.count;
       this.hostId = m.hostId;
       this.renderLobby();
       this.status('An operator disconnected.');
     }
     if (m.type === 'online-list') {
-      // The relay sends either plain callsign strings (older builds) or { name, room } objects (current build).
-      // Normalise to name strings here: every consumer (refreshFriends and the Menu home/friends lists) calls
-      // .toLowerCase() on each entry, so an object would throw "p.toLowerCase is not a function" and break the
-      // see-online / invite flow. Filtering also drops our own callsign and any empty entry.
-      this.onlinePlayers = (m.players || [])
-        .map((p) => (typeof p === 'string' ? p : p?.name))
+      this.onlineUsers = (m.players || []).map((p) => (typeof p === 'string' ? { name: p, uid: '' } : p)).filter((p) => p && (p.uid !== this.playerUid));
+      this.onlinePlayers = this.onlineUsers
+        .map((p) => p?.name)
         .filter((name) => name && String(name).toLowerCase() !== this.playerName.toLowerCase());
       this.panel.querySelector('[data-online-count]').textContent = this.onlinePlayers.length > 0 ? `${this.onlinePlayers.length} ONLINE` : 'NO PLAYERS ONLINE';
       this.refreshFriends();
+      this.g.menu?.onFriendsUpdated?.();
+    }
+    if (m.type === 'friend-search-result') {
+      this.lastSearchResult = m;
+      const out = this.panel.querySelector('[data-mp-uid-result]');
+      if (out) {
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        if (!m.results?.length) {
+          out.innerHTML = `<div style="color:#f87171;padding:6px 8px;border:1px solid rgba(248,113,113,.3);border-radius:4px;">NOT AVAILABLE — ${esc(m.message || 'No operator found for that UID.')}</div>`;
+        } else {
+          out.innerHTML = m.results.map((u) =>
+            `<div class="mp-player ${u.isOnline ? 'online' : 'offline'}"><span><i></i>${esc(u.name)} <small style="opacity:.7;">${esc(u.uid)}</small></span><small>${esc(u.statusLabel)}</small>${u.isOnline ? `<button type="button" data-mp-add-uid="${esc(u.uid)}">ADD FRIEND</button>` : ''}</div>`
+          ).join('');
+        }
+      }
+      this.g.menu?.onFriendSearchResult?.(m);
+    }
+    if (m.type === 'friend-request-received' && m.from) {
+      if (!this.incomingFriendRequests.some((r) => r.uid === m.from.uid)) {
+        this.incomingFriendRequests.push(m.from);
+      }
+      this.status(`Friend request from ${m.from.name} (${m.from.uid})`);
+      this.g.menu?.onFriendsUpdated?.();
+    }
+    if (m.type === 'friend-accepted' && m.friend) {
+      if (!this.realFriends.some((f) => f.uid === m.friend.uid)) {
+        this.realFriends.push({ uid: m.friend.uid, name: m.friend.name, level: m.friend.level || 1 });
+        this._saveRealFriends();
+      }
+      this.refreshFriends();
+      this.g.menu?.onFriendsUpdated?.();
+      this.status(`${m.friend.name} is now your friend!`);
+    }
+    if (m.type === 'friend-error') {
+      this.status(m.message);
+      this.g.menu?.setPartyError?.(m.message);
+    }
+    if (m.type === 'room-chat') {
+      this.roomChat.push({ from: m.from, uid: m.uid, text: m.text, ts: m.ts || Date.now() });
+      if (this.roomChat.length > 50) this.roomChat.shift();
+      const log = this.panel.querySelector('[data-mp-chat-log]');
+      if (log) {
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        log.innerHTML = this.roomChat.map((c) => `<div><b style="color:#facc15;">${esc(c.from)}:</b> ${esc(c.text)}</div>`).join('');
+        log.scrollTop = log.scrollHeight;
+      }
+      this.g.menu?.onPrivateChatUpdated?.(this.roomChat);
     }
     if (m.type === 'party-invitation') {
       const region = this.panel.querySelector('[data-incoming]');
@@ -385,13 +672,13 @@ export class Multiplayer {
       if (p && m.state) {
         // Keep a short timestamped history instead of only the newest target: remote players are rendered at
         // (clock - INTERP_DELAY), so a late or dropped packet does not teleport them. See _sampleRemote().
-        // The server stamps each packet (ts, epoch ms) so every client shares one timeline. If the relay is an
-        // older build without `ts`, fall back to the local receive time — interpolation still smooths the motion,
-        // it just cannot compensate for network delay.
         p.snapshots.push({ t: Date.now(), ts: m.ts ?? Date.now(), x: m.state.x, y: m.state.y, z: m.state.z, yaw: m.state.yaw });
         if (p.snapshots.length > 24) p.snapshots.shift();
         p.target.set(m.state.x, m.state.y, m.state.z);
         p.yaw = m.state.yaw;
+        p.proxy.alive = m.state.alive !== false;
+        p.proxy.crouch = m.state.crouch ? 1 : 0;
+        p.root.visible = p.proxy.alive;
       }
     }
     if (m.type === 'shot') this.receiveShot(m.id, m.team, m.shot);
@@ -429,9 +716,10 @@ export class Multiplayer {
     if (m.type === 'signal') this.signal(m.from, m.signal);
     if (m.type === 'party-update') {
       this.currentParty = m.party;
-      if (m.party.mode && ['br', 'strike'].includes(m.party.mode)) {
+      if (m.party.mode) {
         this.selectedMode = m.party.mode;
       }
+      this._syncPanelParty();
       this.g.lobby?.setPartyMembers(m.party.members);
       this.g.menu?.onPartyUpdated?.(m.party);
     }
@@ -446,6 +734,10 @@ export class Multiplayer {
       this.g.menu?.onPartyKicked?.(m.message);
     }
     if (m.type === 'party-match-start') {
+      if (this._activeMatchRoom === m.room && this.g.started) return;
+      this._activeMatchRoom = m.room;
+      this.room = m.room;
+      this.activeCustomSettings = m.customSettings || null;
       this.status(`DEPLOYING SQUAD MATCH: ${(m.mode || 'br').toUpperCase()}`);
       this.close();
       this.g.menu?.close();
@@ -453,6 +745,16 @@ export class Multiplayer {
       this.g.startMatch(m.mode || 'br', m.mapKey || 'ashfall');
       if (!this.g.input.touchActive) this.g.input.lock();
       this.g.hud?.banner('SQUAD DEPLOYED', 'ALL OPERATORS DROPPING INTO THE WARZONE', 3.5, 'ally');
+    }
+    if (m.type === 'private-created' || m.type === 'private-updated') {
+      this.currentPrivateRoom = m.room;
+      this._syncPanelParty();
+      this.status(`Private Room ${m.room?.code || ''} active (${m.room?.members?.length || 1} operators).`);
+      this.g.menu?.onPrivateRoomUpdated?.(m.room);
+    }
+    if (m.type === 'private-error') {
+      this.status(m.message);
+      this.g.menu?.setPartyError?.(m.message);
     }
     if (m.type === 'error') this.status(m.message);
   }
@@ -500,6 +802,20 @@ export class Multiplayer {
     this.send({ type: 'party-kick', targetId });
   }
 
+  createPrivateRoom(opts = {}) {
+    this.ensureSocialConnection();
+    this.send({ type: 'private-create', ...opts });
+  }
+
+  joinPrivateRoom(code, password = '') {
+    this.ensureSocialConnection();
+    this.send({ type: 'private-join', code: String(code || '').trim().toUpperCase(), password: String(password || '') });
+  }
+
+  startPrivateRoom(code) {
+    this.send({ type: 'private-start', code: String(code || this.currentPrivateRoom?.code || '').trim().toUpperCase() });
+  }
+
   leaveParty() {
     this.send({ type: 'party-leave' });
     this.currentParty = {
@@ -534,14 +850,58 @@ export class Multiplayer {
   }
 
   makeAvatar(id, name, team = 1) {
-    if (this.remote.has(id)) return;
+    if (this.remote.has(id)) {
+      const existing = this.remote.get(id);
+      existing.team = team;
+      existing.proxy.team = team;
+      existing.name = name;
+      existing.proxy.name = name;
+      return;
+    }
     const character = this.g.charTemplate.instance(team);
     const root = character.root;
-    const proxy = { position: new THREE.Vector3(), team, alive: true, health: 100, stats: { kills: 0, deaths: 0, assists: 0, score: 0 } };
+    const pos = new THREE.Vector3();
+    const proxy = {
+      id,
+      name,
+      isRemote: true,
+      position: pos,
+      velocity: new THREE.Vector3(),
+      crouch: 0,
+      team,
+      alive: true,
+      health: 200,
+      stats: { kills: 0, deaths: 0, assists: 0, score: 0 },
+      get center() { return new THREE.Vector3(pos.x, pos.y + 1.0, pos.z); },
+      get head() { return new THREE.Vector3(pos.x, pos.y + 1.62, pos.z); },
+    };
     this.g.renderer.scene.add(root);
     root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.g.materials.applyIndoor(m); });
     this.remote.set(id, { root, character, target: new THREE.Vector3(), yaw: 0, name, team, proxy, snapshots: [] });
     this.renderRoster();
+  }
+
+  /** Leaves the active match room while preserving the WebSocket & friend squad party for another match. */
+  leaveMatchRoom() {
+    if (!this.room && !this._activeMatchRoom) return;
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ type: 'leave-room' }));
+    }
+    for (const pc of this.peers.values()) {
+      pc._audioEl?.remove();
+      pc.close();
+    }
+    this.peers.clear();
+    this.room = '';
+    this._activeMatchRoom = '';
+    this.activeCustomSettings = null;
+    this.playerCount = 1;
+    this.panel.dataset.connected = 'false';
+    for (const id of [...this.remote.keys()]) this.remove(id);
+    this.panel.querySelector('[data-lobby]').hidden = true;
+    this.panel.querySelector('[data-entry]').hidden = false;
+    this.g.match?.syncRemoteActors?.();
+    this.status('Returned to squad lobby.');
   }
 
   renderRoster() {
@@ -592,6 +952,7 @@ export class Multiplayer {
       this.remote.delete(id);
     }
     const pc = this.peers.get(id);
+    pc?._audioEl?.remove();
     pc?.close();
     this.peers.delete(id);
     this.renderRoster();
@@ -604,6 +965,7 @@ export class Multiplayer {
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
           video: false,
         });
+        if (this.g.lobby) this.g.lobby.micActive = true;
 
         // Set up real-time audio volume analyser for visualizer
         try {
@@ -625,13 +987,18 @@ export class Multiplayer {
         this.send({ type: 'voice-ready' });
         for (const id of this.remote.keys()) this.ensureVoice(id, true);
         this.status('Microphone live. Talking to squad.');
-        this.g.hud.banner('VOICE COMMS ONLINE', 'MICROPHONE ACTIVE · KEY M TO MUTE', 2.5, 'ally');
-        this.g.audio.ui('click');
+        this.g.hud?.banner('VOICE COMMS ONLINE', 'MICROPHONE ACTIVE · KEY M TO MUTE', 2.5, 'ally');
+        this.g.audio?.ui?.('click');
+        return true;
       } else {
         this.mic.getTracks().forEach((t) => t.stop());
         this.mic = null;
         this.micAnalyser = null;
-        for (const pc of this.peers.values()) pc.close();
+        if (this.g.lobby) this.g.lobby.micActive = false;
+        for (const pc of this.peers.values()) {
+          pc._audioEl?.remove();
+          pc.close();
+        }
         this.peers.clear();
         this.panel.querySelectorAll('[data-voice]').forEach((b) => {
           b.textContent = 'ENABLE MIC';
@@ -639,35 +1006,43 @@ export class Multiplayer {
         });
         const meter = this.panel.querySelector('[data-meter]');
         if (meter) meter.style.width = '0%';
-        this.g.hud?.setVoiceIndicator(false);
+        this.g.hud?.setVoiceIndicator?.(false);
         this.status('Voice comms muted.');
-        this.g.hud.banner('VOICE MUTED', 'MICROPHONE DEACTIVATED', 2);
+        this.g.hud?.banner('VOICE MUTED', 'MICROPHONE DEACTIVATED', 2);
+        return false;
       }
     } catch {
+      if (this.g.lobby) this.g.lobby.micActive = false;
       this.status('Microphone permission unavailable or denied.');
-      // Simulated tactical comms feedback
-      this.g.hud.banner('RADIO COMMS', 'SQUAD RADIO ONLINE (SIMULATED)', 2.5, 'ally');
+      this.g.hud?.banner('MIC UNAVAILABLE', 'CHECK BROWSER MICROPHONE PERMISSION', 2.5, 'enemy');
+      return false;
     }
   }
 
   ensureVoice(id, renegotiate = false) {
-    if (!this.mic) return;
     let pc = this.peers.get(id);
     if (!pc) {
       pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
       this.peers.set(id, pc);
-      for (const t of this.mic.getTracks()) pc.addTrack(t, this.mic);
       pc.onicecandidate = (e) => {
         if (e.candidate) this.send({ type: 'signal', to: id, signal: { candidate: e.candidate } });
       };
       pc.ontrack = (e) => {
-        const a = new Audio();
-        a.srcObject = e.streams[0];
-        a.autoplay = true;
-        a.play().catch(() => {});
+        if (!pc._audioEl) {
+          const a = document.createElement('audio');
+          a.autoplay = true;
+          a.hidden = true;
+          document.body.appendChild(a);
+          pc._audioEl = a;
+        }
+        pc._audioEl.srcObject = e.streams[0];
+        pc._audioEl.play().catch(() => {});
       };
     }
-    if (renegotiate && this.id < id) this.offer(id, pc);
+    if (this.mic && pc.getSenders().length === 0) {
+      for (const t of this.mic.getTracks()) pc.addTrack(t, this.mic);
+    }
+    if (renegotiate && this.mic) this.offer(id, pc);
   }
 
   async offer(id, pc) {
@@ -700,7 +1075,14 @@ export class Multiplayer {
   }
 
   send(m) {
-    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
+    if (this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify(m));
+    } else if (m?.type !== 'state') {
+      this.pendingSocketActions.push(() => {
+        if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
+      });
+      this.ensureSocialConnection();
+    }
   }
 
   sendShot(origin, dir, near, far, range, team) {
@@ -760,7 +1142,7 @@ export class Multiplayer {
     if (this.last >= 1 / 30) {
       this.last = 0;
       const p = this.g.player.position;
-      this.send({ type: 'state', state: { x: p.x, y: p.y, z: p.z, yaw: this.g.player.yaw } });
+      this.send({ type: 'state', state: { x: p.x, y: p.y, z: p.z, yaw: this.g.player.yaw, alive: this.g.player.alive, crouch: this.g.player.crouch > 0.5 } });
     }
     for (const r of this.remote.values()) {
       // _sampleRemote() already interpolates between two snapshots, so the position is set directly. The old

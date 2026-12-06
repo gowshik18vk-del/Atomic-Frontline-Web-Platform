@@ -270,7 +270,7 @@ export class Player {
     else if (this.sprinting) maxSpeed = this.tacSprint ? MOVE.tacSprint : MOVE.sprint;
     else if (cmd.walk) maxSpeed = MOVE.slowWalk;
     else maxSpeed = MOVE.walk;
-    maxSpeed *= weaponMob;
+    maxSpeed *= weaponMob * (this.game.customRoomSettings?.speed || 1);
     if (cmd.aim && !this.sprinting) maxSpeed *= weapon?.adsMoveMult() ?? 0.55;
     // Moving backwards/strafing is a bit slower than forward.
     if (cmd.moveY < -0.1) maxSpeed *= 0.85;
@@ -353,7 +353,7 @@ export class Player {
     // Anti bunny-hop: repeated jumps lose height.
     if (this.time - this.lastJumpTime < 1) this.jumpChain = Math.min(this.jumpChain + 1, 3);
     else this.jumpChain = 0;
-    const h = MOVE.jumpHeight * Math.max(0.6, Math.pow(0.85, this.jumpChain)) * mult;
+    const h = MOVE.jumpHeight * Math.max(0.6, Math.pow(0.85, this.jumpChain)) * mult * (this.game.customRoomSettings?.jump || 1);
     this.velocity.y = Math.sqrt(2 * MOVE.gravity * h);
     this.grounded = false;
     this.lastJumpTime = this.time;

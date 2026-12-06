@@ -1,34 +1,46 @@
 import { defineConfig } from 'vite';
 
+const useExternalRelay = process.env.MULTIPLAYER_EXTERNAL === '1';
+const externalProxy = useExternalRelay
+  ? { '/multiplayer': { target: 'ws://127.0.0.1:8081', ws: true }, '/api': 'http://127.0.0.1:8081' }
+  : undefined;
+
 function multiplayerPlugin() {
+  if (useExternalRelay) return null;
   return {
     name: 'atomic-frontline-multiplayer',
     configureServer(server) {
       if (server.httpServer) {
-        import('./server/multiplayer.js').then(({ attachMultiplayer, handleApi }) => {
-          attachMultiplayer(server.httpServer);
-          server.middlewares.use((req, res, next) => {
-            if (req.url && req.url.startsWith('/api')) {
-              handleApi(req, res).catch(next);
-            } else {
-              next();
-            }
-          });
-        }).catch((err) => console.warn('[Multiplayer Plugin] Server hook warning:', err.message));
+        const modPromise = import('./server/multiplayer.js')
+          .then((mod) => {
+            mod.attachMultiplayer(server.httpServer);
+            return mod;
+          })
+          .catch((err) => { console.warn('[Multiplayer Plugin] Server hook warning:', err.message); return null; });
+        server.middlewares.use(async (req, res, next) => {
+          if (req.url && req.url.startsWith('/api')) {
+            const mod = await modPromise;
+            if (mod?.handleApi) return mod.handleApi(req, res).catch(next);
+          }
+          next();
+        });
       }
     },
     configurePreviewServer(server) {
       if (server.httpServer) {
-        import('./server/multiplayer.js').then(({ attachMultiplayer, handleApi }) => {
-          attachMultiplayer(server.httpServer);
-          server.middlewares.use((req, res, next) => {
-            if (req.url && req.url.startsWith('/api')) {
-              handleApi(req, res).catch(next);
-            } else {
-              next();
-            }
-          });
-        }).catch((err) => console.warn('[Multiplayer Plugin] Preview server hook warning:', err.message));
+        const modPromise = import('./server/multiplayer.js')
+          .then((mod) => {
+            mod.attachMultiplayer(server.httpServer);
+            return mod;
+          })
+          .catch((err) => { console.warn('[Multiplayer Plugin] Preview server hook warning:', err.message); return null; });
+        server.middlewares.use(async (req, res, next) => {
+          if (req.url && req.url.startsWith('/api')) {
+            const mod = await modPromise;
+            if (mod?.handleApi) return mod.handleApi(req, res).catch(next);
+          }
+          next();
+        });
       }
     }
   };
@@ -46,9 +58,9 @@ const VENDOR = [
 
 export default defineConfig({
   base: './',
-  plugins: [multiplayerPlugin()],
-  server: { host: '0.0.0.0', strictPort: true, port: 5173, proxy: { '/multiplayer': { target: 'ws://127.0.0.1:8081', ws: true }, '/api': 'http://127.0.0.1:8081' }, hmr: process.env.NO_HMR ? false : true, watch: process.env.NO_HMR ? { ignored: ['**/*'] } : undefined },
-  preview: { host: '0.0.0.0', port: 5173, strictPort: true, allowedHosts: true, proxy: { '/multiplayer': { target: 'ws://127.0.0.1:8081', ws: true }, '/api': 'http://127.0.0.1:8081' } },
+  plugins: [multiplayerPlugin()].filter(Boolean),
+  server: { host: '0.0.0.0', strictPort: true, port: 5173, ...(externalProxy ? { proxy: externalProxy } : {}), hmr: process.env.NO_HMR ? false : true, watch: process.env.NO_HMR ? { ignored: ['**/*'] } : undefined },
+  preview: { host: '0.0.0.0', port: 5173, strictPort: true, allowedHosts: true, ...(externalProxy ? { proxy: externalProxy } : {}) },
   build: {
     target: 'es2022', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0,
     rollupOptions: {

@@ -78,6 +78,8 @@ export class Bot {
     this.aimErrTimer = 0;
     this.trackTime = 0;
     this.burstCount = 0;
+    this._lodAcc = 0;
+    this._animAcc = 0;
     this.burstPause = 0;
     this.suppression = 0;
     this.lastHitTime = -9;
@@ -201,19 +203,26 @@ export class Bot {
       if (g.mode.teams && a.team === this.team) continue;
       // Never perceive or shoot operators who are still inside the C-130 or parachuting
       if ((a.brState && a.brState !== 'on-foot') || (a.deploymentState && a.deploymentState !== 'on-foot')) continue;
-      const toA = a.center.sub(eye);
-      const dist = toA.length();
-      if (dist > 95) continue;
-      toA.divideScalar(Math.max(1e-4, dist));
-      const flat = Math.hypot(toA.x, toA.z) > 1e-4 ? _f.set(toA.x, 0, toA.z).normalize() : fwd;
+      // Fast squared-distance reject before allocating a.center / a.head
+      const dx = a.position.x - eye.x;
+      const dz = a.position.z - eye.z;
+      const dy = (a.position.y + (a.crouch > 0.5 ? 0.8 : 1.0)) - eye.y;
+      const distSq = dx * dx + dy * dy + dz * dz;
+      if (distSq > 95 * 95) continue;
+      const dist = Math.sqrt(distSq);
+      const invD = 1 / Math.max(1e-4, dist);
+      _v.set(dx * invD, dy * invD, dz * invD);
+      const flat = Math.hypot(_v.x, _v.z) > 1e-4 ? _f.set(_v.x, 0, _v.z).normalize() : fwd;
       const cosA = flat.dot(fwd);
       const inFov = cosA > Math.cos(52 * DEG);
       const inPeriph = cosA > Math.cos(78 * DEG) && dist < 35;
       let rec = this.memory.get(a);
       let visible = false;
       if (inFov || inPeriph || dist < 3) {
-        visible = g.physics.lineOfSight(eye, a.head) || g.physics.lineOfSight(eye, a.center);
-        if (visible && dist > 14 && veg?.isFoliageBlocked?.(eye, a.center)) visible = false;
+        const aHead = a.head;
+        const aCenter = a.center;
+        visible = g.physics.lineOfSight(eye, aHead) || g.physics.lineOfSight(eye, aCenter);
+        if (visible && dist > 14 && dist <= 70 && veg?.isFoliageBlocked?.(eye, aCenter)) visible = false;
       }
       if (visible) {
         if (!rec) { rec = this._newRec(a.position); this.memory.set(a, rec); }
@@ -294,14 +303,38 @@ export class Bot {
 
   // ---------------- Decision making ----------------
   selectTarget() {
+    const g = this.game;
+    const isBR = !!g.mode.battleRoyale;
+    const curRec = this.target && this.target.alive ? this.memory.get(this.target) : null;
+    const committedToVisibleNpc = !!(isBR && this.target && this.target !== g.player && !this.target.isRemote && curRec?.visible && curRec.spotted);
     let best = null, bestScore = -Infinity;
     for (const [a, rec] of this.memory) {
       if (!a.alive) continue;
+      if ((a.brState && a.brState !== 'on-foot') || (a.deploymentState && a.deploymentState !== 'on-foot')) continue;
       const d = a.position.distanceTo(this.position);
+      const isHuman = (a === g.player || a.isPlayer || a.isRemote);
+      const hurtRecently = this.lastAttacker === a && (g.time - this.lastHitTime < 4.5);
+
+      // In Battle Royale, keep bots fighting other NPCs cleanly instead of dogpiling the player:
+      // cap simultaneous mid/long-range attackers on any human player to 2 unless close (<14m) or directly provoked.
+      if (isBR && isHuman && d > 14 && !hurtRecently) {
+        let focusingThisHuman = 0;
+        for (const ob of g.bots) {
+          if (ob !== this && ob.alive && ob.target === a) focusingThisHuman++;
+        }
+        if ((this.target !== a && focusingThisHuman >= 2) || (this.target === a && focusingThisHuman >= 3)) {
+          continue;
+        }
+      }
+
       let s = -d * 0.05;
       if (rec.visible && rec.spotted) s += 10;
-      if (this.lastAttacker === a) s += 2;
-      s -= (this.game.time - rec.lastTime) * 0.5;
+      if (a === this.target && curRec?.visible && curRec.spotted) s += committedToVisibleNpc ? 7.5 : 2.5;
+      if (hurtRecently) s += 4.5;
+      else if (this.lastAttacker === a) s += 2;
+      // Keep active NPC-vs-NPC duels locked unless a threat is point-blank or attacking us
+      if (committedToVisibleNpc && isHuman && d > 15 && !hurtRecently) s -= 6;
+      s -= (g.time - rec.lastTime) * 0.5;
       if (a.health < 50) s += 1;
       if (s > bestScore) { bestScore = s; best = a; }
     }
@@ -377,16 +410,19 @@ export class Bot {
     this.time += dt;
     if (this.corpse) { this.corpse.update(dt, CORPSE); if (!this.corpse.root.visible) this.corpse = null; }
     const _g = this.game;
-    if (!this.spareModel && this.model && (this.health < this.maxHealth || (_g.frame % 29) === (_g.bots.indexOf(this) % 29))) {
+    const px = _g.player?.position?.x ?? 0, pz = _g.player?.position?.z ?? 0;
+    const dxp = this.position.x - px, dzp = this.position.z - pz;
+    const pDistSq = dxp * dxp + dzp * dzp;
+    if (!this.spareModel && this.model && (this.health < this.maxHealth || (pDistSq < 180 * 180 && (_g.frame % 29) === (_g.bots.indexOf(this) % 29)))) {
       // Second body for corpse hand-off (staggered 1 bot/frame off the frame-1 hot path).
       this.spareModel = this.model.tpl.instance(this.team);
       this.spareModel.root.visible = false;
       this.model.root.parent?.add(this.spareModel.root);
       this.spareModel.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.game.materials?.applyIndoor?.(m); });
     }
-    if (!this.alive) { this.model?.update(dt, this); return; }
+    if (!this.alive) { if (pDistSq < 165 * 165) this.model?.update(dt, this); return; }
     if (this.brState && this.brState !== 'on-foot') {
-      if (this.model?.root?.visible) this.model.update(dt, this);
+      if (this.model?.root?.visible && pDistSq < 600 * 600) this.model.update(dt, this);
       return;
     }
     if (this.game.mode.clashSquad && this.game.match.clashPhase !== 'live') {
@@ -394,11 +430,25 @@ export class Bot {
       this.model?.update(dt, this);
       return;
     }
+    // Distance-tiered AI tick LOD on large maps when idle/distant from human player
+    if (this.game.mode.battleRoyale && !this.target && pDistSq > 180 * 180) {
+      this._lodAcc += dt;
+      const stepPeriod = pDistSq > 420 * 420 ? 0.36 : 0.16;
+      if (this._lodAcc < stepPeriod) {
+        if (this.model?.root) this.model.root.position.copy(this.position);
+        return;
+      }
+      dt = Math.min(this._lodAcc, 0.4);
+      this._lodAcc = 0;
+    } else {
+      this._lodAcc = 0;
+    }
     if (this.spawnProtect > 0) this.spawnProtect -= dt;
     this.suppression = Math.max(0, this.suppression - dt * 0.4);
 
+    const perceivePeriod = pDistSq > 260 * 260 ? 0.28 : 0.12;
     this.perceiveTimer -= dt;
-    if (this.perceiveTimer <= 0) { this.perceive(0.12 - this.perceiveTimer); this.perceiveTimer = 0.12; } // ~8 Hz, staggered by the random initial phase
+    if (this.perceiveTimer <= 0) { this.perceive(perceivePeriod - this.perceiveTimer); this.perceiveTimer = perceivePeriod; } // ~8 Hz near, ~3.5 Hz far
     this.thinkTimer -= dt;
     if (this.thinkTimer <= 0) { this.think(); this.thinkTimer = 0.4 + Math.random() * 0.2; }
     this.goalTimer += dt;
@@ -644,7 +694,12 @@ export class Bot {
         if (d < 30) g.audio.footstep(this.position.clone().setY(this.position.y + 0.1), g.level.surfaceAt?.(this.position) ?? 'concrete', sp > 4 ? 0.9 : 0.5);
       }
     }
-    this.model?.update(dt, this);
+    if (pDistSq <= 170 * 170) {
+      this.model?.update(dt, this);
+    } else if (this.model?.root) {
+      this.model.root.position.copy(this.position);
+      this.model.root.rotation.y = this.yaw;
+    }
   }
 
   _aimPoint(rec) {

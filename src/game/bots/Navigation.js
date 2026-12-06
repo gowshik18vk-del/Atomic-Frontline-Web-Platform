@@ -206,6 +206,8 @@ class TerrainAgent {
     this._rayDir = new THREE.Vector3();
     this._rayOrig = new THREE.Vector3();
     this._steerFlip = Math.random() < 0.5 ? 1 : -1;
+    this._avoidTimer = Math.random() * 0.12;
+    this._avoiding = false;
   }
 
   position() { return { x: this._pos.x, y: this._pos.y, z: this._pos.z }; }
@@ -242,17 +244,24 @@ class TerrainAgent {
       wantX *= this.maxSpeed / sp;
       wantZ *= this.maxSpeed / sp;
     }
-    // Obstacle avoidance raycast ahead at chest height
+    // Obstacle avoidance raycast ahead at chest height (~8 Hz instead of every frame)
+    this._avoidTimer -= dt;
     if (sp > 0.3 && this.level.game?.physics) {
-      this._rayOrig.set(this._pos.x, this._pos.y + 1.0, this._pos.z);
-      this._rayDir.set(wantX / sp, 0, wantZ / sp);
-      const hit = this.level.game.physics.raycast(this._rayOrig, this._rayDir, 1.8, 1);
-      if (hit && Math.abs(hit.normal.y) < 0.5) {
-        const sx = -this._rayDir.z * this._steerFlip;
-        const sz = this._rayDir.x * this._steerFlip;
+      if (this._avoidTimer <= 0) {
+        this._avoidTimer = 0.12;
+        this._rayOrig.set(this._pos.x, this._pos.y + 1.0, this._pos.z);
+        this._rayDir.set(wantX / sp, 0, wantZ / sp);
+        const hit = this.level.game.physics.raycast(this._rayOrig, this._rayDir, 1.8, 1);
+        this._avoiding = !!(hit && Math.abs(hit.normal.y) < 0.5);
+      }
+      if (this._avoiding) {
+        const sx = -(wantZ / sp) * this._steerFlip;
+        const sz = (wantX / sp) * this._steerFlip;
         wantX = sx * this.maxSpeed * 0.85;
         wantZ = sz * this.maxSpeed * 0.85;
       }
+    } else {
+      this._avoiding = false;
     }
 
     const k = 1 - Math.exp(-9 * dt);

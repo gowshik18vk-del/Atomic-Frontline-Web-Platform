@@ -84,35 +84,42 @@ export class Match {
     g.bots.length = 0;
     g.actors.length = 0;
     g.actors.push(g.player);
-    g.player.team = (def.battleRoyale || def.clashSquad) ? 0 : (g.multiplayer?.room ? (g.multiplayer.team ?? 0) : 0);
+    g.customRoomSettings = g.multiplayer?.activeCustomSettings || null;
+    if (g.customRoomSettings?.hp) {
+      g.player.maxHealth = g.customRoomSettings.hp;
+      g.player.health = g.customRoomSettings.hp;
+    } else {
+      g.player.maxHealth = 200;
+    }
+    g.player.team = def.battleRoyale ? 0 : (g.multiplayer?.room ? (g.multiplayer.team ?? 0) : 0);
     g.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     g.matchRuby = 0;
     this.brRespawnsLeft = def.battleRoyale ? 1 : 0;
     this._brRedeployPending = false;
+    this.syncRemoteActors();
     g.hud.setBRStats?.(def.battleRoyale ? def.players : null, 0);
     // Recompute skin perks after matchmaking status is known; powers are offline-only.
     for (const weapon of g.inventory || []) weapon.setLoadout(weapon.loadout);
     const count = g.settings.botCount;
-    // A live party match already has real operators on the relay. Remote players live in
-    // `multiplayer.remote`, NOT in `game.actors`, so filling the lobby with bots would (a) blow the
-    // roster limit and (b) decide the match from bots alone while the party members are spectators.
-    const online = !!g.multiplayer?.room && g.multiplayer.peers.size > 0;
+    const online = !!g.multiplayer?.room && (g.multiplayer.remote.size > 0 || (g.multiplayer.playerCount ?? 1) > 1);
+    const hasHumanEnemies = !!online && [...g.multiplayer.remote.values()].some((r) => r.team !== g.player.team);
+    const onlineAllies = online ? [...g.multiplayer.remote.values()].filter((r) => r.team === g.player.team).length : 0;
     if (def.key === 'duel') {
-      // 1 vs 1 Duel: exactly 1 rival opponent
-      if (!online) {
-        const rival = g.addBot(1);
+      // 1 vs 1 Duel: spawn a rival bot unless a live human opponent is on the other team
+      if (!hasHumanEnemies) {
+        const rival = g.addBot(g.player.team === 0 ? 1 : 0);
         if (rival) rival.name = g.lobby?.squadmateName || 'RIVAL OPERATOR';
       }
-    } else if (def.battleRoyale && !online) {
-      // Bot-only BR: 30 combatants total, with the selected human team filled by bots.
-      // Remaining operators are grouped into complete teams where possible; the last squad may be short.
-      const teamSize = def.teamSize;
+    } else if (def.battleRoyale) {
+      // Battle Royale (Solo OR Co-op Squad vs Bots): always drop rival BR NPCs from the C-130!
+      const teamSize = Math.max(def.teamSize, 1 + onlineAllies);
       const assignments = [];
       if (teamSize === 1) {
         for (let i = 1; i < def.players; i++) assignments.push(i);
       } else {
-        let team = 0, inTeam = 1;
-        while (assignments.length < def.players - 1) {
+        let team = 0, inTeam = 1 + onlineAllies;
+        if (inTeam >= teamSize) { team = 1; inTeam = 0; }
+        while (assignments.length < Math.max(2, def.players - (1 + onlineAllies))) {
           assignments.push(team);
           inTeam++;
           if (inTeam >= teamSize) { team++; inTeam = 0; }
@@ -120,20 +127,22 @@ export class Match {
       }
       for (const botTeam of assignments) g.addBot(botTeam);
       g.hud.setBRStats?.(g.actors.length, 0);
-    } else if (def.clashSquad && !online) {
-      for (let i = 0; i < 3; i++) g.addBot(0);
+    } else if (def.clashSquad && !hasHumanEnemies) {
+      const needAllies = Math.max(0, 3 - onlineAllies);
+      for (let i = 0; i < needAllies; i++) g.addBot(0);
       for (let i = 0; i < 4; i++) g.addBot(1);
-    } else if (def.teams && !online) {
+    } else if (def.teams && !hasHumanEnemies) {
       const per = Math.max(1, Math.min(8, count));
-      for (let i = 0; i < per - 1; i++) g.addBot(0);
+      const needAllies = Math.max(0, per - 1 - onlineAllies);
+      for (let i = 0; i < needAllies; i++) g.addBot(0);
       for (let i = 0; i < per; i++) g.addBot(1);
     } else if (!def.teams && !online) {
       for (let i = 0; i < Math.max(1, count + 1); i++) g.addBot(10 + i); // unique teams
     }
     if (def.battleRoyale) {
-      // Battle Royale: ALL operators (player + bots) start unarmed aboard the C-130 flight!
+      // Battle Royale: ALL operators (player + squadmates + bots) start unarmed aboard the C-130 flight!
       g.spawnPlayer();
-      if (!online) g.airdrop?.prepareBotDrops?.(g.bots);
+      g.airdrop?.prepareBotDrops?.(g.bots);
     } else {
       for (const b of g.bots) g.spawnBot(b);
       g.spawnPlayer();
@@ -161,6 +170,19 @@ export class Match {
     g.hud.reset?.();
     g.hud.banner(def.name, def.battleRoyale ? `${g.actors.length} OPERATORS · C-130 AIRDROP · LOOT WEAPONS IN MAP` : def.clashSquad ? '4V4 · ROUND 1 · BUY PHASE' : def.teams ? `${g.bots.filter((b) => b.team === 1).length}v${g.bots.filter((b) => b.team === 1).length} · FIRST TO ${def.scoreLimit} KILLS` : `FIRST TO ${def.scoreLimit} KILLS · EVERY OPERATOR FOR THEMSELVES`, 3.5);
     if (def.clashSquad) g.hud.setClashShop?.(true, this.clashCoins, this.clashTimer, this.clashRound, mode.score);
+  }
+
+  syncRemoteActors() {
+    const g = this.game;
+    if (!g.actors) return;
+    for (let i = g.actors.length - 1; i >= 0; i--) {
+      if (g.actors[i]?.isRemote) g.actors.splice(i, 1);
+    }
+    if (!g.multiplayer?.remote) return;
+    for (const r of g.multiplayer.remote.values()) {
+      r.proxy.team = r.team;
+      g.actors.push(r.proxy);
+    }
   }
 
   update(dt) {

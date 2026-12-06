@@ -1,5 +1,30 @@
 import * as THREE from 'three';
 
+// Crates only despawn when the PLAYER loots them, but bots fight each other too: every kill adds a
+// crate built from 8 fresh geometries plus a permanent rigid body, and nothing ever removes it. A
+// 30-operator match therefore accreted hundreds of crates -> hundreds of extra draw calls, shadow
+// casters and physics colliders, and the frame rate decayed the longer the match ran (measured:
+// 58 -> 43 fps in 2 minutes, +67 GPU geometries). Give unlooted crates the same lifecycle ground
+// loot has everywhere else in the genre: a generous lifetime, a hard cap, and a shrink-out.
+const MAX_CRATES = 16;          // hard cap; the oldest far-from-player crate is recycled beyond this
+const CRATE_LIFETIME_S = 90;    // unlooted crates despawn after 90 s
+const DESPAWN_SHRINK_S = 1.2;   // visual shrink-out so removal never pops
+
+// Every crate is identical, so share ONE set of geometries for all of them. Building them per crate
+// cost ~8 GPU geometries per kill and was the single largest leak in long matches.
+const CRATE_GEO = {
+  body: new THREE.BoxGeometry(0.82, 0.42, 0.58),
+  stripe: new THREE.BoxGeometry(0.84, 0.08, 0.08),
+  lid: new THREE.BoxGeometry(0.84, 0.1, 0.6),
+  latch: new THREE.BoxGeometry(0.08, 0.12, 0.08),
+};
+const BEACON_GEO = (() => {
+  const g = new THREE.CylinderGeometry(0.06, 0.22, 6.0, 12, 1, true);
+  g.translate(0, 3.0, 0);
+  return g;
+})();
+const HALO_GEO = new THREE.RingGeometry(0.5, 0.8, 24);
+
 export class LootDrops {
   constructor(game) {
     this.game = game;
@@ -22,7 +47,7 @@ export class LootDrops {
     root.name = 'EnemySupplyCrate';
 
     // Base chest
-    const body = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.42, 0.58), this.materials.shell);
+    const body = new THREE.Mesh(CRATE_GEO.body, this.materials.shell);
     body.position.y = 0.21;
     body.castShadow = true;
     body.receiveShadow = true;
@@ -30,7 +55,7 @@ export class LootDrops {
 
     // Decorative hazard bands
     for (const z of [-0.22, 0.22]) {
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.08, 0.08), this.materials.band);
+      const stripe = new THREE.Mesh(CRATE_GEO.stripe, this.materials.band);
       stripe.position.set(0, 0.25, z);
       root.add(stripe);
     }
@@ -38,27 +63,25 @@ export class LootDrops {
     // Hinged Lid group
     const lidGroup = new THREE.Group();
     lidGroup.position.set(0, 0.42, -0.28); // Pivot at back edge
-    const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.1, 0.6), this.materials.lid);
+    const lidMesh = new THREE.Mesh(CRATE_GEO.lid, this.materials.lid);
     lidMesh.position.set(0, 0.05, 0.28);
     lidMesh.castShadow = true;
     lidGroup.add(lidMesh);
 
     // Gold latches on lid
     for (const x of [-0.32, 0.32]) {
-      const latch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.08), this.materials.trim);
+      const latch = new THREE.Mesh(CRATE_GEO.latch, this.materials.trim);
       latch.position.set(x, 0.04, 0.58);
       lidGroup.add(latch);
     }
     root.add(lidGroup);
 
     // Vertical beacon light pillar
-    const beaconGeo = new THREE.CylinderGeometry(0.06, 0.22, 6.0, 12, 1, true);
-    beaconGeo.translate(0, 3.0, 0);
-    const beacon = new THREE.Mesh(beaconGeo, this.materials.beacon);
+    const beacon = new THREE.Mesh(BEACON_GEO, this.materials.beacon);
     root.add(beacon);
 
     // Ground pulse halo
-    const halo = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.8, 24), this.materials.halo);
+    const halo = new THREE.Mesh(HALO_GEO, this.materials.halo);
     halo.rotation.x = -Math.PI / 2;
     halo.position.y = 0.03;
     root.add(halo);
@@ -99,18 +122,48 @@ export class LootDrops {
     };
 
     this.crates.push(crateObj);
+
+    // Hard cap: recycle the oldest crates first, but never one the player has a loot drawer open on,
+    // and prefer ones far away so a crate the player is walking towards is not yanked away.
+    while (this.crates.length > MAX_CRATES) {
+      let victim = -1, fallback = -1;
+      for (let i = 0; i < this.crates.length; i++) {
+        const c = this.crates[i];
+        if (c === this.activeCrate) continue;
+        if (fallback === -1) fallback = i;
+        if (c.root.position.distanceTo(this.game.player.position) > 15) { victim = i; break; }
+      }
+      if (victim === -1) victim = fallback;
+      if (victim === -1) break; // every remaining crate is open in the loot drawer (cannot happen at cap 24)
+      this.remove(this.crates[victim]);
+    }
     return crateObj;
   }
 
   update(dt, player, interact) {
     let nearest = null, nearestDist = 2.6;
-    for (const crate of this.crates) {
+    for (let i = this.crates.length - 1; i >= 0; i--) {
+      const crate = this.crates[i];
       const dist = crate.root.position.distanceTo(player.position);
       // Skip emptied crates: they linger 15 s after looting, and selecting one as "nearest" blocked the prompt /
       // interact for a full crate just behind it.
       if (!crate.empty && dist < nearestDist) {
         nearest = crate;
         nearestDist = dist;
+      }
+
+      // Unlooted crates despawn after their lifetime (shrink-out so it never pops). The crate with an
+      // open loot drawer is exempt: the player is actively using it and looting restarts nothing.
+      const age = this.game.time - crate.born;
+      const remain = CRATE_LIFETIME_S - age;
+      if (crate !== this.activeCrate && remain <= 0) {
+        this.remove(crate);
+        continue;
+      }
+      if (crate !== this.activeCrate && remain < DESPAWN_SHRINK_S) {
+        crate.root.scale.setScalar(Math.max(0.02, remain / DESPAWN_SHRINK_S));
+      } else if (crate.root.scale.x < 1) {
+        crate.root.scale.setScalar(1); // drawer opened mid-shrink: put the crate back to full size
       }
 
       crate.phase += dt * 2.2;
@@ -260,9 +313,9 @@ export class LootDrops {
     if (crate.link) this.game.physics.removeDynamic(crate.link);
     if (crate.root) {
       this.game.renderer.scene.remove(crate.root);
-      // Every crate builds its own geometries; scene.remove does not free GPU buffers. Dispose them so long BR
-      // sessions don't leak ~8 geometries per kill. Materials are shared across crates and must NOT be disposed.
-      crate.root.traverse((o) => { o.geometry?.dispose?.(); });
+      // NOTE: do NOT dispose geometries here. Every crate now shares the module-level CRATE_GEO set
+      // (identical for all crates), so disposing one crate's geometry would corrupt every other crate
+      // still in the scene. Materials were always shared and must not be disposed either.
     }
   }
 

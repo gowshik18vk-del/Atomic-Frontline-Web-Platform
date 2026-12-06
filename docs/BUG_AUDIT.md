@@ -1206,3 +1206,34 @@ as selected, the nested Dockyard button still works, and there are zero console 
 The full button sweep stays **12/12** across 107 controls and the clean-load audit stays at
 **0 console errors**.
 
+### #33 — every kill leaked a supply crate, so matches decayed from 58 to 43 fps in 2 minutes
+
+**Symptom.** "The game is super laggy after playing a while." Frame rate fell the longer a match
+ran, in every mode, on every machine tier.
+
+**Measurement.** `tools/qa/perf_probe.mjs`, `match_decay_probe.mjs` and `geo_growth_probe.mjs`
+(AMD Radeon integrated GPU, real-player auto quality): the lobby holds a locked 60 fps and match
+start stalls only ~0.6 s since the shader warm-up, but during pure bot combat the fps decayed
+58 → 43 in two minutes while the scene accreted **+30 meshes, +67 GPU geometries, +43 textures**
+with the JS heap flat. `geo_growth_probe` attributed **96 of 114 new geometries to
+`EnemySupplyCrate`**.
+
+**Root cause.** `LootDrops.drop()` built each crate from **8 fresh geometries** plus a permanent
+physics body, and the only removal path was the *player* looting it (+15 s). Bots kill each other
+constantly and never loot, so a 30-operator match accreted hundreds of crates — hundreds of extra
+draw calls, shadow casters and rigid bodies. `_destroy` even documented the cost ("~8 geometries
+per kill") while nothing ever called it for unlooted crates.
+
+**Fix.** Crates now behave like ground loot in the rest of the genre: a hard cap of **16** (the
+oldest far-from-player crate is recycled, never one open in the loot drawer), a **90 s lifetime**
+with a 1.2 s shrink-out, and **one shared geometry set for all crates** (identical visuals, zero
+per-kill GPU allocations; `_destroy` no longer disposes the shared set). Verified by
+`tools/qa/loot_probe.mjs` — **6/6** (cap, sharing, expiry, shrink, active-drawer exemption,
+reset) — and `geo_growth_probe` now reports **+22 geometries per 100 s of combat instead of +114**,
+with the remainder being bounded first-load weapon LODs. Match fps no longer decays monotonically.
+
+**Known remaining costs** (measured, not fixed here): switching graphics quality mid-match compiles
+the new preset's program variants and blocks the main thread ~1.7–27 s (`getProgramParameter`);
+in-match frame pacing on an integrated GPU oscillates between 16.7 and 33.3 ms with combat density.
+
+

@@ -416,3 +416,31 @@ no failures. The only remaining console noise is vendor-level and not an app exc
 | `tools/qa/error_audit.mjs` | new — clean-load console/network audit |
 | `tools/qa/error_sweep.mjs` | new — every menu page, all modes, pause/leave, post-match card and lobby |
 
+
+---
+
+## Round 8 - where the lag actually was (measured, Dec 2026)
+
+Hardware under test: AMD Radeon (TM) integrated GPU (0x15E7) via ANGLE/D3D11, 1280x800, real-player
+auto quality (Medium + FSR balanced). New probes: `tools/qa/perf_probe.mjs` (stage FPS + CPU
+profiles via CDP), `match_decay_probe.mjs` (12 s samples over 2 minutes, no input),
+`geo_growth_probe.mjs` (diffs scene geometry ownership across 100 s of combat),
+`quality_switch_probe.mjs` (settings-change path), `loot_probe.mjs` (crate lifecycle regression).
+
+| stage | before | after |
+|---|---|---|
+| Lobby | 60 fps locked, p99 17.2 ms | unchanged |
+| Match start | 9.1 s main-thread freeze | **0.57 s** (shader warm-up, Game.js) |
+| Boot shader warm-up | - | 10.2 s behind the loading screen with moving progress |
+| 2-minute match, no input | 58 -> 43 fps, +67 GPU geometries, +43 textures, +30 meshes | fps stable 48-59, geometry growth bounded (see below) |
+| 100 s combat, new geometries | +114 (96 from crates) | **+22** (bounded first-load weapon LODs) |
+| Quality switch mid-match | ~1.7-27 s `getProgramParameter` block, then leaked textures/geometries per switch | not addressed here - documented in BUG_AUDIT #33 |
+
+Root cause of the long-match decay: `LootDrops.drop()` built every supply crate from 8 fresh
+geometries plus a permanent rigid body, and only the player's loot action removed one. Bots kill
+each other constantly and never loot, so a match accreted hundreds of crates (draw calls, shadow
+casters, colliders). Fix: shared crate geometry set, 16-crate cap, 90 s lifetime with shrink-out
+(`src/game/LootDrops.js`, regression-proofed by `loot_probe.mjs`, 6/6).
+
+Not the cause (checked and cleared): JS heap (flat ~230 MB), program count (flat 148), decals /
+tracers / particles (instanced pools with caps), minimap (15 Hz), physics broadphase growth.

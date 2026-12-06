@@ -1050,7 +1050,7 @@ moved from `(93, 0)` to `(76, −28)` relative to a corridor start of `(23, −8
 
 | Suite | Result |
 |---|---|
-| `tools/qa/check_conflict_markers.mjs` | **PASS** — 0 markers in 231 tracked source files |
+| `tools/qa/check_conflict_markers.mjs` | **PASS** — 0 markers in 249 tracked source files |
 | `tools/qa/undefined_refs_test.mjs` | **PASS** — no unresolved identifiers in 77 files (src/, functions/, server/) |
 | `tools/qa/airdrop_test.mjs` | **16/16 pass** on `fix/airdrop-insertion-rewrite` (**9 of 16 fail** against the published build `f6069e9`) |
 | `tools/qa/flight_probe.mjs` | **15/15 pass** on `fix/airdrop-insertion-rewrite` and **15/15 pass** against the published build `f6069e9` (the two checks it used to fail were a probe artifact, see #39) |
@@ -1071,15 +1071,20 @@ resolved to the working implementation), not just against the local branch.
 
 ### End-to-end proof from a fresh clone of GitHub
 
-The published branch was cloned from scratch into a clean directory, built and booted:
+The published branch was cloned from scratch into a clean directory, installed, built and booted:
 
 ```
-git clone --depth 1 https://github.com/gowshik18vk-del/Atomic-Frontline.git   -> f6069e9
-node tools/qa/check_conflict_markers.mjs   -> PASS (0 markers in 248 files)
+git clone --depth 1 https://github.com/gowshik18vk-del/Atomic-Frontline.git   -> 0b561c8
+npm ci                                                        -> clean
+node tools/qa/check_conflict_markers.mjs   -> PASS (0 markers in 249 files)
 node tools/qa/undefined_refs_test.mjs       -> PASS (no unresolved identifiers)
-vite build                                  -> clean, 4.0s
+vite build                                  -> clean
 node tools/qa/clone_boot_test.mjs           -> CLONE BOOT TEST PASS
+node tools/qa/airdrop_test.mjs              -> ALL AIRDROP TESTS PASS (16/16)
 ```
+
+The insertion probe is the important line here: the published `main` now passes **all 16 checks**
+from a clean clone, while the build it replaces (`f6069e9`) failed 9 of them.
 
 `clone_boot_test.mjs` drives the cloned build in headless Chrome and asserts the whole chain:
 

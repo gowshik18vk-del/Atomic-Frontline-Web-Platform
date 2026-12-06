@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp } from '../core/MathUtil.js';
 import { G } from '../core/Physics.js';
+import { simplifiedGeometry } from '../render/Lod.js';
 
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -9,12 +10,13 @@ const _q1 = new THREE.Quaternion();
 const _invQ = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
 
-/** Helper to normalize & center any Poly Haven cached prop onto an oriented mesh group. */
-function buildNormalizedProp(propData, targetSize, axisAlign = null, matOverride = null) {
+/** Helper to normalize, decimate for runtime FPS, and center any Poly Haven cached prop onto an oriented mesh group. */
+function buildNormalizedProp(propData, targetSize, axisAlign = null, matOverride = null, maxTris = 420) {
   if (!propData?.parts?.length) return null;
   const grp = new THREE.Group();
   for (const part of propData.parts) {
-    const mesh = new THREE.Mesh(part.geo, matOverride || part.mat);
+    const geo = maxTris ? simplifiedGeometry(part.geo, maxTris, 0.015) : part.geo;
+    const mesh = new THREE.Mesh(geo, matOverride || part.mat);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     grp.add(mesh);

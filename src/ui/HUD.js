@@ -169,11 +169,7 @@ export class HUD {
         <div class="vc-bars"><i></i><i></i><i></i><i></i></div>
       </div>
       <div id="airdropHud" class="airdrop-hud" style="display:none">
-<<<<<<< Updated upstream
-        <div class="ad-plane-banner"><span id="adPhase">C-130 INGRESS</span> · <span id="adRemaining">30</span> ALIVE</div>
-=======
         <div class="ad-plane-banner"><span id="adPhase">C-130 INGRESS</span> · <span id="adRemaining">51</span> ALIVE</div>
->>>>>>> Stashed changes
         <div class="ad-alt-box">
           <span class="ad-alt-lbl">ALTITUDE AGL</span>
           <strong class="ad-alt-num" id="adAltNum">— M</strong>

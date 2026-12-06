@@ -39,8 +39,8 @@
       "botCount": 50,
       "botsInAircraftOrChute": 50,
       "botsUnarmed": 50,
-      "groundLootCount": 358,
-      "groundWeaponsCount": 205,
+      "groundLootCount": 373,
+      "groundWeaponsCount": 206,
       "brRespawnsLeft": 1,
       "vehicleVariants": [
         "mrap",
@@ -48,28 +48,28 @@
       ]
     },
     "midFlight": {
-      "botsInAircraft": 30,
-      "botsSkydivingOrChute": 20,
+      "botsInAircraft": 31,
+      "botsSkydivingOrChute": 19,
       "botsLanded": 0,
-      "visibleChutes": 18,
+      "visibleChutes": 16,
       "playerHealth": 200
     },
     "afterPlayerJump": {
       "playerHealth": 200,
       "playerState": "chute",
-      "botsLanded": 1
+      "botsLanded": 0
     },
     "groundCombat": {
       "botsLanded": 50,
       "botsArmedWithGun": 35,
-      "botsEliminated": 14,
+      "botsEliminated": 13,
       "playerAlive": true
     },
     "playerLootPickup": {
       "pickedUp": true,
-      "newWeapon": "p226",
+      "newWeapon": "mp5",
       "meleeOnly": false,
-      "ammo": 15,
+      "ammo": 30,
       "groundWeaponChildCount": 1
     },
     "slide": {
@@ -79,7 +79,7 @@
     },
     "vehicleDrive": {
       "drivenVariant": "mrap",
-      "speedAfterAccel": 1.45,
+      "speedAfterAccel": 15.05,
       "playerExitedCleanly": true
     },
     "respawnRule": {

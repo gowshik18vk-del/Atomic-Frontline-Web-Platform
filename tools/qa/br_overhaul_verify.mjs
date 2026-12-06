@@ -253,7 +253,7 @@ for (const [name, x, z, yaw, vehIdx] of [
     }
   }, [x, z, yaw, vehIdx]);
   await page.waitForTimeout(700);
-  await page.screenshot({ path: join(outPath, `${name}.png`) });
+  await page.screenshot({ path: join(outPath, `${name}.png`), animations: 'disabled', timeout: 60000 });
 }
 
 await writeFile(join(outPath, 'report.json'), JSON.stringify({ res, errors, failedReqs }, null, 2));

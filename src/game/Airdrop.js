@@ -132,18 +132,7 @@ export class Airdrop {
   setLandingTarget(x, z) {
     const b = this.game.level?.getMapBounds?.() || { minX: -500, maxX: 720, minZ: -600, maxZ: 600 };
     this.landingTarget = V(clamp(x, b.minX, b.maxX), 0, clamp(z, b.minZ, b.maxZ));
-<<<<<<< Updated upstream
     this._routeThroughZone();
-=======
-    // Route C-130 autopilot corridor through the player's selected drop zone
-    if (this.active && this.phase === 'aircraft' && this.activeAircraft === 'c130') {
-      const flyY = this.flightPath[0]?.y ?? 250;
-      const startPt = this.flightPath[0]?.clone() ?? this.flightPhys.position.clone();
-      const endPt = this.flightPath[this.flightPath.length - 1]?.clone() ?? V(1060, flyY, 910);
-      this.flightPath = [startPt, V(this.landingTarget.x, flyY, this.landingTarget.z), endPt];
-      this.waypointIdx = 1;
-    }
->>>>>>> Stashed changes
     return this.landingTarget.clone();
   }
 
@@ -331,28 +320,16 @@ export class Airdrop {
     this.landT = 0;
     this.groundY = 0;
     this._groundProbe = 0;
-<<<<<<< Updated upstream
-
-    // Sync flight corridor from level if the map defines a custom corridor
-    const lvlPath = this.game.level?.getFlightPath?.();
-    if (lvlPath && lvlPath.length >= 2) this.setFlightPath(lvlPath, 56);
-    else this.setFlightPath(this._corridorForMap(), 56);
-
-    // A drop zone chosen in the previous match must not survive into this one: the marker stayed
-    // selected (and was still shown in the HUD banner and still steered the next drop) because
-    // startDrop() only overwrote the target when one was passed.
-    this.clearLandingTarget();
-    if (target) this.setLandingTarget(target.x, target.z);
-=======
-    this.landingTarget = null;
-    if (target) this.setLandingTarget(target.x, target.z);
 
     // Sync flight corridor from level if the map defines a custom corridor
     const lvlPath = this.game.level?.getFlightPath?.();
     const isAshfall = this.game.selectedMap === 'ashfall';
     if (lvlPath && lvlPath.length >= 2) this.setFlightPath(lvlPath, isAshfall ? 74 : 56);
+    else this.setFlightPath(this._corridorForMap(), isAshfall ? 74 : 56);
     this._c130Active = true;
->>>>>>> Stashed changes
+
+    this.clearLandingTarget();
+    if (target) this.setLandingTarget(target.x, target.z);
 
     const startPt = this.flightPath[0];
     const nextPt = this.flightPath[1] || startPt.clone().add(FWD);
@@ -750,15 +727,9 @@ export class Airdrop {
     this.phase = 'idle';
     this.pilotMode = false;
     this.parachuteDeployed = false;
-    this.landingTarget = null;
     this.viewBlend = 0;
-<<<<<<< Updated upstream
-    // The drop zone belongs to the insertion that is being cancelled: leaving it behind would keep
-    // the marker on the tactical map of the next (non-BR) match and keep steering the corridor.
     this.clearLandingTarget();
-=======
     this._clearBotDrops();
->>>>>>> Stashed changes
     if (this.chute) this.chute.visible = false;
     if (this.plane) this.plane.visible = false;
     this.aircraftModel?.detachContrails();
@@ -939,40 +910,22 @@ export class Airdrop {
     if (this.phase === 'freefall') {
       this.exitT += dt;
       this.viewBlend = damp(this.viewBlend, 1, 4.5, dt);
+      const glide = 30.0, strafe = 22.0;
       const wx = wind ? wind.x * 0.15 : 0;
       const wz = wind ? wind.z * 0.15 : 0;
-      if (this.landingTarget) {
-        const dx = this.landingTarget.x - p.position.x, dz = this.landingTarget.z - p.position.z;
-        const dist = Math.hypot(dx, dz);
-        const speed = dist > 2 ? Math.min(26, dist * 0.85) : 0;
-        const tx = dist > 2 ? (dx / dist) * speed : 0;
-        const tz = dist > 2 ? (dz / dist) * speed : 0;
-        p.velocity.x = damp(p.velocity.x, tx + wx, 2.2, dt);
-        p.velocity.z = damp(p.velocity.z, tz + wz, 2.2, dt);
-      } else {
-        p.velocity.x = damp(p.velocity.x, wx, 0.7, dt);
-        p.velocity.z = damp(p.velocity.z, wz, 0.7, dt);
-      }
-      // Steering: the on-screen prompt promises "FREE FALL · STEER WITH WASD", but the free fall
-      // used to read no input at all, so the descent could not be influenced in any way.
-      const glide = 30.0, strafe = 22.0;
       if (steerMag > 0.01) {
-        const tx = fwd.x * steerZ * glide + rgt.x * steerX * strafe;
-        const tz = fwd.z * steerZ * glide + rgt.z * steerX * strafe;
+        const tx = fwd.x * steerZ * glide + rgt.x * steerX * strafe + wx;
+        const tz = fwd.z * steerZ * glide + rgt.z * steerX * strafe + wz;
         p.velocity.x = damp(p.velocity.x, tx, 2.4, dt);
         p.velocity.z = damp(p.velocity.z, tz, 2.4, dt);
       } else {
-        // No manual input: point the fall at the selected drop zone.
         const g = this._glideToTarget(30);
         if (g) {
-          p.velocity.x = damp(p.velocity.x, g.x, 2.0, dt);
-          p.velocity.z = damp(p.velocity.z, g.z, 2.0, dt);
+          p.velocity.x = damp(p.velocity.x, g.x + wx, 2.0, dt);
+          p.velocity.z = damp(p.velocity.z, g.z + wz, 2.0, dt);
         } else {
-          // Air resistance: the exit speed (0.55 x the aircraft's ~56 m/s) bleeds off, so the
-          // player lands roughly below the aircraft instead of 165 m downrange. On the smaller
-          // maps that drift carried the landing off the island and into the void.
-          p.velocity.x = damp(p.velocity.x, 0, 0.5, dt);
-          p.velocity.z = damp(p.velocity.z, 0, 0.5, dt);
+          p.velocity.x = damp(p.velocity.x, wx, 0.5, dt);
+          p.velocity.z = damp(p.velocity.z, wz, 0.5, dt);
         }
       }
       if (p.velocity.y < -48) p.velocity.y = -48;
@@ -982,33 +935,11 @@ export class Airdrop {
       const glide = 18.0, strafe = 12.0;
       const wx = wind ? wind.x * 0.35 : 0;
       const wz = wind ? wind.z * 0.35 : 0;
-<<<<<<< Updated upstream
       let tx = fwd.x * steerZ * glide + rgt.x * steerX * strafe + wx;
       let tz = fwd.z * steerZ * glide + rgt.z * steerX * strafe + wz;
       if (steerMag <= 0.01) {
-        // The old code damped the horizontal velocity towards ZERO and then added a small assist on
-        // top of it. The assist could never win: the damp removed ~3.4*v per second while the
-        // assist added at most 9.5 m/s^2, so the steady state was a drift of ~2.8 m/s towards the
-        // target - the selected drop zone was never reached (694 m off in the 1.2 km world).
-        // Glide towards the target instead, at a speed that scales with the remaining distance.
         const g = this._glideToTarget(26);
         if (g) { tx = g.x; tz = g.z; }
-=======
-      const tx = fwd.x * steerZ * glide + rgt.x * steerX * strafe + wx;
-      const tz = fwd.z * steerZ * glide + rgt.z * steerX * strafe + wz;
-      p.velocity.x = damp(p.velocity.x, tx, 3.4, dt);
-      p.velocity.z = damp(p.velocity.z, tz, 3.4, dt);
-      p.velocity.y = damp(p.velocity.y, -6.8, 4.5, dt);
-
-      if (this.landingTarget && Math.abs(steerX) + Math.abs(steerZ) < 0.01) {
-        const dx = this.landingTarget.x - p.position.x, dz = this.landingTarget.z - p.position.z;
-        const dist = Math.hypot(dx, dz);
-        if (dist > 1.5) {
-          const speed = Math.min(22, dist * 1.15);
-          p.velocity.x = damp(p.velocity.x, (dx / dist) * speed, 5.2, dt);
-          p.velocity.z = damp(p.velocity.z, (dz / dist) * speed, 5.2, dt);
-        }
->>>>>>> Stashed changes
       }
       p.velocity.x = damp(p.velocity.x, tx, 3.0, dt);
       p.velocity.z = damp(p.velocity.z, tz, 3.0, dt);

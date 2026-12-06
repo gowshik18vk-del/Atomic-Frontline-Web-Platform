@@ -1,0 +1,13 @@
+{
+  "consoleErrors": [],
+  "warnings": [
+    "[.WebGL-0x588c003d5600] GL_INVALID_OPERATION: glDrawElements: Mismatch between texture format and sampler type (signed/unsigned/float/shadow)."
+  ],
+  "failed": [
+    {
+      "url": "http://127.0.0.1:5173/assets/atomic-frontline-loading.mp4",
+      "err": "net::ERR_ABORTED"
+    }
+  ],
+  "badResponses": []
+}

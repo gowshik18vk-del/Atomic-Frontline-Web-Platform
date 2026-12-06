@@ -1,0 +1,138 @@
+{
+  "url": "http://127.0.0.1:5179/",
+  "c130Initial": {
+    "phase": "aircraft",
+    "pos": [
+      -342.892010123152,
+      214.4283596374083,
+      -405.0389719134928
+    ],
+    "airspeed": 54.78355929805414,
+    "propRpm": 1104.147862486417,
+    "propCount": 4,
+    "bounds": {
+      "minX": -530,
+      "maxX": 750,
+      "minZ": -640,
+      "maxZ": 640,
+      "centerX": 110,
+      "centerZ": 0,
+      "width": 1280,
+      "depth": 1280,
+      "seaLevel": -0.75,
+      "initialRadius": 560
+    },
+    "terrainAgents": 29
+  },
+  "c130Pilot": {
+    "pilotMode": true,
+    "pos": [
+      -286.6134628964313,
+      207.5266019331023,
+      -355.8144349217438
+    ],
+    "airspeed": 60.28547878611112,
+    "surfaces": {
+      "aileron": 0.00008428592778643853,
+      "elevator": -0.0007985818784119425,
+      "rudder": 6.148834903111808e-11
+    }
+  },
+  "freefallState": {
+    "phase": "freefall",
+    "alt": 148.13449096679688
+  },
+  "chuteState": {
+    "phase": "chute",
+    "chuteVisible": true
+  },
+  "regionChecks": {
+    "results": {
+      "city": {
+        "sampleH": 0,
+        "surface": "concrete",
+        "onRunway": false,
+        "rayHitY": 0
+      },
+      "industrial": {
+        "sampleH": 0.65,
+        "surface": "sand",
+        "onRunway": false,
+        "rayHitY": 0.7
+      },
+      "forest": {
+        "sampleH": 16.48,
+        "surface": "dirt",
+        "onRunway": false,
+        "rayHitY": 16.62
+      },
+      "mountain": {
+        "sampleH": 48,
+        "surface": "concrete",
+        "onRunway": false,
+        "rayHitY": 53.2
+      },
+      "coast": {
+        "sampleH": 6.5,
+        "surface": "dirt",
+        "onRunway": false,
+        "rayHitY": 6.54
+      },
+      "rural": {
+        "sampleH": 8.13,
+        "surface": "dirt",
+        "onRunway": false,
+        "rayHitY": 8.14
+      },
+      "airport": {
+        "sampleH": 0.85,
+        "surface": "concrete",
+        "onRunway": true,
+        "rayHitY": 0.92
+      }
+    },
+    "cityWallHit": 4
+  },
+  "reconFlight": {
+    "active": true,
+    "kind": "recon",
+    "airspeed": 62.3,
+    "grounded": false,
+    "gearTarget": 0,
+    "altitude": 40.2
+  },
+  "vehicleState": {
+    "speed": 1.29,
+    "wheelsGrounded": 4,
+    "pos": [
+      110,
+      0.25,
+      16.52
+    ]
+  },
+  "presetMetrics": {
+    "LOW": {
+      "fps": 5,
+      "calls": 184,
+      "tris": 347697,
+      "heapMB": 239,
+      "terrainChunks": 64
+    },
+    "MEDIUM": {
+      "fps": 12,
+      "calls": 185,
+      "tris": 362536,
+      "heapMB": 243,
+      "terrainChunks": 64
+    },
+    "HIGH": {
+      "fps": 5,
+      "calls": 219,
+      "tris": 441632,
+      "heapMB": 252,
+      "terrainChunks": 64
+    }
+  },
+  "errors": [],
+  "warningsCount": 181
+}

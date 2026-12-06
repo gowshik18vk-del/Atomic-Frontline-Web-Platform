@@ -47,7 +47,7 @@ export class SpawnManager {
     if (!g.started || g.match.state !== 'live') return;
     // Waves are a Warzone (airdrop) mechanic. Classic modes use Match.update's continuous respawn; running waves
     // there spawned extra enemy bots (a 1v1 Duel became 1v7) and counted friendly TDM bots as hostiles.
-    // Battle Royale now starts with a fixed 30-operator roster. Reinforcement waves would inflate that roster
+    // Battle Royale starts with a fixed 51-operator roster (50 NPCs + player). Reinforcement waves would inflate that roster
     // after eliminations and break alive / eliminated counts, so wave spawning is reserved for non-BR modes.
     if (isBattleRoyaleMap(g.selectedMap)) return;
 

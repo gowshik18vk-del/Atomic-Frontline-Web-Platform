@@ -10,9 +10,9 @@ export const MODES = {
   tdm: { key: 'tdm', name: 'TEAM DEATHMATCH', teams: true, scoreLimit: 50, time: 600, teamSize: 6 },
   ffa: { key: 'ffa', name: 'FREE FOR ALL', teams: false, scoreLimit: 25, time: 600, players: 8 },
   gungame: { key: 'gungame', name: 'GUN GAME · ARMS RACE', teams: false, scoreLimit: GUNGAME_TIERS.length, time: 600, players: 8 },
-  'br-solo': { key: 'br-solo', name: 'BATTLE ROYALE · SOLO', teams: true, battleRoyale: true, teamSize: 1, players: 30, scoreLimit: 0, time: 0 },
-  'br-duo': { key: 'br-duo', name: 'BATTLE ROYALE · DUO', teams: true, battleRoyale: true, teamSize: 2, players: 30, scoreLimit: 0, time: 0 },
-  'br-squad': { key: 'br-squad', name: 'BATTLE ROYALE · SQUAD', teams: true, battleRoyale: true, teamSize: 4, players: 30, scoreLimit: 0, time: 0 },
+  'br-solo': { key: 'br-solo', name: 'BATTLE ROYALE · SOLO', teams: true, battleRoyale: true, teamSize: 1, players: 51, scoreLimit: 0, time: 0 },
+  'br-duo': { key: 'br-duo', name: 'BATTLE ROYALE · DUO', teams: true, battleRoyale: true, teamSize: 2, players: 51, scoreLimit: 0, time: 0 },
+  'br-squad': { key: 'br-squad', name: 'BATTLE ROYALE · SQUAD', teams: true, battleRoyale: true, teamSize: 4, players: 51, scoreLimit: 0, time: 0 },
   'strike-squad': { key: 'strike-squad', name: 'CLASH SQUAD · 4V4', teams: true, clashSquad: true, teamSize: 4, scoreLimit: 4, rounds: 7, wins: 4, buyPhaseSeconds: 18, startingCoins: 500, time: 600 },
 };
 
@@ -47,6 +47,8 @@ export class Match {
     this.clashTimer = 0;
     this.clashRound = 0;
     this.clashCoins = 0;
+    this.brRespawnsLeft = 0;
+    this._brRedeployPending = false;
   }
 
   start(key) {
@@ -85,6 +87,8 @@ export class Match {
     g.player.team = (def.battleRoyale || def.clashSquad) ? 0 : (g.multiplayer?.room ? (g.multiplayer.team ?? 0) : 0);
     g.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     g.matchRuby = 0;
+    this.brRespawnsLeft = def.battleRoyale ? 1 : 0;
+    this._brRedeployPending = false;
     g.hud.setBRStats?.(def.battleRoyale ? def.players : null, 0);
     // Recompute skin perks after matchmaking status is known; powers are offline-only.
     for (const weapon of g.inventory || []) weapon.setLoadout(weapon.loadout);
@@ -126,8 +130,14 @@ export class Match {
     } else if (!def.teams && !online) {
       for (let i = 0; i < Math.max(1, count + 1); i++) g.addBot(10 + i); // unique teams
     }
-    for (const b of g.bots) g.spawnBot(b);
-    g.spawnPlayer();
+    if (def.battleRoyale) {
+      // Battle Royale: ALL operators (player + bots) start unarmed aboard the C-130 flight!
+      g.spawnPlayer();
+      if (!online) g.airdrop?.prepareBotDrops?.(g.bots);
+    } else {
+      for (const b of g.bots) g.spawnBot(b);
+      g.spawnPlayer();
+    }
     if (def.key === 'gungame') g.equipGunGameWeapon?.(GUNGAME_TIERS[0]);
     this.state = 'live';
     if (def.clashSquad) {
@@ -149,7 +159,7 @@ export class Match {
     g.matchStats = g.constructor.freshStats();
     g.uavTime = 0;
     g.hud.reset?.();
-    g.hud.banner(def.name, def.battleRoyale ? `30 OPERATORS · ${teamSizeLabel(def.teamSize)} · BOTS FILLING ALL OPEN SLOTS` : def.clashSquad ? '4V4 · ROUND 1 · BUY PHASE' : def.teams ? `${g.bots.filter((b) => b.team === 1).length}v${g.bots.filter((b) => b.team === 1).length} · FIRST TO ${def.scoreLimit} KILLS` : `FIRST TO ${def.scoreLimit} KILLS · EVERY OPERATOR FOR THEMSELVES`, 3.5);
+    g.hud.banner(def.name, def.battleRoyale ? `${g.actors.length} OPERATORS · C-130 AIRDROP · LOOT WEAPONS IN MAP` : def.clashSquad ? '4V4 · ROUND 1 · BUY PHASE' : def.teams ? `${g.bots.filter((b) => b.team === 1).length}v${g.bots.filter((b) => b.team === 1).length} · FIRST TO ${def.scoreLimit} KILLS` : `FIRST TO ${def.scoreLimit} KILLS · EVERY OPERATOR FOR THEMSELVES`, 3.5);
     if (def.clashSquad) g.hud.setClashShop?.(true, this.clashCoins, this.clashTimer, this.clashRound, mode.score);
   }
 
@@ -159,8 +169,9 @@ export class Match {
     if (mode.battleRoyale) {
       const alive = g.actors.filter((actor) => actor.alive);
       const teamsAlive = new Set(alive.map((actor) => actor.team));
+      if (this._brRedeployPending) teamsAlive.add(g.player.team);
       g.hud.setBRStats?.(alive.length, g.actors.length - alive.length);
-      if (teamsAlive.size <= 1) this.end(teamsAlive.has(g.player.team) ? 'VICTORY' : 'DEFEAT');
+      if (!this._brRedeployPending && teamsAlive.size <= 1) this.end(teamsAlive.has(g.player.team) ? 'VICTORY' : 'DEFEAT');
       return;
     }
     if (mode.clashSquad) {
@@ -339,9 +350,23 @@ export class Match {
       if (!this._warned && Math.max(mine, theirs) === lim - 5) { this._warned = true; hud.banner(mine > theirs ? 'WINNING' : 'LOSING', `${lim - Math.max(mine, theirs)} KILLS REMAIN`, 2, mine > theirs ? 'ally' : 'enemy'); }
     }
     if (mode.battleRoyale) {
+      if (victim === g.player) {
+        if (this.brRespawnsLeft > 0) {
+          this.brRespawnsLeft = 0;
+          this._brRedeployPending = true;
+          g.hud.banner('SECOND CHANCE', 'ONE-TIME REDEPLOY AUTHORIZED · FINAL LIFE INBOUND', 3.0, 'ally');
+          return;
+        }
+        // Final death (after spending the 1 BR respawn): no further respawn, conclude & return to lobby.
+        this._brRedeployPending = false;
+        g.hud.setBRStats?.(g.actors.filter((actor) => actor.alive).length, g.actors.filter((actor) => !actor.alive).length);
+        this.end('DEFEAT');
+        return;
+      }
       const teamsAlive = new Set(g.actors.filter((actor) => actor.alive).map((actor) => actor.team));
+      if (this._brRedeployPending) teamsAlive.add(g.player.team);
       g.hud.setBRStats?.(g.actors.filter((actor) => actor.alive).length, g.actors.filter((actor) => !actor.alive).length);
-      if (teamsAlive.size <= 1) this.end(teamsAlive.has(g.player.team) ? 'VICTORY' : 'DEFEAT');
+      if (!this._brRedeployPending && teamsAlive.size <= 1) this.end(teamsAlive.has(g.player.team) ? 'VICTORY' : 'DEFEAT');
     } else if (mode.teams && (mode.score[0] >= lim || mode.score[1] >= lim)) this.end();
     if (!mode.teams && killer && killer.stats.kills >= lim) this.end();
   }
@@ -358,7 +383,15 @@ export class Match {
       const top = [...g.actors].sort((a, b) => b.stats.kills - a.stats.kills)[0];
       won = top === g.player ? 'VICTORY' : 'DEFEAT';
     }
-    g.onMatchEnd?.({ won, kills: g.player.stats.kills, score: g.player.stats.score, placement: won === 'VICTORY' ? 1 : null, alive: g.actors.filter((actor) => actor.alive).length, eliminated: g.actors.filter((actor) => !actor.alive).length });
+    g.onMatchEnd?.({
+      won,
+      kills: g.player.stats.kills,
+      score: g.player.stats.score,
+      placement: won === 'VICTORY' ? 1 : null,
+      alive: g.actors.filter((actor) => actor.alive).length,
+      eliminated: g.actors.filter((actor) => !actor.alive).length,
+      autoLobby: !!(mode.battleRoyale && won !== 'VICTORY'),
+    });
   }
 
   buy(item) {

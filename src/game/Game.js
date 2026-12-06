@@ -23,8 +23,9 @@ import { fxFor } from '../config/WeaponFx.js';
 import { GunModels } from './weapons/GunModels.js';
 import { ViewModel } from './weapons/ViewModel.js';
 import { Ballistics, applySpread } from './Ballistics.js';
-import { Bot } from './bots/Bot.js';
+import { Bot, BOT_LOADOUTS } from './bots/Bot.js';
 import { CharacterTemplate } from './bots/Character.js';
+import { PlayerBody } from './PlayerBody.js';
 import { Navigation } from './bots/Navigation.js';
 import { Match, resolveModeKey } from './Match.js';
 import { HUD } from '../ui/HUD.js';
@@ -37,6 +38,7 @@ import { Airdrop } from './Airdrop.js';
 import { VehicleManager } from './VehiclePhysics.js';
 import { Lobby } from './Lobby.js';
 import { LootDrops } from './LootDrops.js';
+import { MapLoot } from './MapLoot.js';
 import { CinematicOverview } from './CinematicOverview.js';
 import { Inventory } from './Inventory.js';
 import { SpawnManager } from './SpawnManager.js';
@@ -204,6 +206,7 @@ export class Game {
     this.vehicles = new VehicleManager(this);
     this.lobby = new Lobby(this);
     this.lootDrops = new LootDrops(this);
+    this.mapLoot = new MapLoot(this);
     this.cinematicOverview = new CinematicOverview(this);
     this.inventorySystem = new Inventory(this);
     this.spawnManager = new SpawnManager(this);
@@ -242,60 +245,209 @@ export class Game {
    * moving, and call it only once the menu has positioned the camera (main.js) — otherwise the frustum culls the
    * very materials that the first real frame needs.
    */
-  async warmShaders(onProgress, budgetMs = 90000) {
+  async warmShaders(onProgress) {
     const R = this.renderer, rr = R.renderer, sm = rr.shadowMap;
+    // Everything that appears for the first time in a match has to be drawn once behind the loader:
+    // on ANGLE/D3D11 the first draw of a program blocks the main thread until the D3D pipeline is
+    // built (~0.5–1 s each on integrated GPUs). Previously that was the first match frame: 17–24 s
+    // of frozen gameplay, audio and UI. Draw temporary copies of all match-only actors here instead.
+    const warmActors = [], warmWeapons = [];
+    const cam = R.camera;
+    const fwd = new THREE.Vector3();
+    cam.getWorldDirection(fwd);
+    const base = cam.position.clone().addScaledVector(fwd, 3.2);
+
+    // Load every gun rig up front (the menu used to stream them into the first match, so new bot
+    // weapons popped in — and compiled — mid-match). Cached promise: finishStartup() reuses it.
+    onProgress?.(0.05);
+    try {
+      await this.gunModels?.loadRest?.();
+      this._rigsReady = true;
+    } catch (error) {
+      console.warn('gun rig warmup failed', error?.message || error);
+    }
+
+    if (this.charTemplate?.instance) {
+      const warmChars = [];
+      for (const team of [0, 1]) {
+        try {
+          const model = this.charTemplate.instance(team);
+          model.root.position.copy(base).add(new THREE.Vector3(team ? 0.9 : -0.9, 0, 0));
+          model.root.rotation.y = cam.rotation.y + Math.PI;
+          // addBot() patches bot materials through applyIndoor() and that changes the program cache key
+          // ("|pbclip"); do it here too, or the pre-compiled body programs are discarded on match start.
+          model.root.traverse((o) => {
+            if (!o.isMesh) return;
+            for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.materials.applyIndoor(m);
+            o.frustumCulled = false;
+          });
+          R.scene.add(model.root);
+          warmActors.push(model.root);
+          warmChars.push(model);
+        } catch (error) {
+          console.warn('character shader warmup failed', error?.message || error);
+        }
+      }
+      // Third-person weapon LODs: one of every bot loadout, so random loadouts never compile mid-match.
+      let n = 0;
+      for (const lo of BOT_LOADOUTS) {
+        const actor = warmChars[n++ % Math.max(1, warmChars.length)];
+        if (!actor) break;
+        try {
+          actor.attachWeapon({ weapon: new Weapon(lo.w, lo.att, null), isPlayer: false, game: this });
+          const wrap = actor.weaponObj;
+          if (!wrap) continue;
+          actor.root.remove(wrap);
+          actor.weaponObj = null; // don't let the next attach detach a wrap we kept in the scene
+          wrap.position.copy(base).add(new THREE.Vector3(-1.5 + (n % 5) * 0.7, 0.9, 0.8));
+          R.scene.add(wrap);
+          warmWeapons.push(wrap);
+        } catch (error) {
+          console.warn('weapon shader warmup failed', lo.w, error?.message || error);
+        }
+      }
+    }
+
+    // Full-body player actor: created lazily in ViewModel.update during the first match, so its
+    // clipped (|pbclip) material variants also used to compile on the first live frame.
+    let warmBody = null;
+    try {
+      if (this.viewmodel && !this.viewmodel.body && (this.settings?.quality ?? 2) >= 1) {
+        warmBody = new PlayerBody(this);
+        this.viewmodel.body = warmBody;
+        warmBody.ch.root.position.copy(base);
+        warmBody.ch.root.visible = true;
+      }
+    } catch (error) {
+      console.warn('player body shader warmup failed', error?.message || error);
+    }
+    const vm = this.viewmodel;
+    const vmHolder = vm?.holder;
+    const vmWasVisible = vmHolder?.visible ?? false;
+    const vmShadowWas = { on: vm?.vmShadowOn, sun: vm?.vmSun?.castShadow };
+    // The live frame loop keeps running between warm-up chunks (the loader is a DOM overlay), and it
+    // hides the viewmodel and player body whenever a match is not started. Re-show them before every
+    // warm draw, otherwise their programs are never compiled even though they are in the scene.
+    // ViewModel._updateLighting also switches receiveShadow/castShadow on for the rig during a match,
+    // and receiving shadows is part of the program key — so the warm draws need the same flags.
+    const showWarmExtras = () => {
+      if (vmHolder) vmHolder.visible = true;
+      if (warmBody) warmBody.ch.root.visible = true;
+      if (vm?.rig?.root) {
+        vm.rig.root.visible = true;
+        vm.rig.root.traverse((o) => {
+          if (!o.isMesh) return;
+          const basic = o.material?.isMeshBasicMaterial || o.material?.transparent;
+          o.castShadow = !basic;
+          o.receiveShadow = !basic;
+        });
+        vm.reloadArms?.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      }
+      if (vm?.vmSun) vm.vmSun.castShadow = true;
+      if (vm) vm.vmShadowOn = true;
+      // addMergedShadowProxy() leaves only the proxy casting, so the merged LOD meshes' depth programs
+      // (used when a live bot's LOD swaps in) would otherwise link on the first match frame. Make every
+      // warm gun part cast for the warm shadow pass; it is restored when the temporary wraps are removed.
+      for (const wrap of warmWeapons) wrap.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    };
+    showWarmExtras();
+
+    // On the home/lobby page Menu.renderPage() hides the whole world so only the lobby podium shows.
+    // Warm-up chunks would otherwise skip every map prop, leaving their programs to compile when the
+    // player first looks around a live match.
+    const levelGrp = this.level?.group;
+    const levelWasVis = levelGrp?.visible ?? false;
+    if (levelGrp) levelGrp.visible = true;
+
+    // The lobby adds its own spot/rim/fill lights to the scene. Leaving them on makes every warmed
+    // program carry NUM_SPOT_LIGHTS=1, while a live match has none — so the first match frame still
+    // compiled a duplicate set of character/weapon programs. Warm with the lobby hidden, i.e. in the
+    // exact light configuration the match uses.
+    const lobbyGrp = this.lobby?.group;
+    const lobbyWasVis = lobbyGrp?.visible ?? false;
+    if (lobbyGrp) lobbyGrp.visible = false;
+
     // Temporarily reveal ashfall terrain/water/aircraft/sky during warmup so their D3D11 shaders
     // compile behind the loading screen instead of hitching when a Battle Royale match starts.
     const ashGrp = this.level?.mapGroups?.ashfall;
     const ashWasVis = ashGrp?.visible ?? false;
     const skySys = this.level?.skySystem;
     const skyWasVis = skySys?.mesh?.visible ?? false;
-    const planeWasVis = this.airdrop?.plane?.visible ?? false;
+    // NOTE: do not reveal the airdrop plane here. Its landing spotlights are real lights; while they
+    // are visible every material compiles with NUM_SPOT_LIGHTS=1, which a normal (plane-less) match
+    // never uses — the exact mismatch that kept recompiling every character/weapon program.
     if (ashGrp) ashGrp.visible = true;
     if (skySys) skySys.setVisible(true);
-    if (this.airdrop?.plane) this.airdrop.plane.visible = true;
 
-    const meshes = [];
-    R.scene.traverse((o) => {
-      if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.visible) meshes.push(o);
-    });
-    if (!meshes.length) {
-      if (ashGrp) ashGrp.visible = ashWasVis;
-      if (skySys) skySys.setVisible(skyWasVis);
-      if (this.airdrop?.plane) this.airdrop.plane.visible = planeWasVis;
-      this.perf.mark('shaders compiled');
-      return;
-    }
+    // Every program that a match can need is linked in parallel here (KHR_parallel_shader_compile).
+    // Drawing one program at a time used to block the main thread for ~0.5–1 s per program: 70+ s of
+    // loader. compileAsync links them concurrently and only fetches each uniform table once its program
+    // is ready, which measured ~2 s for the whole world. Render into the composer's buffer so the cache
+    // keys match the linear colour space of the effect chain; a direct-to-canvas compile would build
+    // useless sRGB duplicates.
     const prevAuto = sm.autoUpdate;
-    const t0 = performance.now();
-    // Shadow maps were primed in init; do not re-render them for every chunk.
-    sm.autoUpdate = false; sm.needsUpdate = false;
-    const chunk = Math.max(8, Math.ceil(meshes.length / 14));
-    try {
-      for (const o of meshes) o.visible = false;
-      for (let i = 0; i < meshes.length; i += chunk) {
-        const end = Math.min(i + chunk, meshes.length);
-        for (let k = i; k < end; k++) meshes[k].visible = true;
-        R.composer.render(0);
-        for (let k = i; k < end; k++) meshes[k].visible = false;
-        onProgress?.(end / meshes.length);
-        await new Promise((r) => requestAnimationFrame(() => r()));
-        if (performance.now() - t0 > budgetMs) {
-          console.warn('shader warmup budget exceeded; remaining programs will compile on first use');
-          break;
-        }
-      }
-      // Final full frame with everything visible: this is the state the player's first frame sees.
-      for (const o of meshes) o.visible = true;
-      R.composer.render(0);
-    } catch (error) {
-      console.warn('shader warmup failed', error);
-    } finally {
-      for (const o of meshes) o.visible = true;
+    // Depth/shadow programs are only linked by a real shadow map pass, and that pass culls per object
+    // in the sun's frustum. The standalone warm weapons sit near the lobby camera and the map's own
+    // static shadow casters sit elsewhere, so their depth variants used to link on the first live
+    // frame. Disable culling for the warm shadow frame; positions are unchanged.
+    const cullState = [];
+    R.scene.traverse((o) => {
+      if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite) || !o.frustumCulled) return;
+      cullState.push(o);
+      o.frustumCulled = false;
+    });
+    const cleanup = () => {
+      for (const root of warmActors) R.scene.remove(root);
+      for (const wrap of warmWeapons) R.scene.remove(wrap);
+      for (const o of cullState) o.frustumCulled = true;
+      if (vmHolder) vmHolder.visible = vmWasVisible;
+      if (warmBody) warmBody.ch.root.visible = false;
+      if (lobbyGrp) lobbyGrp.visible = lobbyWasVis;
+      if (levelGrp) levelGrp.visible = levelWasVis;
       if (ashGrp) ashGrp.visible = ashWasVis;
       if (skySys) skySys.setVisible(skyWasVis);
-      if (this.airdrop?.plane) this.airdrop.plane.visible = planeWasVis;
+      if (vm) { vm.vmShadowOn = vmShadowWas.on; if (vm.vmSun) vm.vmSun.castShadow = vmShadowWas.sun; }
       sm.autoUpdate = prevAuto;
+    };
+    onProgress?.(0.25);
+    try {
+      sm.autoUpdate = false; sm.needsUpdate = false;
+      const target = R.composer.inputBuffer;
+      const prevT = rr.getRenderTarget();
+      showWarmExtras();
+      rr.setRenderTarget(target);
+      await rr.compileAsync(R.scene, R.camera);
+      // Re-bind: the menu keeps rendering while the promise is pending, and the viewmodel may be
+      // composited through the FSR output path (also a linear target).
+      rr.setRenderTarget(target);
+      await rr.compileAsync(R.viewScene, R.viewCamera);
+      // The live viewmodel path can run with its sun shadow on or off (quality/adaptive settings);
+      // both variants are keyed separately, so link the other one here too.
+      if (vm?.vmSun) {
+        const cast = vm.vmSun.castShadow;
+        vm.vmSun.castShadow = false;
+        rr.setRenderTarget(target);
+        await rr.compileAsync(R.viewScene, R.viewCamera);
+        vm.vmSun.castShadow = cast;
+      }
+      rr.setRenderTarget(prevT);
+      onProgress?.(0.7);
+      // One real frame with shadows links the depth/shadow and post-processing programs. The static
+      // shadow cache bakes on its first frame (static map casters only) — and it currently holds an
+      // empty bake from the lobby, where level.group is hidden — so force a re-bake, then draw a
+      // second frame for the dynamic casters (bot guns' merged shadow proxies, ambience, ...).
+      this.shadowCache?.invalidate();
+      sm.needsUpdate = true;
+      showWarmExtras();
+      R.composer.render(0);
+      sm.needsUpdate = true;
+      showWarmExtras();
+      R.composer.render(0);
+      onProgress?.(0.95);
+    } catch (error) {
+      console.warn('shader compile warmup failed', error?.message || error);
+    } finally {
+      cleanup();
       this.perf.mark('shaders compiled');
     }
     onProgress?.(1);
@@ -439,7 +591,30 @@ export class Game {
     p.events.onStep = (surface, vol) => this.audio.footstep(null, surface, vol);
     p.events.onJump = () => this.audio.click('cloth', null, 0.6);
     p.events.onMantle = () => { this.audio.click('cloth', null, 0.9); this.audio.footstep(null, 'concrete', 0.5); };
-    p.events.onSlide = () => { this.audio.click('cloth', null, 1); this.fpcam.addTrauma(0.08); };
+    p.events.onSlide = () => {
+      this.audio.click('cloth', null, 1.15);
+      this.audio.footstep(null, this.level.surfaceAt(p.position), 0.75);
+      this.fpcam.addTrauma(0.09);
+      this.fpcam.dip.impulse(-0.34);
+    };
+    p.events.onSlideStep = (pos, vh) => {
+      if (this.effects?.dust && pos) {
+        this.effects.dust.spawn({
+          x: pos.x + rand(-0.22, 0.22),
+          y: pos.y + 0.12,
+          z: pos.z + rand(-0.22, 0.22),
+          vx: -vh.x * 0.25 + rand(-0.6, 0.6),
+          vy: rand(0.4, 1.1),
+          vz: -vh.z * 0.25 + rand(-0.6, 0.6),
+          life: rand(0.35, 0.6),
+          size0: 0.22,
+          size1: 0.72,
+          alpha: 0.34,
+          color: [0.58, 0.54, 0.48],
+          drag: 3.5,
+        });
+      }
+    };
   }
 
   // ------------------------------------------------------------------ match
@@ -480,8 +655,10 @@ export class Game {
       this.gunModels?.loadRest?.().catch(() => {});
     }
     this.lobby?.show(false);
+    this.airdrop?.cancel?.();
     this.lootDrops?.reset();
     this.inventorySystem?.reset();
+    this.mapLoot?.populate?.(this.selectedMap);
     this.match.start(mode);
     // Wave progression belongs to the Warzone (airdrop) map only. Running it in classic modes corrupted them:
     // a 1v1 Duel turned into 1v7 after the first kill, and Dockyard TDM counted friendly bots as "hostiles".
@@ -510,15 +687,44 @@ export class Game {
     this.hud.showCursorHint(label === 'ALT' ? 'ALT' : label, 5000);
   }
 
-  spawnPlayer() {
-    const deploying = isBattleRoyaleMap(this.selectedMap) && !this.airdrop?.active;
-    if (deploying) this.airdrop?.startDrop();
-    else {
-      const sp = this.match.pickSpawn(this.player);
-      this.player.spawn(sp.pos, sp.yaw);
+  spawnPlayer(isRedeploy = false) {
+    const isBR = !!this.mode?.battleRoyale;
+    if (isRedeploy && isBattleRoyaleMap(this.selectedMap)) {
+      if (this.match) this.match._brRedeployPending = false;
+      const zc = this.zoneCircle;
+      const cx = zc?.active ? zc.center.x : 110;
+      const cz = zc?.active ? zc.center.y : 0;
+      const ang = Math.random() * Math.PI * 2;
+      const rad = zc?.active ? Math.min(80, zc.currentRadius * 0.35) : 45;
+      const rx = cx + Math.cos(ang) * rad;
+      const rz = cz + Math.sin(ang) * rad;
+      const gy = this.level.sampleGround?.(rx, rz)?.height ?? 0;
+      this.airdrop?.startRedeploy?.(new THREE.Vector3(rx, gy, rz));
+      this.hud?.banner('REDEPLOYED', 'FINAL LIFE · ZERO RESPAWNS REMAINING', 3.0, 'enemy');
+    } else {
+      const deploying = isBattleRoyaleMap(this.selectedMap) && !this.airdrop?.active;
+      if (deploying) this.airdrop?.startDrop();
+      else {
+        const sp = this.match.pickSpawn(this.player);
+        this.player.spawn(sp.pos, sp.yaw);
+      }
     }
-    for (const w of this.inventory) w.refill();
-    this.grenades = 2;
+    if (isBR) {
+      // Fair Battle Royale drop: start unarmed (Combat Knife only), 0 grenades, 0 armor/meds — loot everything in the map!
+      const knife = new Weapon('knife', {}, this.player);
+      this._wireWeapon(knife);
+      this.inventory = [knife];
+      this.grenades = 0;
+      this.player.armor = 0;
+      if (this.inventorySystem) {
+        this.inventorySystem.supplies = { medkit: 0, bandage: 0, armor: 0 };
+        this.hud?.updateInventory?.(this.inventorySystem.supplies);
+      }
+    } else {
+      this.buildLoadout();
+      for (const w of this.inventory) w.refill();
+      this.grenades = 2;
+    }
     this.slot = 0;
     this.currentWeapon = this.inventory[0];
     this.player.weapon = this.currentWeapon;
@@ -648,6 +854,10 @@ export class Game {
     this.match.onKill(victim, killer, info);
     if (victim !== this.player && this.match.state === 'live') this.lootDrops?.drop(victim.position, victim);
     if (victim === this.player) {
+      if (this.vehicles?.activeVehicle) {
+        this.vehicles.activeVehicle.exit();
+        this.vehicles.activeVehicle = null;
+      }
       this.deathInfo = {
         killer, weapon: info.weapon ? (WEAPONS[info.weapon]?.name ?? info.weapon) : info.type === 'grenade' ? 'Frag Grenade' : info.type === 'fall' ? 'Fall damage' : 'Melee',
         headshot: info.headshot, distance: info.distance ?? (killer ? killer.position.distanceTo(victim.position) : 0),
@@ -963,7 +1173,7 @@ export class Game {
             cmd.jumpHeld = false;
           }
         }
-        if (inp.justPressed('interact') && !ad?.active) {
+        if (inp.justPressed('interact') && !ad?.active && !this.mapLoot?._promptActive && !this.lootDrops?._nearest) {
           if (this.vehicles?.activeVehicle) this.vehicles.tryToggle(p);
           else if (!ad?.boardRunwayAircraft?.()) this.vehicles?.tryToggle(p);
         }
@@ -1024,6 +1234,9 @@ export class Game {
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
         };
         if (winput.firePressed && p.spawnProtect > 0) p.spawnProtect = 0; // firing cancels spawn protection
+        if (w.stats.meleeOnly && winput.firePressed && winput.canFire && w.melee()) {
+          setTimeout(() => this._meleeHit(), 140);
+        }
         const shots = w.update(dt, winput);
         for (const shot of shots) this._playerFire(shot);
         // Recoil: ease kicks into the aim; after the string ends only part of the climb settles back.
@@ -1034,7 +1247,10 @@ export class Game {
         this.currentSpread = w.currentSpread(Math.hypot(p.velocity.x, p.velocity.z) / 4.6, !p.grounded, p.crouching);
       } else {
         this.respawnTimer -= dt;
-        if (!this.mode.battleRoyale && !this.mode.clashSquad && this.respawnTimer <= 0 && (inp.justPressed('jump') || inp.justPressed('fire') || this.respawnTimer < -(Game.RESPAWN_AUTO - Game.RESPAWN_MIN))) this.spawnPlayer();
+        const canBrRedeploy = !!(this.mode.battleRoyale && this.match?._brRedeployPending);
+        if ((!this.mode.battleRoyale || canBrRedeploy) && !this.mode.clashSquad && this.respawnTimer <= 0 && (inp.justPressed('jump') || inp.justPressed('fire') || this.respawnTimer < -(Game.RESPAWN_AUTO - Game.RESPAWN_MIN))) {
+          this.spawnPlayer(canBrRedeploy);
+        }
         // Death cam: look at killer.
         if (this.deathInfo?.killer && this.deathInfo.killer.alive) {
           const k = this.deathInfo.killer.head;
@@ -1064,7 +1280,10 @@ export class Game {
       this.uavTime = Math.max(0, this.uavTime - dt);
     }
     if (this.started && !this.paused) this.physics.step(dt);
-    if (this.started) this.lootDrops?.update(dt, this.player, live && inp.justPressed('interact'));
+    if (this.started) {
+      this.mapLoot?.update(dt, this.player, live && inp.justPressed('interact'));
+      this.lootDrops?.update(dt, this.player, live && inp.justPressed('interact'));
+    }
 
     // Camera + viewmodel + soldier model.
     if (this.cinematicOverview?.active) {

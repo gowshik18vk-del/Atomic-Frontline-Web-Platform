@@ -46,17 +46,22 @@ export const ASHFALL_LANDMARKS = [
   { name: 'OVERPASS', x: 110, z: 76, icon: '↗' },
 ];
 
-/** The regions of Ashfall Island across the 1280m x 1280m connected open world. */
+/** The 14 named regions of Ashfall Island across the 2400m x 2400m connected open world. */
 export const ASHFALL_REGIONS = Object.freeze([
-  { name: 'ASHFALL CITY', x: 110, z: -45, r: 95, kind: 'city' },
-  { name: 'BLACKRIDGE PEAKS', x: -185, z: -245, r: 120, kind: 'ridge' },
-  { name: 'IRONPORT HARBOR', x: 340, z: -60, r: 95, kind: 'port' },
-  { name: 'SENTINEL BASE', x: 52, z: -190, r: 52, kind: 'military' },
-  { name: 'REDWOOD VALLEY', x: -215, z: 225, r: 130, kind: 'forest' },
-  { name: 'ECLIPSE DAM', x: 175, z: -275, r: 65, kind: 'dam' },
-  { name: 'SANDSTONE VILLAGE', x: 345, z: 270, r: 90, kind: 'village' },
-  { name: 'NORTHSTAR AIRPORT', x: 120, z: 265, r: 135, kind: 'airport' },
-  { name: 'CRIMSON COAST', x: 500, z: 42, r: 80, kind: 'coast' },
+  { name: 'ASHFALL CITY', x: 110, z: -45, r: 120, kind: 'city' },
+  { name: 'BLACKRIDGE PEAKS', x: -320, z: -420, r: 155, kind: 'ridge' },
+  { name: 'IRONPORT HARBOR', x: 485, z: -80, r: 130, kind: 'port' },
+  { name: 'SENTINEL BASE', x: -420, z: 40, r: 120, kind: 'military' },
+  { name: 'REDWOOD VALLEY', x: -380, z: 420, r: 165, kind: 'forest' },
+  { name: 'ECLIPSE DAM', x: 210, z: -480, r: 95, kind: 'dam' },
+  { name: 'SANDSTONE VILLAGE', x: 545, z: 425, r: 115, kind: 'village' },
+  { name: 'NORTHSTAR AIRPORT', x: 150, z: 330, r: 180, kind: 'airport' },
+  { name: 'CRIMSON REFINERY', x: 560, z: -420, r: 115, kind: 'industrial' },
+  { name: 'SOLAR RESEARCH', x: -580, z: -180, r: 110, kind: 'tech' },
+  { name: 'SOUTHERN RESORT', x: 120, z: 760, r: 115, kind: 'coast' },
+  { name: 'WESTPORT DOCKS', x: -740, z: 220, r: 110, kind: 'port' },
+  { name: 'FROSTLINE OUTPOST', x: -40, z: -760, r: 95, kind: 'ridge' },
+  { name: 'CRIMSON FORTRESS', x: 820, z: 100, r: 95, kind: 'fort' },
 ]);
 
 /** Road network shared by the 3D world and the tactical map. */
@@ -157,11 +162,12 @@ export class Level {
     for (const [key, group] of Object.entries(this.mapGroups)) group.visible = key === selected;
     if (this.game.shadowCache) this.game.shadowCache.enabled = selected !== 'ashfall';
     if (selected === 'ashfall' && this.ashfallWorld) {
-      this.game.airdrop?.spawnRunwayAircraft?.(V(52, 2.35, 257), -Math.PI / 2);
+      this.game.airdrop?.spawnRunwayAircraft?.(V(52, 2.35, 318), -Math.PI / 2);
       this.game.vehicles?.spawnAshfallVehicles?.();
     } else {
       this.game.airdrop?.hideRunwayAircraft?.();
-      this.game.vehicles?.hideAll?.();
+      if (selected === 'airdrop') this.game.vehicles?.spawnAirdropVehicles?.();
+      else this.game.vehicles?.hideAll?.();
     }
     if (this.skySystem) {
       const useDynSky = selected === 'ashfall' || selected === 'airdrop';
@@ -858,10 +864,10 @@ export class Level {
 
   getMapBounds(mapKey = this.activeMap) {
     if (mapKey === 'ashfall' && this.ashfallWorld) {
-      return { ...this.ashfallWorld.bounds, initialRadius: 560 };
+      return { ...this.ashfallWorld.bounds, initialRadius: 1020 };
     }
     if (mapKey === 'airdrop') {
-      return { minX: -60, maxX: 280, minZ: -160, maxZ: 160, centerX: 110, centerZ: 0, width: 340, depth: 320, seaLevel: -1, initialRadius: 160 };
+      return { minX: -250, maxX: 470, minZ: -360, maxZ: 360, centerX: 110, centerZ: 0, width: 720, depth: 720, seaLevel: -1, initialRadius: 340 };
     }
     return { minX: -58, maxX: 58, minZ: -58, maxZ: 58, centerX: 0, centerZ: 0, width: 116, depth: 116, seaLevel: -1, initialRadius: 58 };
   }
@@ -873,6 +879,9 @@ export class Level {
 
   getFlightPath() {
     if (this.activeMap === 'ashfall' && this.ashfallWorld) return this.ashfallWorld.getFlightPath();
+    if (this.activeMap === 'airdrop') {
+      return [V(-240, 220, -340), V(-60, 220, -160), V(110, 220, 0), V(290, 220, 175), V(450, 220, 340)];
+    }
     return null;
   }
 
@@ -916,32 +925,32 @@ export class Level {
       if (unifyOpts !== false) this.mats.applyUnify(mat, unifyOpts || 'level');
       return mat;
     };
-    makeMat('dropGround', 0x8a7f58, 0.95, 0.02, 'Ground110', { grime: 0.5, wet: 0.35, puddle: 0, rmin: 0.55, sat: 0.85, contact: 0, streaks: 0 });
-    makeMat('dropConcrete', 0x9c9278, 0.92, 0.04, 'Concrete034', { grime: 0.45, wet: 0.5, puddle: 0, rmin: 0.5, sat: 0.85, contact: 1, streaks: 0.6 });
-    makeMat('dropHangar', 0x7e765c, 0.86, 0.22, 'corrugated_iron', { grime: 0.4, wet: 0.45, puddle: 0, rmin: 0.38, sat: 0.85, contact: 1, streaks: 0.7 });
-    makeMat('dropOlive', 0x6b7658, 0.74, 0.28, 'Metal063', { grime: 0.35, wet: 0.4, puddle: 0, rmin: 0.36, sat: 0.82, contact: 0.8, streaks: 0.5 });
+    makeMat('dropGround', 0x9aa48a, 0.94, 0.02, 'GrassRock', { grime: 0.45, wet: 0.45, puddle: 0, rmin: 0.52, sat: 0.88, contact: 0, streaks: 0 });
+    makeMat('dropConcrete', 0xa69d8a, 0.9, 0.04, 'CobbleStone', { grime: 0.45, wet: 0.55, puddle: 0, rmin: 0.48, sat: 0.85, contact: 1, streaks: 0.6 });
+    makeMat('dropHangar', 0x898f94, 0.82, 0.32, 'MetalSheet', { grime: 0.4, wet: 0.5, puddle: 0, rmin: 0.35, sat: 0.85, contact: 1, streaks: 0.7 });
+    makeMat('dropOlive', 0x62704f, 0.74, 0.32, 'SteelPlate', { grime: 0.35, wet: 0.45, puddle: 0, rmin: 0.34, sat: 0.82, contact: 0.8, streaks: 0.5 });
     makeMat('dropRust', 0x9c5a3e, 0.78, 0.26, 'RustyCorrugated', { grime: 0.4, wet: 0.45, puddle: 0, rmin: 0.38, sat: 0.78, contact: 0.8, streaks: 0.6 });
-    makeMat('dropCity', 0x6e7378, 0.82, 0.14, 'Facade018A', { grime: 0.45, wet: 0.45, puddle: 0, rmin: 0.35, sat: 0.82, contact: 1, streaks: 0.7 });
+    makeMat('dropCity', 0x767b80, 0.82, 0.14, 'Facade018A', { grime: 0.45, wet: 0.45, puddle: 0, rmin: 0.35, sat: 0.82, contact: 1, streaks: 0.7 });
     makeMat('dropGlass', 0x3a4b52, 0.14, 0.82, null, false);
     this.mats.mats.dropGlass.envMapIntensity = 1.4;
     makeMat('dropPower', 0x52585e, 0.72, 0.48, 'Metal046B', { grime: 0.35, wet: 0.4, puddle: 0, rmin: 0.32, sat: 0.85, contact: 0.8, streaks: 0.4 });
     makeMat('concreteDark', 0x6c6962, 0.9, 0.06, 'Concrete047A', { grime: 0.5, wet: 0.6, puddle: 0, rmin: 0.45, sat: 0.84, contact: 1, streaks: 0.6 });
 
-    // Expansive 340m x 320m battle royale landscape
-    this.box('dropGround', 110, -0.1, 0, 340, 0.2, 320, { uv: 10, map: false, nav: false, surface: 'dirt' });
+    // Expanded 720m x 720m battle royale warzone landscape
+    this.box('dropGround', 110, -0.1, 0, 720, 0.2, 720, { uv: 20, map: false, nav: false, surface: 'dirt' });
 
-    // Perimeter mountain ridges & natural barriers
+    // Perimeter cliff ridges & natural mountain barriers
     for (const [x, z, w, d, h, rot] of [
-      [-40, -110, 60, 45, 16, 0.3], [-45, 0, 50, 70, 18, -0.2], [-35, 110, 55, 50, 15, 0.15],
-      [260, -110, 55, 45, 17, -0.25], [265, 0, 50, 70, 19, 0.1], [260, 110, 60, 50, 16, -0.18],
-      [110, -160, 240, 40, 18, 0], [110, 160, 240, 40, 18, 0],
+      [-210, -240, 95, 70, 24, 0.3], [-220, 0, 85, 110, 28, -0.2], [-205, 240, 95, 75, 22, 0.15],
+      [430, -240, 90, 70, 25, -0.25], [440, 0, 85, 110, 27, 0.1], [430, 240, 95, 75, 24, -0.18],
+      [110, -345, 520, 55, 26, 0], [110, 345, 520, 55, 26, 0],
     ]) {
-      this.box('dropGround', x, h / 2 - 0.05, z, w, h, d, { uv: 4, rot, map: false, nav: false, surface: 'dirt' });
+      this.box('cliffRock', x, h / 2 - 0.05, z, w, h, d, { uv: 5, rot, map: false, nav: false, surface: 'concrete' });
     }
 
-    // Main asphalt road grid connecting named zones
-    this.box('asphalt', 110, 0.015, 0, 14, 0.02, 280, { uv: 8, collide: false, map: false }); // North-South highway
-    this.box('asphalt', 110, 0.015, 0, 280, 0.02, 14, { uv: 8, collide: false, map: false }); // East-West highway
+    // Main asphalt road grid connecting all 12 sectors across 720m warzone
+    this.box('asphalt', 110, 0.015, 0, 14, 0.02, 620, { uv: 14, collide: false, map: false });
+    this.box('asphalt', 110, 0.015, 0, 620, 0.02, 14, { uv: 14, collide: false, map: false });
 
     // Helper functions for modular AAA military structures
     const hangar = (x, z, w, d, rot = 0) => {
@@ -1069,37 +1078,62 @@ export class Level {
     // POI 7: RESIDENTIAL COMPOUND (x: 110, z: 105)
     // ==========================================
     this.box('dropConcrete', 110, 0.03, 105, 85, 0.06, 60, { uv: 4, map: false });
-    // Barracks cabins
+    // Barracks cabins with ClayRoof PBR tiles
     for (const [bx, bz] of [[85, 95], [85, 115], [135, 95], [135, 115], [110, 118]]) {
-      this.box('woodDark', bx, 1.6, bz, 14, 3.2, 10, { uv: 2 });
-      this.box('metalDark', bx, 3.3, bz, 15, 0.4, 11, { uv: 1 });
+      this.box('lumberWood', bx, 1.6, bz, 14, 3.2, 10, { uv: 2 });
+      this.box('clayRoof', bx, 3.35, bz, 15, 0.5, 11, { uv: 2 });
     }
+
+    // ==========================================
+    // OUTER WARZONE POIs (Expanded 720m Map)
+    // ==========================================
+    // POI 9: Northern Radar & Bunker Garrison (110, -225)
+    this.box('dropConcrete', 110, 0.03, -225, 110, 0.06, 80, { uv: 5, map: false });
+    hangar(80, -225, 24, 20);
+    hangar(140, -225, 24, 20);
+    tower(110, -245, 18);
+    // POI 10: Western Lumber & Watchpost (-115, -15)
+    this.box('lumberWood', -115, 0.04, -15, 70, 0.08, 70, { uv: 4, map: false, surface: 'wood' });
+    for (const [wx, wz] of [[-130, -30], [-100, -30], [-130, 10], [-100, 10]]) {
+      this.box('lumberWood', wx, 2.0, wz, 14, 4.0, 12, { uv: 2, surface: 'wood' });
+      this.box('clayRoof', wx, 4.2, wz, 15, 0.5, 13, { uv: 2 });
+    }
+    // POI 11: Eastern Refinery & Fuel Yard (330, 15)
+    this.box('dropConcrete', 330, 0.03, 15, 95, 0.06, 90, { uv: 5, map: false });
+    hangar(330, -15, 28, 22);
+    for (const [sx, sz] of [[305, 38], [325, 38], [345, 38]]) {
+      this.box('steelPlate', sx, 4.8, sz, 7, 9.6, 7, { uv: 2, surface: 'metal' });
+    }
+    // POI 12: Southern Supply Depot (110, 225)
+    this.box('dropConcrete', 110, 0.03, 225, 110, 0.06, 80, { uv: 5, map: false });
+    container(82, 215, 0, 'containerRed'); container(82, 230, 0, 'containerBlue');
+    container(138, 215, Math.PI / 2, 'containerGreen'); container(138, 235, Math.PI / 2, 'containerTan');
+    hangar(110, 245, 26, 20);
 
     // ==========================================
     // POI 8: MOUNTAIN RIDGE OBSERVATION (x: -10, z: 20)
     // ==========================================
-    this.box('dropGround', -10, 4.5, 20, 35, 9.0, 35, { uv: 3, surface: 'dirt' });
+    this.box('cliffRock', -10, 4.5, 20, 35, 9.0, 35, { uv: 3, surface: 'concrete' });
     this.box('dropConcrete', -10, 9.5, 20, 12, 1.2, 12, { uv: 2 });
-    this.box('concreteDark', -10, 10.8, 20, 10, 1.4, 10, { uv: 2 }); // Sniper Outlook
+    this.box('concreteDark', -10, 10.8, 20, 10, 1.4, 10, { uv: 2 });
 
-    // Spawns distributed across all 8 major sectors
+    // Spawns & loot spots distributed across all 12 sectors
     const face = (from, to) => Math.atan2(-(to.x - from.x), -(to.z - from.z));
     const allSpawnPositions = [
-      // Runway
       [78, -37], [110, -37], [142, -37], [78, 37], [110, 37], [142, 37], [80, 0], [140, 0], [100, 0], [120, 0],
-      // Central City
       [85, -85], [130, -85], [110, -95], [95, -110], [125, -110],
-      // Military Base
       [35, -45], [45, -30], [25, -40], [55, -50],
-      // Industrial District
       [170, -45], [185, -35], [165, -55], [190, -55],
-      // Power Station
       [35, 70], [45, 80], [25, 75], [55, 75],
-      // Coastal Outpost
       [175, 70], [185, 80], [165, 75], [195, 75],
-      // Residential
       [85, 105], [135, 105], [110, 110],
+      [80, -210], [140, -210], [-115, -15], [-130, 15], [320, 15], [340, 40], [85, 225], [135, 225],
     ];
+    this.airdropLootSpots = allSpawnPositions.map(([x, z], idx) => ({
+      x, y: 0.15, z,
+      tier: idx % 4 === 0 ? 'military' : idx % 3 === 0 ? 'industrial' : 'civilian',
+      region: 'AIRDROP WARZONE',
+    }));
 
     for (let i = 0; i < 4; i++) {
       const north = V(78, 0, -30 + i * 19), south = V(142, 0, -30 + i * 19);
@@ -2019,13 +2053,25 @@ export class Level {
     this.propInst = Object.fromEntries(Object.keys(PROPS).map((key) => [key, []]));
     this.activeMap = 'ashfall';
     this.game.physics.mapKey = 'ashfall';
-    const P = (key, x, z, rot = 0, options = {}) => this.prop(key, x, z, rot, options);
-    // Authored CC0 assets: collision-safe street furniture, damaged vehicles, debris and military supply props.
-    for (const [x, z, r] of [[68, -56, 0.25], [154, -37, -0.35], [80, 34, 0.1], [169, 108, 1.1], [43, 112, -0.6]]) P('car', x, z, r, { scale: 1.12 });
-    for (const [x, z, r] of [[73, -44, 0], [146, -45, 0.2], [38, 0, -0.3], [194, 15, 0.4], [76, 95, 0.1], [168, 65, -0.2]]) P('barrier', x, z, r, { scale: 0.9 });
-    for (const [x, z] of [[67, -31], [157, -53], [37, 38], [203, 56], [40, 99], [198, 112]]) P('trashCan', x, z, rand(0, 6), { scale: 0.9 });
-    for (const [x, z] of [[94, -61], [125, -66], [62, 53], [178, 48], [103, 107], [118, 118]]) P('barrel2', x, z, rand(0, 6), { scale: 0.9 });
-    for (const [x, z] of [[84, -100], [150, -96], [37, -73], [212, -71], [51, 98], [182, 101], [104, 60], [134, 60]]) P('woodCrate', x, z, rand(-0.2, 0.2), { scale: 0.9 });
+    const P = (key, x, z, rot = 0, options = {}) => this.prop(key, x, z, rot, { y: this.sampleGround(x, z).height, ...options });
+    // Authored CC0 assets spread across Central City + outer POIs across the 2.4km island
+    for (const [x, z, r] of [
+      [68, -56, 0.25], [154, -37, -0.35], [80, 34, 0.1], [169, 108, 1.1], [43, 112, -0.6],
+      [-395, 25, 0.4], [-440, 58, -0.8], [460, -70, 0.15], [535, 420, 1.2], [180, 345, -0.3],
+    ]) P('car', x, z, r, { scale: 1.12 });
+    for (const [x, z, r] of [
+      [73, -44, 0], [146, -45, 0.2], [38, 0, -0.3], [194, 15, 0.4], [76, 95, 0.1], [168, 65, -0.2],
+      [-345, 38, Math.PI / 2], [-345, 45, Math.PI / 2], [208, -468, 0.18], [-725, 228, 0.4],
+    ]) P('barrier', x, z, r, { scale: 0.9 });
+    for (const [x, z] of [[67, -31], [157, -53], [37, 38], [203, 56], [40, 99], [198, 112], [525, 412], [115, 755]]) P('trashCan', x, z, rand(0, 6), { scale: 0.9 });
+    for (const [x, z] of [
+      [94, -61], [125, -66], [62, 53], [178, 48], [103, 107], [118, 118],
+      [430, -90], [545, -420], [-415, 25], [-565, -180], [260, 355],
+    ]) P('barrel2', x, z, rand(0, 6), { scale: 0.9 });
+    for (const [x, z] of [
+      [84, -100], [150, -96], [37, -73], [212, -71], [51, 98], [182, 101], [104, 60], [134, 60],
+      [-430, 14], [-380, 418], [-320, -408], [815, 108], [-40, -748],
+    ]) P('woodCrate', x, z, rand(-0.2, 0.2), { scale: 0.9 });
     for (const [x, z] of [[102, -44], [117, -42], [60, 30], [174, 31], [95, 94], [133, 100]]) P('trashbag', x, z, rand(0, 6), { scale: 1.1, collide: false, nav: false });
     this.finalizeProps();
     this.propInst = original;

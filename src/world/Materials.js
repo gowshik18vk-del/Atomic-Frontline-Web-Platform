@@ -51,6 +51,20 @@ const DEFS = {
   // Weekly Operation Solar Flare armor/weapon surface presets (reusing bundled CC0 metal scans).
   solarTitanium: { set: 'Metal055A', tint: 0xd99b43, rough: 0.55, normal: 1.1, metal: 0.92, surface: 'metal', grime: 0.28, wet: 0.5, rmin: 0.24 },
   cryoAlloy: { set: 'Metal063', tint: 0x6ea6c9, rough: 0.62, normal: 1.05, metal: 0.78, surface: 'metal', grime: 0.3, wet: 0.55, rmin: 0.28 },
+  // Poly Haven CC0 Battle Royale biome & architectural expansion sets
+  grassRock: { set: 'GrassRock', tint: 0xb6bfa6, sat: 0.9, normal: 1.35, surface: 'dirt', grime: 0.45, wet: 0.85, puddle: 1, rmin: 0.45 },
+  forestFloor: { set: 'ForestFloor', tint: 0xa49b8d, sat: 0.88, normal: 1.4, surface: 'dirt', grime: 0.5, wet: 0.9, puddle: 1, rmin: 0.48 },
+  coastSand: { set: 'CoastSand', tint: 0xd1c3a5, sat: 0.85, normal: 1.2, surface: 'dirt', grime: 0.3, wet: 0.8, puddle: 0, rmin: 0.52 },
+  cliffRock: { set: 'CliffRock', tint: 0xa5a29c, sat: 0.78, normal: 1.5, surface: 'concrete', grime: 0.5, wet: 0.7, rmin: 0.48 },
+  alpineSnow: { set: 'AlpineSnow', tint: 0xdce4eb, sat: 0.75, normal: 1.1, surface: 'dirt', grime: 0.2, wet: 0.4, rmin: 0.55 },
+  clayRoof: { set: 'ClayRoof', tint: 0xc2957e, sat: 0.86, normal: 1.45, surface: 'concrete', grime: 0.45, wet: 0.85, rmin: 0.42 },
+  metalSheet: { set: 'MetalSheet', tint: 0x9aa2a6, sat: 0.82, normal: 1.4, metal: 0.72, surface: 'metal', grime: 0.4, wet: 0.65, rmin: 0.32 },
+  steelPlate: { set: 'SteelPlate', tint: 0x7e8d9c, sat: 0.85, normal: 1.25, metal: 0.82, surface: 'metal', grime: 0.35, wet: 0.65, rmin: 0.28 },
+  cobbleStone: { set: 'CobbleStone', tint: 0xb3aca2, sat: 0.82, normal: 1.35, surface: 'concrete', grime: 0.5, wet: 0.9, puddle: 1, rmin: 0.4 },
+  lumberWood: { set: 'LumberWood', tint: 0xa59685, sat: 0.76, normal: 1.3, surface: 'wood', grime: 0.4, wet: 0.9, rmin: 0.5 },
+  militaryOlive: { set: 'Metal063', tint: 0x5c6a4a, sat: 0.82, normal: 1.1, metal: 0.45, surface: 'metal', grime: 0.42, wet: 0.6, rmin: 0.38 },
+  hazardYellow: { set: 'Metal046B', tint: 0xc99a2e, sat: 0.85, normal: 1.0, metal: 0.5, surface: 'metal', grime: 0.45, wet: 0.6, rmin: 0.35 },
+  solarPanel: { set: 'Tiles139', tint: 0x263a52, sat: 0.9, normal: 0.8, metal: 0.75, rough: 0.35, surface: 'glass', grime: 0.15, wet: 0.8, rmin: 0.12 },
 };
 
 /**

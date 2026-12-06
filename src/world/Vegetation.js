@@ -81,6 +81,7 @@ export class VegetationSystem {
     parentGroup.add(this.group);
 
     this.batches = []; // { mesh, maxCount }
+    this.canopies = []; // { x, y, z, rSq } for AI foliage line-of-sight occlusion
     this.windUniform = { value: new THREE.Vector3(2.2, 0, 0.9) };
     this.timeUniform = { value: 0 };
 
@@ -128,8 +129,9 @@ export class VegetationSystem {
     }), 0.075);
     const matRock = new THREE.MeshStandardMaterial({
       name: 'veg_rock',
-      map: this.materials?.assets?.textures?.['maps/ashfall/rubble_diff_1k.webp'] || null,
-      color: 0x76746e, roughness: 0.92, metalness: 0.04,
+      map: this.materials?.assets?.materialsets?.CliffRock?.map || this.materials?.assets?.textures?.['maps/ashfall/rubble_diff_1k.webp'] || null,
+      normalMap: this.materials?.assets?.materialsets?.CliffRock?.normalMap || null,
+      color: 0x86847e, roughness: 0.92, metalness: 0.04,
     });
     this.materials?.applyUnify?.(matBark, 'prop');
     this.materials?.applyUnify?.(matPine, 'prop');
@@ -161,64 +163,73 @@ export class VegetationSystem {
     }
     rockGeo.computeVertexNormals();
 
-    // Deterministic scatter across Redwood Valley, Blackridge slopes, Rural farms, City parks
+    // Deterministic scatter across Redwood Forest, Blackridge slopes, Northern Ridge, Rural farms, City parks
     let s = 51507;
     const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     const pines = [], oaks = [], rocks = [];
 
     const isClearZone = (x, z) => {
-      // Keep roads, river, airport runway, city buildings & harbor clear
-      if (x > -80 && x < 325 && z > 215 && z < 305) return true; // Airport
-      if (x > -8 && x < 208 && z > -150 && z < 102) return true; // City core
-      if (x > 246 && x < 420 && z > -178 && z < 34) return true; // Industrial port
-      if (Math.hypot(x - 118, z + 325) < 48) return true; // Dam reservoir
-      if (queryRiver(x, z).dist < 22) return true;
+      // Keep roads, river, airport runway, city buildings, military base, refinery, solar array & harbors clear
+      if (x > -95 && x < 395 && z > 248 && z < 388) return true; // Northstar Airport
+      if (x > -12 && x < 208 && z > -154 && z < 104) return true; // Central City
+      if (x > 356 && x < 595 && z > -198 && z < 48) return true; // Ironport Harbor
+      if (x > -520 && x < -320 && z > -55 && z < 135) return true; // Sentinel Military Base
+      if (x > 460 && x < 660 && z > -520 && z < -320) return true; // Crimson Oil Refinery
+      if (x > -675 && x < -485 && z > -265 && z < -95) return true; // Solar Research Array
+      if (x > -825 && x < -645 && z > 140 && z < 300) return true; // Westport Submarine Docks
+      if (x > 18 && x < 225 && z > 698 && z < 828) return true; // Southern Resort
+      if (Math.hypot(x - 190, z + 565) < 68) return true; // Dam reservoir
+      if (Math.hypot(x + 320, z + 420) < 40) return true; // Blackridge Observatory
+      if (Math.hypot(x + 40, z + 760) < 34) return true; // Snow Outpost
+      if (Math.hypot(x - 820, z - 100) < 42) return true; // Cliff Fortress
+      if (queryRiver(x, z).dist < 26) return true;
       const rd = queryRoad(x, z);
-      if (rd && rd.edgeDist < 5.5) return true;
+      if (rd && rd.edgeDist < 6.5) return true;
       return false;
     };
 
     const { minX, maxX, minZ, maxZ } = this.terrain.bounds;
-    for (let i = 0; i < 2400; i++) {
-      const x = minX + 40 + rnd() * (maxX - minX - 80);
-      const z = minZ + 40 + rnd() * (maxZ - minZ - 80);
+    for (let i = 0; i < 6500; i++) {
+      const x = minX + 60 + rnd() * (maxX - minX - 120);
+      const z = minZ + 60 + rnd() * (maxZ - minZ - 120);
       if (isClearZone(x, z)) continue;
 
       const y = this.terrain.sampleHeight(x, z);
-      if (y < 1.2 || y > 62) continue;
+      if (y < 1.2 || y > 78) continue;
       const nrm = this.terrain.sampleNormal(x, z);
       if (nrm.y < 0.74) {
-        // Steep slopes get rocks rather than trees
-        if (rnd() < 0.35 && rocks.length < 220) {
-          rocks.push({ x, y: y - 0.25, z, scale: 0.7 + rnd() * 2.1, rot: rnd() * Math.PI * 2 });
+        if (rnd() < 0.35 && rocks.length < 420) {
+          rocks.push({ x, y: y - 0.25, z, scale: 0.75 + rnd() * 2.4, rot: rnd() * Math.PI * 2 });
         }
         continue;
       }
 
-      // Forest biome density weighting
-      const inRedwood = Math.hypot(x + 210, z - 220) < 230;
-      const inMountain = Math.hypot(x + 200, z + 230) < 210;
-      const inRural = Math.hypot(x - 340, z - 270) < 170;
-      const prob = inRedwood ? 0.85 : inMountain ? 0.42 : inRural ? 0.28 : 0.22;
+      const inRedwood = Math.hypot(x + 410, z - 420) < 340;
+      const inMountain = Math.hypot(x + 350, z + 430) < 310 || Math.hypot(x + 40, z + 760) < 230;
+      const inRural = Math.hypot(x - 540, z - 420) < 260;
+      const prob = inRedwood ? 0.82 : inMountain ? 0.44 : inRural ? 0.30 : 0.24;
       if (rnd() > prob) continue;
 
-      const scale = (inRedwood ? 0.95 : 0.75) + rnd() * 0.65;
+      const scale = (inRedwood ? 0.95 : 0.78) + rnd() * 0.72;
       const rot = rnd() * Math.PI * 2;
       if (inRedwood || inMountain || rnd() < 0.6) {
-        if (pines.length < 480) pines.push({ x, y: y - 0.15, z, scale, rot });
-      } else if (oaks.length < 260) {
+        if (pines.length < 1100) {
+          pines.push({ x, y: y - 0.15, z, scale, rot });
+          this.canopies.push({ x, y: y + 4.8 * scale, z, r: 2.35 * scale, rSq: (2.35 * scale) ** 2 });
+        }
+      } else if (oaks.length < 540) {
         oaks.push({ x, y: y - 0.15, z, scale, rot });
+        this.canopies.push({ x, y: y + 4.4 * scale, z, r: 2.45 * scale, rSq: (2.45 * scale) ** 2 });
       }
     }
 
-    // Add extra boulders along mountain ridges and coastline
-    for (let i = 0; i < 240 && rocks.length < 260; i++) {
-      const x = minX + 50 + rnd() * (maxX - minX - 100);
-      const z = minZ + 50 + rnd() * (maxZ - minZ - 100);
+    for (let i = 0; i < 520 && rocks.length < 480; i++) {
+      const x = minX + 70 + rnd() * (maxX - minX - 140);
+      const z = minZ + 70 + rnd() * (maxZ - minZ - 140);
       if (isClearZone(x, z)) continue;
       const y = this.terrain.sampleHeight(x, z);
-      if (y > -0.2 && (y < 2.4 || y > 26)) {
-        rocks.push({ x, y: y - 0.2, z, scale: 0.8 + rnd() * 2.2, rot: rnd() * Math.PI * 2 });
+      if (y > -0.2 && (y < 2.6 || y > 28)) {
+        rocks.push({ x, y: y - 0.2, z, scale: 0.8 + rnd() * 2.5, rot: rnd() * Math.PI * 2 });
       }
     }
 
@@ -272,5 +283,27 @@ export class VegetationSystem {
   update(dt, windVec) {
     this.timeUniform.value += dt;
     if (windVec) this.windUniform.value.copy(windVec);
+  }
+
+  /** Fast segment-vs-canopy check so AI bots cannot shoot straight through dense forest canopies. */
+  isFoliageBlocked(a, b) {
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const lenSq = dx * dx + dy * dy + dz * dz;
+    if (lenSq < 1e-4) return false;
+    const minX = Math.min(a.x, b.x) - 5, maxX = Math.max(a.x, b.x) + 5;
+    const minZ = Math.min(a.z, b.z) - 5, maxZ = Math.max(a.z, b.z) + 5;
+    let hits = 0;
+    for (let i = 0; i < this.canopies.length; i++) {
+      const c = this.canopies[i];
+      if (c.x < minX || c.x > maxX || c.z < minZ || c.z > maxZ) continue;
+      const t = Math.max(0, Math.min(1, ((c.x - a.x) * dx + (c.y - a.y) * dy + (c.z - a.z) * dz) / lenSq));
+      const px = a.x + dx * t - c.x;
+      const py = a.y + dy * t - c.y;
+      const pz = a.z + dz * t - c.z;
+      if (px * px + py * py + pz * pz <= c.rSq) {
+        if (++hits >= 1) return true;
+      }
+    }
+    return false;
   }
 }

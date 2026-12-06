@@ -55,6 +55,7 @@ export class Ballistics {
     if (b.life > 2 || b.travelled > 700) return false;
     const start = b.pos.clone();
     b.vel.y -= 9.81 * dt;
+    b.vel.multiplyScalar(Math.max(0.85, 1 - 0.11 * dt)); // aerodynamic supersonic drag
     const step = b.vel.clone().multiplyScalar(dt);
     let remaining = step.length();
     const dir = step.divideScalar(remaining);
@@ -130,6 +131,8 @@ export class Ballistics {
     let best = null;
     for (const actor of this.game.actors) {
       if (!actor.alive || actor === b.owner) continue;
+      if (actor.brState && actor.brState !== 'on-foot') continue;
+      if (actor.deploymentState && actor.deploymentState !== 'on-foot' && actor.deploymentState !== 'vehicle') continue;
       if (this.game.mode.friendlyFire === false && b.owner && actor.team === b.owner.team && this.game.mode.teams) continue;
       // Broad phase: bounding sphere.
       const c = actor.center;
@@ -156,7 +159,7 @@ export class Ballistics {
     else if (hit.hitbox.part === 'legs' || hit.hitbox.part === 'arms') mult = s.legMult ?? 0.85;
     dmg *= mult * b.dmgMul;
     dmg = Math.round(dmg);
-    this.game.effects.impact(hit.point, dir.clone().negate(), 'flesh', dir);
+    this.game.effects.impact(hit.point, dir.clone().negate(), hit.actor.armor > 0 ? 'metal' : 'flesh', dir);
     this.game.onActorHit(hit.actor, dmg, b.owner, {
       part: hit.hitbox.part, point: hit.point, dir: dir.clone(), weapon: s.id, distance: dist, headshot: hit.hitbox.part === 'head',
     });

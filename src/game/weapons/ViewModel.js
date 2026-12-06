@@ -324,7 +324,37 @@ export class ViewModel {
   _buildRig(weapon) {
     const s = weapon.stats;
     const modelKey = s.model;
-    const src = this.models.src[modelKey];
+    let src = this.models.src[modelKey];
+    if (!src && modelKey === 'knife') {
+      // Tactical M9-Bayonet: all parts assembled coaxially inside knifeGrp so handle, guard, spine, blade & tip connect seamlessly
+      src = new THREE.Group();
+      const knifeGrp = new THREE.Group();
+      knifeGrp.position.set(0, -0.02, 0.23);
+      knifeGrp.rotation.x = 0.35;
+      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.02, 0.125, 12), M('polymer'));
+      knifeGrp.add(grip);
+      for (let i = 0; i < 4; i++) {
+        const rib = new THREE.Mesh(new THREE.TorusGeometry(0.019, 0.0025, 6, 12), M('rubber'));
+        rib.rotation.x = Math.PI / 2;
+        rib.position.y = -0.036 + i * 0.024;
+        knifeGrp.add(rib);
+      }
+      const pommel = new THREE.Mesh(new THREE.CylinderGeometry(0.021, 0.017, 0.018, 10), M('darkSteel'));
+      pommel.position.y = -0.068;
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.014, 0.028), M('darkSteel'));
+      guard.position.y = 0.067;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.16, 0.031), M('brightSteel'));
+      blade.position.y = 0.152;
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.152, 0.01), M('darkSteel'));
+      spine.position.set(0, 0.148, 0.012);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.052, 4), M('brightSteel'));
+      tip.scale.set(0.24, 1, 1);
+      tip.position.y = 0.256;
+      knifeGrp.add(pommel, guard, blade, spine, tip);
+      const rearMarker = new THREE.Object3D(); rearMarker.name = 'RearIronSight'; rearMarker.position.set(0, 0.128, 0.3);
+      const frontMarker = new THREE.Object3D(); frontMarker.name = 'FrontIronSight'; frontMarker.position.set(0, 0.128, -0.05);
+      src.add(knifeGrp, rearMarker, frontMarker);
+    }
     const poseKey = s.pose;
     // Authored FP rig (gun + posed arms): its own tune; the steel-tide VM_TUNE numbers belong to the old meshes.
     const fp = this.models.fp?.[modelKey];
@@ -876,10 +906,13 @@ export class ViewModel {
     else { pos.add(new THREE.Vector3(-0.05, -0.08, 0.08).multiplyScalar(sb)); rot.x += -0.12 * sb; rot.y += 0.55 * sb; rot.z += 0.35 * sb; }
     // Tactical sprint: weapon lifted higher.
     if (p.tacSprint) { rot.x += -0.25 * sb * (tpl ? 0.4 : 1); pos.y += 0.04 * sb; }
-    // Slide / mantle: lower and roll.
-    pos.y -= 0.05 * this.slideBlend + 0.18 * this.mantleBlend;
-    rot.z += 0.22 * this.slideBlend + 0.25 * this.mantleBlend;
-    rot.x -= 0.5 * this.mantleBlend;
+    // Slide / mantle: tactical canted pose (MW/Apex feel, relaxes when aiming).
+    const slK = this.slideBlend * (1 - adsE * 0.72);
+    pos.x += 0.035 * slK;
+    pos.y -= 0.052 * slK + 0.18 * this.mantleBlend;
+    rot.y -= 0.12 * slK;
+    rot.z += 0.38 * slK + 0.25 * this.mantleBlend;
+    rot.x -= 0.05 * slK + 0.5 * this.mantleBlend;
     // Reload offset: bring gun in & roll toward the support hand.
     const rb = smoothstep(this.reloadBlend) * (tplReload || (rig.fp && rig.sidearm && !window.__vmProcAnims) ? 0 : 1);
     {

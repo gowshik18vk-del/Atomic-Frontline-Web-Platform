@@ -1,0 +1,77 @@
+[
+  {
+    "ok": true,
+    "n": "lobby has an ELITE PASS nav tile",
+    "d": "{\"found\":true,\"label\":\"ELITE PASS\"}"
+  },
+  {
+    "ok": true,
+    "n": "pass page renders 30 tiers / 60 cells with hero + earn card",
+    "d": "{\"page\":\"pass\",\"tiers\":30,\"cells\":60,\"hero\":true,\"countdown\":\"13D 23H\",\"earnGrid\":3,\"buyBtn\":true}"
+  },
+  {
+    "ok": true,
+    "n": "season countdown is ticking",
+    "d": "13D 23H"
+  },
+  {
+    "ok": true,
+    "n": "recordMatch grants pass XP and addPassXp tiers up with carry-over",
+    "d": "{\"afterMatch\":{\"tier\":0,\"xp\":16,\"returned\":16},\"tierAfter\":1,\"xpAfter\":6}"
+  },
+  {
+    "ok": true,
+    "n": "tier-1 free reward claims and credits 25 Ruby",
+    "d": "{\"prize\":{\"type\":\"ruby\",\"amount\":25},\"tier\":1,\"track\":\"free\"}"
+  },
+  {
+    "ok": true,
+    "n": "double claim is rejected",
+    "d": "Already claimed."
+  },
+  {
+    "ok": true,
+    "n": "premium cell is locked before the upgrade",
+    "d": "Upgrade to the Premium Elite Pass first."
+  },
+  {
+    "ok": true,
+    "n": "future-tier claim is rejected",
+    "d": "Reach that pass tier first."
+  },
+  {
+    "ok": true,
+    "n": "premium upgrade charges 500 Ruby once and unlocks premium cells",
+    "d": "{\"poor\":{\"error\":\"Not enough Ruby — the Premium Pass costs 500.\"},\"buy\":{\"premium\":true,\"ruby\":500},\"rubyAfter\":500,\"again\":{\"error\":\"The Premium Elite Pass is already active for this season.\"},\"premiumClaim\":{\"prize\":{\"type\":\"tokens\",\"amount\":2},\"tier\":2,\"track\":\"premium\"},\"tokensDelta\":2}"
+  },
+  {
+    "ok": true,
+    "n": "tier-20 premium skin is granted; duplicates convert to Ruby",
+    "d": "{\"first\":{\"prize\":{\"type\":\"skin\",\"id\":\"ironveil_ak\"},\"tier\":10,\"track\":\"premium\"},\"owned\":true,\"dupeType\":\"ruby\",\"dupeRuby\":500}"
+  },
+  {
+    "ok": true,
+    "n": "season rollover resets tier, XP, premium and claims",
+    "d": "{\"before\":{\"tier\":5,\"premium\":true,\"claimed\":2},\"after\":{\"tier\":0,\"xp\":0,\"premium\":false,\"claimed\":0}}"
+  },
+  {
+    "ok": true,
+    "n": "reached tiers expose claimable cells in the UI",
+    "d": "{\"tier\":2,\"buttons\":[\"1:free\",\"2:free\"]}"
+  },
+  {
+    "ok": true,
+    "n": "clicking a claimable cell credits Ruby, toasts and flips the cell to claimed",
+    "d": "{\"rubyDelta\":25,\"claimedKey\":true,\"toastText\":\"◆ +25 RUBY · +25 RUBY CLAIMED\",\"cellState\":\"pass-cell free claimed\"}"
+  },
+  {
+    "ok": true,
+    "n": "the upgrade button activates premium and swaps the CTA for the active badge",
+    "d": "{\"premium\":true,\"ruby\":500,\"activeBadge\":true,\"premiumCells\":2}"
+  },
+  {
+    "ok": true,
+    "n": "no console errors",
+    "d": ""
+  }
+]

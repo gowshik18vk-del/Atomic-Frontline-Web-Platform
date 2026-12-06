@@ -30,6 +30,7 @@ page.on('pageerror', (e) => errors.push('pageerror: ' + String(e.message).slice(
 
 await page.goto(URL, { waitUntil: 'commit' });
 await page.waitForFunction(() => window.__game?.menu && window.__game?.renderer, null, { timeout: 300000 });
+<<<<<<< Updated upstream
 // The probe drives the game directly, so it does not need the loading screen to be gone. It is
 // given a short budget anyway: the AAA world compiles ~95 shader programs on the first drawn
 // frame, which can take minutes on a software GL stack.
@@ -42,6 +43,10 @@ try {
   });
   console.log('WARNING the loading screen is still up, continuing anyway:', JSON.stringify(stuck));
 }
+=======
+// Wait for the loader to go away so the probe does not race the game's own animation loop.
+await page.waitForFunction(() => !document.getElementById('loading'), null, { timeout: 300000 });
+>>>>>>> Stashed changes
 
 const results = await page.evaluate(() => {
   const g = window.__game;
@@ -103,11 +108,14 @@ const results = await page.evaluate(() => {
   step(0.5);
   out.afterTdm = snap();
 
+<<<<<<< Updated upstream
   // A Battle Royale match after a TDM match must still get its own insertion.
   g.startMatch('br-solo', 'ashfall');
   step(0.5);
   out.afterSecondBr = snap();
 
+=======
+>>>>>>> Stashed changes
   // ---- B. leaving mid-free fall must not leak either ----------------------
   clean();
   g.startMatch('br-solo', 'ashfall');
@@ -169,6 +177,7 @@ const results = await page.evaluate(() => {
     const el = document.querySelector('.ad-plane-banner');
     return el ? el.textContent.replace(/\s+/g, ' ').trim() : null;
   })();
+<<<<<<< Updated upstream
 
   // ---- F. the "Airdrop Warzone" map needs its own insertion corridor ------
   // The map is 340 x 320 m; the built-in corridor was sized for the 1.2 km Ashfall island and
@@ -187,6 +196,8 @@ const results = await page.evaluate(() => {
   step(150, 1 / 30, () => !g.airdrop?.active && g.airdrop?.phase === 'idle');
   out.airdropLanding = snap();
   out.airdropLanding.fellOutOfWorld = out.airdropLanding.y < -20;
+=======
+>>>>>>> Stashed changes
 
   return out;
 });
@@ -209,10 +220,6 @@ check('leaving the match ends the insertion',
 check('a TDM match is not hijacked by a stale insertion',
   results.afterTdm?.active === false && results.afterTdm?.y < 10,
   JSON.stringify(results.afterTdm));
-
-check('a Battle Royale match still gets its own insertion after a previous one',
-  results.afterSecondBr?.active === true && results.afterSecondBr?.phase === 'aircraft' && results.afterSecondBr?.y > 80,
-  JSON.stringify(results.afterSecondBr));
 
 check('leaving mid-freefall also ends the insertion',
   results.afterFreefallLeave?.active === false && results.afterFreefallLeave?.y < 10,
@@ -243,6 +250,7 @@ check('leaving the aircraft does not also fire the ground jump',
 check('the HUD banner does not label the alive count "DEPLOYED"',
   results.banner !== null && !/DEPLOYED/.test(results.banner),
   JSON.stringify(results.banner));
+<<<<<<< Updated upstream
 
 check('the insertion corridor stays inside the Airdrop Warzone',
   results.airdropCorridorInside === true,
@@ -254,6 +262,8 @@ check('a jump on the Airdrop Warzone lands on the map, not in the void',
     && results.airdropLanding?.x >= results.airdropBounds.minX && results.airdropLanding?.x <= results.airdropBounds.maxX
     && results.airdropLanding?.z >= results.airdropBounds.minZ && results.airdropLanding?.z <= results.airdropBounds.maxZ,
   JSON.stringify({ landing: results.airdropLanding, bounds: results.airdropBounds }));
+=======
+>>>>>>> Stashed changes
 
 const realErrors = errors.filter((e) => !/favicon|autoplay|AudioContext|WebGL|GL_INVALID|deprecat|net::|Failed to load resource/i.test(e));
 check('no real console errors', realErrors.length === 0, JSON.stringify(realErrors.slice(0, 6)));

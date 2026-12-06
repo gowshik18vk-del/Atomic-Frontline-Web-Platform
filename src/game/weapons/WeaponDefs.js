@@ -43,14 +43,25 @@ export const ATTACHMENTS = {
 export const WEAPONS = {
   m4: {
     name: 'AR-7 Ranger', cls: 'Assault Rifle', slot: 'primary', model: 'm4a1', pose: 'm4a1',
-    modes: ['auto', 'semi'], rpm: 780, damage: [28, 20], range: [30, 60], headMult: 1.5, pellets: 1,
-    mag: 30, reserve: 210, tacReload: 2.1, emptyReload: 2.7, ads: 0.26, sprintToFire: 0.2, equip: 0.5,
-    hipSpread: 2.5, adsSpread: 0.05, spreadPerShot: 0.35, spreadMax: 4, spreadRecovery: 6,
-    rc: { up: 0.34, first: 1.3, tail: 0.85, h: 0.05, wa: 0.06, wp: 12, ph: 0, jit: 0.09, vj: 0.12, recS: 0.85, recL: 0.35 }, kick: 0.55, mobility: 0.95,
-    velocity: 880, penetration: 2.5, closedBolt: true, sample: 'm4a1',
-    sound: { punch: 130, crack: 1500, body: 1.1, tail: 0.28 },
+    modes: ['auto', 'semi'], rpm: 800, damage: [29, 22], range: [36, 78], headMult: 1.55, pellets: 1,
+    mag: 30, reserve: 210, tacReload: 2.0, emptyReload: 2.6, ads: 0.24, sprintToFire: 0.18, equip: 0.45,
+    hipSpread: 2.3, adsSpread: 0.04, spreadPerShot: 0.32, spreadMax: 3.8, spreadRecovery: 6.5,
+    rc: { up: 0.32, first: 1.25, tail: 0.82, h: 0.04, wa: 0.05, wp: 12, ph: 0, jit: 0.08, vj: 0.11, recS: 0.86, recL: 0.36 }, kick: 0.52, mobility: 0.96,
+    velocity: 920, penetration: 2.6, closedBolt: true, sample: 'm4a1',
+    sound: { punch: 135, crack: 1550, body: 1.15, tail: 0.28 },
     attachments: ['irons', 'reddot', 'holo', 'acog', 'suppressor', 'compensator', 'flashhider', 'longbarrel', 'shortbarrel', 'vgrip', 'agrip', 'extmag', 'fastmag', 'laser'],
     defaults: { optic: 'reddot', muzzle: 'flashhider', underbarrel: 'vgrip' },
+  },
+  mcx: {
+    name: 'MCX-7 Spearhead', cls: 'Assault Rifle', slot: 'primary', model: 'scarl', pose: 'scarl',
+    modes: ['auto', 'semi'], rpm: 820, damage: [33, 25], range: [42, 90], headMult: 1.65, pellets: 1,
+    mag: 30, reserve: 210, tacReload: 1.95, emptyReload: 2.5, ads: 0.22, sprintToFire: 0.16, equip: 0.42,
+    hipSpread: 2.1, adsSpread: 0.03, spreadPerShot: 0.28, spreadMax: 3.4, spreadRecovery: 7.2,
+    rc: { up: 0.28, first: 1.15, tail: 0.78, h: 0.03, wa: 0.04, wp: 14, ph: 0, jit: 0.06, vj: 0.09, recS: 0.9, recL: 0.42 }, kick: 0.46, mobility: 0.96,
+    velocity: 960, penetration: 3.1, closedBolt: true, sample: 'scarl',
+    sound: { punch: 140, crack: 1620, body: 1.25, tail: 0.3 },
+    attachments: ['irons', 'reddot', 'holo', 'acog', 'suppressor', 'compensator', 'flashhider', 'longbarrel', 'vgrip', 'agrip', 'extmag', 'fastmag', 'laser'],
+    defaults: { optic: 'holo', muzzle: 'suppressor', underbarrel: 'vgrip', magazine: 'extmag' },
   },
   ak: {
     name: 'KR-47 Redline', cls: 'Assault Rifle', slot: 'primary', model: 'ak47', pose: 'ak74',
@@ -165,9 +176,19 @@ export const WEAPONS = {
     attachments: ['irons', 'reddot', 'suppressor', 'compensator', 'extmag', 'laser'],
     defaults: { optic: 'irons' },
   },
+  knife: {
+    name: 'Combat Knife', cls: 'Melee', slot: 'melee', model: 'knife', pose: 'p226',
+    modes: ['melee'], rpm: 120, damage: [55, 55], range: [2.2, 2.2], headMult: 1.5, pellets: 1,
+    mag: 0, reserve: 0, tacReload: 0, emptyReload: 0, ads: 0.16, sprintToFire: 0.08, equip: 0.25,
+    hipSpread: 0, adsSpread: 0, spreadPerShot: 0, spreadMax: 0, spreadRecovery: 10,
+    rc: { up: 0, first: 1, tail: 1, h: 0, wa: 0, wp: 1, ph: 0, jit: 0, vj: 0, recS: 1, recL: 1 }, kick: 0.2, mobility: 1.08,
+    velocity: 100, penetration: 0, closedBolt: false, meleeOnly: true, sample: 'p226',
+    sound: { punch: 80, crack: 400, body: 0.5, tail: 0.1 },
+    attachments: [], defaults: {},
+  },
 };
 
-export const PRIMARY_LIST = ['m4', 'ak', 'scar', 'mp5', 'vss', 'rpk', 'm870', 'm24', 'awm'];
+export const PRIMARY_LIST = ['m4', 'mcx', 'ak', 'scar', 'mp5', 'vss', 'rpk', 'm870', 'm24', 'awm'];
 export const SECONDARY_LIST = ['p226', 'm1911'];
 
 /** Compute final stats for a weapon + attachment selection. */

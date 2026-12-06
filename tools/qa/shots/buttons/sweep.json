@@ -1,0 +1,66 @@
+{
+  "results": [
+    {
+      "ok": true,
+      "n": "every control on home clicks without throwing",
+      "d": "34 controls"
+    },
+    {
+      "ok": true,
+      "n": "every control on events clicks without throwing",
+      "d": "6 controls"
+    },
+    {
+      "ok": true,
+      "n": "every control on pass clicks without throwing",
+      "d": "1 controls"
+    },
+    {
+      "ok": true,
+      "n": "every control on gunsmith clicks without throwing",
+      "d": "1 controls"
+    },
+    {
+      "ok": true,
+      "n": "every control on settings clicks without throwing",
+      "d": "37 controls"
+    },
+    {
+      "ok": true,
+      "n": "every control on controls clicks without throwing",
+      "d": "1 controls"
+    },
+    {
+      "ok": true,
+      "n": "every control on credits clicks without throwing",
+      "d": "1 controls"
+    },
+    {
+      "ok": true,
+      "n": "every control on social clicks without throwing",
+      "d": "6 controls"
+    },
+    {
+      "ok": true,
+      "n": "HUD controls click without throwing",
+      "d": "18 controls"
+    },
+    {
+      "ok": true,
+      "n": "pause menu controls click without throwing",
+      "d": "5 controls"
+    },
+    {
+      "ok": true,
+      "n": "post-match RETURN TO LOBBY is on top and works",
+      "d": "{\"found\":true,\"topElement\":\"match-end-btn primary\",\"overlayGone\":true,\"menuOpen\":true}"
+    },
+    {
+      "ok": true,
+      "n": "no console errors during the entire sweep",
+      "d": ""
+    }
+  ],
+  "brokenButtons": [],
+  "consoleErrors": []
+}

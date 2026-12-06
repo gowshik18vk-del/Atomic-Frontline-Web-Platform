@@ -72,9 +72,11 @@ export class LootDrops {
       { x: 0.2, y: (Math.random() - 0.5) * 1.0, z: 0.1 });
 
     const roll = Math.random();
+    const hasGun = source?.weapon && !source.weapon.stats?.meleeOnly;
     const contents = {
-      weapon: source?.weapon?.id || (roll > 0.5 ? 'ak' : 'm4'),
-      weaponName: source?.weapon?.name || (roll > 0.5 ? 'AK-47' : 'M4A1'),
+      weapon: hasGun ? source.weapon.id : null,
+      weaponName: hasGun ? source.weapon.stats.name : null,
+      weaponLoadout: hasGun ? source.weapon.loadout : null,
       medkit: roll < 0.35 ? 1 : 0,
       bandage: roll >= 0.35 && roll < 0.75 ? 2 : 1,
       armor: roll > 0.6 ? 1 : 0,
@@ -159,18 +161,32 @@ export class LootDrops {
     if (grenade > 0) this.game.grenades = Math.min(4, this.game.grenades + grenade);
 
     let ammoGained = 0;
-    for (const w of this.game.inventory || []) {
+    const guns = (this.game.inventory || []).filter((w) => !w.stats.meleeOnly);
+    for (const w of guns) {
       const cap = w.stats?.reserve || 120;
-      const give = Math.min(Math.ceil(ammo / this.game.inventory.length), Math.max(0, cap - w.reserve));
+      const give = Math.min(Math.ceil(ammo / Math.max(1, guns.length)), Math.max(0, cap - w.reserve));
       w.reserve += give;
       ammoGained += give;
+    }
+
+    if (weapon && this.game.mapLoot && guns.length < 2) {
+      this.game.mapLoot.playerPickup({
+        kind: 'weapon',
+        weaponId: weapon,
+        loadout: crate.contents.weaponLoadout || {},
+        ammo: 30,
+        reserve: 60,
+        pos: crate.root.position.clone(),
+        claimed: false,
+        root: new THREE.Group(),
+      });
     }
 
     crate.contents = { empty: true };
     crate.empty = true;
 
     this.game.audio?.ui('streak');
-    this.game.hud?.prompt(`CRATE LOOTED · +${medkit} MEDKIT · +${bandage} BANDAGE · +${ammoGained} AMMO`);
+    this.game.hud?.prompt(`CRATE LOOTED · +${medkit} MEDKIT · +${bandage} BANDAGE · +${ammoGained} AMMO${weaponName ? ` · ${weaponName}` : ''}`);
     this.game.hud?.closeLootDrawer?.();
     this.game.clearPrompt(1800);
 
@@ -181,7 +197,32 @@ export class LootDrops {
   }
 
   lootSingle(crate, itemKey) {
-    if (!crate || crate.empty || !crate.contents[itemKey]) return;
+    if (itemKey === 'weapon' && crate.contents.weapon) {
+      const wid = crate.contents.weapon;
+      if (this.game.mapLoot) {
+        this.game.mapLoot.playerPickup({
+          kind: 'weapon',
+          weaponId: wid,
+          loadout: crate.contents.weaponLoadout || {},
+          ammo: 30,
+          reserve: 60,
+          pos: crate.root.position.clone(),
+          claimed: false,
+          root: new THREE.Group(),
+        });
+      }
+      delete crate.contents.weapon;
+      delete crate.contents.weaponName;
+      const remainingKeys = Object.keys(crate.contents).filter((k) => crate.contents[k] > 0);
+      if (remainingKeys.length === 0) {
+        crate.empty = true;
+        this.game.hud?.closeLootDrawer?.();
+      } else {
+        this.game.hud?.updateLootDrawer?.(crate.contents);
+      }
+      return;
+    }
+    if (!crate.contents[itemKey]) return;
     const count = crate.contents[itemKey];
 
     if (itemKey === 'medkit' || itemKey === 'bandage' || itemKey === 'armor') {

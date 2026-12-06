@@ -1,0 +1,42 @@
+[
+  {
+    "ok": true,
+    "n": "lobby STRIKE SQUAD pill is clickable (top-most at centre)",
+    "d": "{\"found\":true,\"rect\":{\"x\":771,\"y\":703,\"w\":94,\"h\":21},\"top\":\"BUTTON.ff-dock-mode-pill \",\"hitInside\":true,\"disabled\":false,\"pointerEvents\":\"auto\"}"
+  },
+  {
+    "ok": true,
+    "n": "clicking the STRIKE SQUAD pill selects Dockyard + TDM",
+    "d": "{\"map\":\"dockyard\",\"party\":\"tdm\"}"
+  },
+  {
+    "ok": true,
+    "n": "the STRIKE SQUAD pill highlight actually moves",
+    "d": "{\"tdm\":true,\"br\":false}"
+  },
+  {
+    "ok": true,
+    "n": "Strike Squad card is visible and unobstructed",
+    "d": "{\"found\":true,\"rect\":{\"x\":647,\"y\":312,\"w\":372,\"h\":191},\"top\":\"BUTTON.ff-map-select-btn \",\"hitInside\":true,\"disabled\":false,\"pointerEvents\":\"auto\"}"
+  },
+  {
+    "ok": true,
+    "n": "clicking the Strike Squad card body selects the mode and closes the modal",
+    "d": "{\"map\":\"dockyard\",\"drawer\":null}"
+  },
+  {
+    "ok": true,
+    "n": "the Strike Squad card shows as selected when the modal reopens",
+    "d": "{\"active\":true}"
+  },
+  {
+    "ok": true,
+    "n": "the Dockyard map button inside the card still works",
+    "d": "{\"map\":\"dockyard\",\"drawer\":null}"
+  },
+  {
+    "ok": true,
+    "n": "no console errors",
+    "d": ""
+  }
+]

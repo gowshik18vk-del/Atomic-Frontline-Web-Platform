@@ -1,0 +1,117 @@
+{
+  "res": {
+    "ashfallBounds": {
+      "minX": -1090,
+      "maxX": 1310,
+      "minZ": -1200,
+      "maxZ": 1200,
+      "centerX": 110,
+      "centerZ": 0,
+      "width": 2400,
+      "depth": 2400,
+      "seaLevel": -0.75,
+      "initialRadius": 1020
+    },
+    "airdropBounds": {
+      "minX": -250,
+      "maxX": 470,
+      "minZ": -360,
+      "maxZ": 360,
+      "centerX": 110,
+      "centerZ": 0,
+      "width": 720,
+      "depth": 720,
+      "seaLevel": -1,
+      "initialRadius": 340
+    },
+    "newMaterialsLoaded": true,
+    "initial": {
+      "playerWeapon": "knife",
+      "playerMeleeOnly": true,
+      "playerGrenades": 0,
+      "playerArmor": 0,
+      "playerSupplies": {
+        "medkit": 0,
+        "bandage": 0,
+        "armor": 0
+      },
+      "playerPhase": "aircraft",
+      "botCount": 50,
+      "botsInAircraftOrChute": 50,
+      "botsUnarmed": 50,
+      "groundLootCount": 358,
+      "groundWeaponsCount": 205,
+      "brRespawnsLeft": 1,
+      "vehicleVariants": [
+        "mrap",
+        "buggy"
+      ]
+    },
+    "midFlight": {
+      "botsInAircraft": 30,
+      "botsSkydivingOrChute": 20,
+      "botsLanded": 0,
+      "visibleChutes": 18,
+      "playerHealth": 200
+    },
+    "afterPlayerJump": {
+      "playerHealth": 200,
+      "playerState": "chute",
+      "botsLanded": 1
+    },
+    "groundCombat": {
+      "botsLanded": 50,
+      "botsArmedWithGun": 35,
+      "botsEliminated": 14,
+      "playerAlive": true
+    },
+    "playerLootPickup": {
+      "pickedUp": true,
+      "newWeapon": "p226",
+      "meleeOnly": false,
+      "ammo": 15,
+      "groundWeaponChildCount": 1
+    },
+    "slide": {
+      "started": true,
+      "initialSpeed": 11.69,
+      "stillSlidingAfter300ms": false
+    },
+    "vehicleDrive": {
+      "drivenVariant": "mrap",
+      "speedAfterAccel": 1.45,
+      "playerExitedCleanly": true
+    },
+    "respawnRule": {
+      "firstDeathState": {
+        "alive": false,
+        "matchState": "live",
+        "respawnsLeft": 0,
+        "redeployPending": true
+      },
+      "afterRedeploy": {
+        "alive": true,
+        "airdropActive": true,
+        "phase": "chute",
+        "respawnsLeft": 0,
+        "redeployPending": false,
+        "matchState": "live"
+      },
+      "secondDeathState": {
+        "alive": false,
+        "matchState": "ended",
+        "redeployPending": false,
+        "matchEndToken": true
+      }
+    },
+    "redirectedToLobby": {
+      "menuOpen": true,
+      "page": "home",
+      "started": false
+    }
+  },
+  "errors": [],
+  "failedReqs": [
+    "http://127.0.0.1:4173/assets/atomic-frontline-loading.mp4 · net::ERR_ABORTED"
+  ]
+}

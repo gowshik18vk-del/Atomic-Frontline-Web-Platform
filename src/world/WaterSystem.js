@@ -33,7 +33,7 @@ export class WaterSystem {
   constructor(terrain, parentGroup) {
     this.terrain = terrain;
     this.seaLevel = terrain.bounds.seaLevel;
-    this.depthTex = buildDepthTexture(terrain, 256);
+    this.depthTex = buildDepthTexture(terrain, 512);
 
     const b = terrain.bounds;
     this.mat = new THREE.ShaderMaterial({
@@ -129,7 +129,7 @@ export class WaterSystem {
           // Distance exponential fog + horizon blend matching world atmosphere
           float dist = length(cameraPosition - vWorldPos);
           float fogFactor = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
-          float edgeFade = smoothstep(850.0, 1450.0, dist);
+          float edgeFade = smoothstep(1300.0, 2200.0, dist);
           col = mix(col, uFogCol, clamp(max(fogFactor, edgeFade), 0.0, 1.0));
 
           float alpha = smoothstep(0.0, 0.035, depthN + 0.02);
@@ -140,7 +140,7 @@ export class WaterSystem {
       depthWrite: true,
     });
 
-    const oceanGeo = new THREE.PlaneGeometry(3600, 3600, 1, 1);
+    const oceanGeo = new THREE.PlaneGeometry(5800, 5800, 1, 1);
     oceanGeo.rotateX(-Math.PI / 2);
     this.ocean = new THREE.Mesh(oceanGeo, this.mat);
     this.ocean.position.set(b.centerX, this.seaLevel, b.centerZ);

@@ -1,0 +1,227 @@
+{
+  "steps": [
+    {
+      "name": "menu-home",
+      "menuOpen": true,
+      "menuPage": "home",
+      "started": false,
+      "paused": true,
+      "matchState": "idle",
+      "endCard": false,
+      "cam": [
+        0,
+        1.6,
+        0
+      ],
+      "lobbyVisible": true
+    },
+    {
+      "name": "menu-settings",
+      "menuOpen": true,
+      "menuPage": "settings",
+      "started": false,
+      "paused": true,
+      "matchState": "idle",
+      "endCard": false,
+      "cam": [
+        0,
+        1.6,
+        0
+      ],
+      "lobbyVisible": false
+    },
+    {
+      "name": "menu-controls",
+      "menuOpen": true,
+      "menuPage": "controls",
+      "started": false,
+      "paused": true,
+      "matchState": "idle",
+      "endCard": false,
+      "cam": [
+        0,
+        1.6,
+        0
+      ],
+      "lobbyVisible": false
+    },
+    {
+      "name": "menu-gunsmith",
+      "menuOpen": true,
+      "menuPage": "gunsmith",
+      "started": false,
+      "paused": true,
+      "matchState": "idle",
+      "endCard": false,
+      "cam": [
+        0,
+        1.6,
+        0
+      ],
+      "lobbyVisible": false
+    },
+    {
+      "name": "menu-events",
+      "menuOpen": true,
+      "menuPage": "events",
+      "started": false,
+      "paused": true,
+      "matchState": "idle",
+      "endCard": false,
+      "cam": [
+        0,
+        1.6,
+        0
+      ],
+      "lobbyVisible": false
+    },
+    {
+      "name": "menu-social",
+      "menuOpen": true,
+      "menuPage": "social",
+      "started": false,
+      "paused": true,
+      "matchState": "idle",
+      "endCard": false,
+      "cam": [
+        0,
+        1.6,
+        0
+      ],
+      "lobbyVisible": false
+    },
+    {
+      "name": "menu-credits",
+      "menuOpen": true,
+      "menuPage": "credits",
+      "started": false,
+      "paused": true,
+      "matchState": "idle",
+      "endCard": false,
+      "cam": [
+        0,
+        1.6,
+        0
+      ],
+      "lobbyVisible": false
+    },
+    {
+      "name": "menu-home-2",
+      "menuOpen": true,
+      "menuPage": "home",
+      "started": false,
+      "paused": true,
+      "matchState": "idle",
+      "endCard": false,
+      "cam": [
+        0,
+        1.6,
+        0
+      ],
+      "lobbyVisible": true
+    },
+    {
+      "name": "start-tdm",
+      "menuOpen": false,
+      "menuPage": "home",
+      "started": true,
+      "paused": false,
+      "matchState": "live",
+      "endCard": false,
+      "cam": [
+        -52.8,
+        1.7,
+        -21.6
+      ],
+      "lobbyVisible": false
+    },
+    {
+      "name": "start-strike-squad",
+      "menuOpen": false,
+      "menuPage": "home",
+      "started": true,
+      "paused": false,
+      "matchState": "live",
+      "endCard": false,
+      "cam": [
+        -52.8,
+        1.7,
+        -21.5
+      ],
+      "lobbyVisible": false
+    },
+    {
+      "name": "start-ffa",
+      "menuOpen": false,
+      "menuPage": "home",
+      "started": true,
+      "paused": false,
+      "matchState": "live",
+      "endCard": false,
+      "cam": [
+        110,
+        20.7,
+        9.8
+      ],
+      "lobbyVisible": false
+    },
+    {
+      "name": "pause-open",
+      "menuOpen": true,
+      "menuPage": "home",
+      "started": true,
+      "paused": true,
+      "matchState": "live",
+      "endCard": false,
+      "cam": [
+        110,
+        20.5,
+        9.8
+      ],
+      "lobbyVisible": false
+    },
+    {
+      "name": "pause-leave",
+      "menuOpen": true,
+      "menuPage": "home",
+      "started": false,
+      "paused": true,
+      "matchState": "idle",
+      "endCard": false,
+      "cam": [
+        0,
+        1.6,
+        0
+      ],
+      "lobbyVisible": true
+    }
+  ],
+  "card": {
+    "present": true,
+    "buttonRect": [
+      709.875,
+      493.5,
+      175.125,
+      44
+    ],
+    "topElement": "match-end-btn primary"
+  },
+  "afterLobby": {
+    "menuOpen": true,
+    "menuPage": "home",
+    "started": false,
+    "paused": true,
+    "matchState": "ended",
+    "endCard": false,
+    "cam": [
+      0,
+      1.6,
+      0
+    ],
+    "lobbyVisible": true
+  },
+  "errorCount": 0,
+  "errors": [],
+  "failed": [],
+  "badResponses": []
+}

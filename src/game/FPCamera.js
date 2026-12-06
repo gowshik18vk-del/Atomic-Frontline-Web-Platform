@@ -185,13 +185,14 @@ export class FPCamera {
     const t = this.time * 22;
     const shP = noise1(t) * 2.5 * DEG * sh, shY = noise1(t + 100) * 2.5 * DEG * sh, shR = noise1(t + 200) * 2.5 * DEG * sh;
 
-    // Roll: lean + slide + strafe tilt.
+    // Roll: lean + dynamic slide tilt + strafe tilt.
     const right = player.right(this._right || (this._right = new THREE.Vector3()));
     const lateral = player.velocity.dot(right);
+    const hSpeed = Math.hypot(player.velocity.x, player.velocity.z);
     let rollT = -player.lean * MOVE.leanAngle - clamp(lateral / 6, -1, 1) * 0.6 * DEG;
-    if (player.sliding) rollT += 4 * DEG * (player.moveIntent.x >= 0 ? -1 : 1);
+    if (player.sliding) rollT += clamp(hSpeed / 10, 0.45, 1.15) * 6.8 * DEG * (player.moveIntent.x >= 0 ? -1 : 1);
     if (!player.alive) rollT = 22 * DEG; // death cam: slump to the side
-    this.roll = damp(this.roll, rollT, 9, dt);
+    this.roll = damp(this.roll, rollT, 11, dt);
 
     // Mocap head layers (scaled well below the source so they read as weight, never nausea).
     this._updateCurves(dt, player);
@@ -217,24 +218,24 @@ export class FPCamera {
     );
     this.camera.quaternion.setFromEuler(this.euler);
 
-    // FOV: sprint widens, ADS zooms. zoom = optic magnification.
+    // FOV: sprint widens, slide widens with momentum, ADS zooms. zoom = optic magnification.
     let hfov = s.fov;
-    if (player.sprinting) hfov += player.tacSprint ? 8 : 5;
-    if (player.sliding) hfov += 4;
+    if (player.sprinting) hfov += player.tacSprint ? 8.5 : 5;
+    if (player.sliding) hfov += 6.5 * clamp(hSpeed / 10, 0.4, 1.15);
     const z = weapon ? 1 + (weapon.zoom() - 1) * (weapon.adsT ?? 0) : 1;
     const vf = this.vfov(hfov, this.camera.aspect);
     const targetFov = 2 * Math.atan(Math.tan((vf * DEG) / 2) / z) / DEG;
     this.fovCurrent = damp(this.fovCurrent, targetFov, 18, dt);
 
-    // Insertion sequence: blend from the first-person eye into a cargo-door / third-person skydive
-    // camera. The blend is owned by Airdrop, so exiting and landing are smooth in both directions.
+    // Insertion & Vehicle camera blending
     if (deployView && deployView.blend > 0.001) {
       const dep = this._deploymentCamera(player, deployView, dt);
       const t = clamp(deployView.blend, 0, 1);
       this.camera.position.lerp(dep.position, t);
       this.camera.quaternion.slerp(dep.quaternion, t);
       const airSpeedFov = deployView.phys ? clamp((deployView.phys.airspeed - 30) * 0.25, 0, 14) : 0;
-      const widen = deployView.mode === 'freefall' ? 13 : deployView.mode === 'chute' ? 8 : deployView.pilotMode ? 4 + airSpeedFov : 2;
+      const vehSpeedFov = deployView.mode === 'vehicle' ? clamp(Math.abs(deployView.speed ?? 0) * 0.36, 0, 11) : 0;
+      const widen = deployView.mode === 'freefall' ? 13 : deployView.mode === 'chute' ? 8 : deployView.mode === 'vehicle' ? 4 + vehSpeedFov : deployView.pilotMode ? 4 + airSpeedFov : 2;
       this.fovCurrent = damp(this.fovCurrent, targetFov + widen, 10, dt);
       if (deployView.phys?.stalling) this.addTrauma(0.03 * dt * 60);
     } else {

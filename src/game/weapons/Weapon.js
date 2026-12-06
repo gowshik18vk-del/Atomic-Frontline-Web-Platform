@@ -125,7 +125,7 @@ export class Weapon {
   }
 
   canReload() {
-    if (this.reserve <= 0) return false;
+    if (this.stats.meleeOnly || this.reserve <= 0) return false;
     const full = this.stats.mag + (this.stats.closedBolt && this.ammo > 0 ? 1 : 0);
     if (this.ammo >= full) return false;
     return this.state === 'idle' || this.state === 'inspect';
@@ -178,8 +178,8 @@ export class Weapon {
     const s = this.stats;
     const shots = [];
 
-    // ADS blend (hold), blocked while sprinting / equipping / sprint-reload for non-tube.
-    const wantAds = input.aim && !input.sprinting && this.state !== 'equip' && this.state !== 'melee' && !input.mantling;
+    // ADS blend (hold), blocked while sprinting / equipping / melee-only.
+    const wantAds = !s.meleeOnly && input.aim && !input.sprinting && this.state !== 'equip' && this.state !== 'melee' && !input.mantling;
     const adsRate = 1 / Math.max(0.05, s.ads);
     this.adsT = clamp(this.adsT + (wantAds ? adsRate : -adsRate * 1.3) * dt, 0, 1);
 
@@ -215,16 +215,16 @@ export class Weapon {
         break;
     }
 
-    // Auto reload on empty trigger pull.
-    if (this.state === 'idle' && this.ammo === 0 && input.firePressed && this.reserve > 0) {
+    // Auto reload on empty trigger pull (skip for melee-only starter weapon).
+    if (!s.meleeOnly && this.state === 'idle' && this.ammo === 0 && input.firePressed && this.reserve > 0) {
       this.emit('dry');
       this.reload();
-    } else if (this.state === 'idle' && this.ammo === 0 && input.firePressed) {
+    } else if (!s.meleeOnly && this.state === 'idle' && this.ammo === 0 && input.firePressed) {
       this.emit('dry');
     }
 
     // ---- Firing ----
-    const canShoot = (this.state === 'idle' || (this.state === 'reload' && s.tube && this.ammo > 0 && input.firePressed))
+    const canShoot = !s.meleeOnly && (this.state === 'idle' || (this.state === 'reload' && s.tube && this.ammo > 0 && input.firePressed))
       && this.sprintLock <= 0 && !input.sprinting && input.canFire !== false && this.ammo > 0;
     if (this.state === 'reload' && s.tube && canShoot) { this._setState('idle'); this.emit('reloadEnd', 'cancel'); }
 

@@ -527,6 +527,10 @@ export class Menu {
       // match boundary and hijacks the next match (see Game.startMatch).
       g.airdrop?.cancel?.();
       g.started = false; g.hud.show(false); g.match.state = 'idle';
+      g.airdrop?.cancel?.();
+      g.mapLoot?.reset?.();
+      g.zoneCircle?.stop?.();
+      g.vehicles?.hideAll?.();
       this.open(false, 'home');
     } else if (act === 'gunsmith' && g.started) { return;
     } else if (['settings', 'controls', 'gunsmith', 'credits', 'home', 'social', 'events', 'pass', 'lucky-royale'].includes(act)) {
@@ -1030,12 +1034,12 @@ export class Menu {
               </div>
               <div class="ff-map-pick-row">
                 <button type="button" class="ff-map-select-btn ${curMap === 'ashfall' ? 'active' : ''}" data-choose-map="ashfall">
-                  <span>ASHFALL CITY</span>
-                  <small>URBAN RUINS · HIGH DENSITY</small>
+                  <span>ASHFALL ISLAND</span>
+                  <small>2.4 KM OPEN WORLD · 14 BIOMES</small>
                 </button>
                 <button type="button" class="ff-map-select-btn ${curMap === 'airdrop' ? 'active' : ''}" data-choose-map="airdrop">
                   <span>AIRDROP WARZONE</span>
-                  <small>340M WARZONE · AIRFIELD</small>
+                  <small>720M WARZONE · 12 SECTORS</small>
                 </button>
               </div>
             </div>
@@ -2584,11 +2588,13 @@ export class Menu {
 
     // A match can only end once, but guard against a stale card surviving a fast restart/reload.
     document.querySelectorAll('.match-end-overlay').forEach((node) => node.remove());
+    clearTimeout(this._autoLobbyTimer);
+    const autoLobby = !!payload.autoLobby;
     const endCard = h(`<div class="match-end-overlay ${victory ? 'victory' : 'defeat'}">
       <div class="match-end-card">
         <div class="match-end-head">
           <span class="match-end-tag">${victory ? 'TACTICAL VICTORY' : 'ELIMINATED'}</span>
-          <h1>${victory ? 'CHAMPIONS // SQUAD SURVIVED' : 'MATCH CONCLUDED'}</h1>
+          <h1>${victory ? 'CHAMPIONS // SQUAD SURVIVED' : autoLobby ? 'NO RESPAWNS REMAINING' : 'MATCH CONCLUDED'}</h1>
         </div>
         <div class="match-end-stats">
           <div class="stat-box"><small>KILLS</small><strong>${kills}</strong></div>
@@ -2596,15 +2602,21 @@ export class Menu {
           <div class="stat-box"><small>RUBY EARNED</small><strong>+${gained.ruby}</strong></div>
         </div>
         <div class="match-end-actions">
-          <button type="button" class="match-end-btn primary" data-act="home">RETURN TO LOBBY</button>
+          <button type="button" class="match-end-btn primary" data-act="home">${autoLobby ? 'RETURNING TO LOBBY…' : 'RETURN TO LOBBY'}</button>
         </div>
       </div>
     </div>`);
 
     document.body.appendChild(endCard);
-    endCard.querySelector('[data-act="home"]')?.addEventListener('click', () => {
+    const returnHome = () => {
+      clearTimeout(this._autoLobbyTimer);
       endCard.remove();
+      this.game.match.state = 'idle';
       this.open(false, 'home');
-    });
+    };
+    endCard.querySelector('[data-act="home"]')?.addEventListener('click', returnHome);
+    if (autoLobby) {
+      this._autoLobbyTimer = setTimeout(returnHome, 1600);
+    }
   }
 }

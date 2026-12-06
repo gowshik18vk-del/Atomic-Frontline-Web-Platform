@@ -392,13 +392,29 @@ async function boot() {
     // A new match can start during the death animation. The stale timer must not tear it down.
     const endToken = {};
     game.matchEndToken = endToken;
+    const waitMs = payload.autoLobby ? 1600 : 2500;
     setTimeout(() => {
       if (game.matchEndToken !== endToken) return;
       game.started = false;
+      game.airdrop?.cancel?.();
+      game.mapLoot?.reset?.();
+      game.zoneCircle?.stop?.();
+      game.vehicles?.hideAll?.();
       game.hud.show(false);
       menu.showEnd(payload, gained);
-    }, 2500);
+    }, waitMs);
   };
+
+  // Browsers suspend WebAudio after autoplay blocking, tab switches and some device interruptions.
+  // Resume from real user gestures as well as menu actions so returning directly to the canvas is audible.
+  const recoverAudio = () => {
+    game.audio.init();
+    void game.audio.resume();
+  };
+  addEventListener('pointerdown', recoverAudio, { capture: true, passive: true });
+  addEventListener('keydown', recoverAudio, { capture: true });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void game.audio.resume(); });
+  addEventListener('pageshow', () => { void game.audio.resume(); });
 
   // Pointer lock handling
   let hadActiveLock = false;
@@ -421,7 +437,13 @@ async function boot() {
   // refuses to keep the lock (or the player exits it), the cursor falls back to the real OS arrow.
   game.input.onCursorChange = (active, reason) => {
     if (!active) { game.virtualCursor?.hide(); return; }
-    if (reason === 'blur' || reason === 'hidden') { game.virtualCursor?.hide(); return; }
+    const allowed = game.started && !game.paused && !menu.isOpen && game.match.state === 'live';
+    if (!allowed || reason === 'blur' || reason === 'hidden') {
+      // Also clear Input's held/toggled state; hiding only the DOM cursor would leave a sticky logical cursor.
+      game.input.dismissCursor();
+      game.virtualCursor?.hide();
+      return;
+    }
     game.virtualCursor?.show();
   };
 

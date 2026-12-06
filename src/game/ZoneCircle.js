@@ -119,6 +119,7 @@ export class ZoneCircle {
 
     this.updateMesh();
     this.checkPlayerDamage(dt);
+    this.checkBotDamage(dt);
 
     this.game.hud?.setZoneState?.({
       phase: this.phase,
@@ -206,11 +207,30 @@ export class ZoneCircle {
     }
   }
 
+  checkBotDamage(dt) {
+    const bots = this.game.bots;
+    if (!bots?.length) return;
+    for (const b of bots) {
+      if (!b.alive || (b.brState && b.brState !== 'on-foot')) continue;
+      const dist = Math.hypot(b.position.x - this.center.x, b.position.z - this.center.y);
+      if (dist > this.currentRadius) {
+        b._stormAccum = (b._stormAccum || 0) + this.dps * dt;
+        if (b._stormAccum >= 1.0) {
+          const dmg = Math.floor(b._stormAccum);
+          b._stormAccum -= dmg;
+          b.takeDamage(dmg, null, { type: 'storm' });
+        }
+      } else {
+        b._stormAccum = 0;
+      }
+    }
+  }
+
   updateMesh() {
     if (!this.barrierMesh) return;
     this.barrierGroup.position.set(this.center.x, 0, this.center.y);
     const scale = Math.max(0.01, this.currentRadius / 160);
-    this.barrierMesh.scale.set(scale, this._scaleBase > 200 ? 3.2 : 1, scale);
+    this.barrierMesh.scale.set(scale, this._scaleBase > 200 ? 4.2 : 1, scale);
     this.ringMesh.scale.set(scale, scale, 1);
 
     // Pulse barrier color when shrinking

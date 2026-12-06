@@ -1,0 +1,72 @@
+[
+  {
+    "ok": true,
+    "n": "BR deploy starts and boards the C-130",
+    "d": "{\"active\":true,\"phase\":\"aircraft\",\"started\":true}"
+  },
+  {
+    "ok": true,
+    "n": "the C-130 is flying (moved 95 m in 2 s)",
+    "d": "alt 209.4 m"
+  },
+  {
+    "ok": true,
+    "n": "no false storm warning or damage aboard the C-130",
+    "d": "health 200"
+  },
+  {
+    "ok": true,
+    "n": "jump exits the C-130 into freefall",
+    "d": "{\"jumped\":true,\"phase\":\"freefall\",\"velY\":-24}"
+  },
+  {
+    "ok": true,
+    "n": "freefall gains speed (-24 m/s at 178.5 m)",
+    "d": ""
+  },
+  {
+    "ok": true,
+    "n": "storm damage is suppressed during insertion (200 HP intact)",
+    "d": "health 200"
+  },
+  {
+    "ok": true,
+    "n": "no phantom medkit channel during freefall",
+    "d": ""
+  },
+  {
+    "ok": true,
+    "n": "parachute deploys and the canopy is visible",
+    "d": "{\"deployed\":true,\"phase\":\"chute\"}"
+  },
+  {
+    "ok": true,
+    "n": "steering descent is controlled (11.5 m/s average)",
+    "d": "velY -11.6"
+  },
+  {
+    "ok": true,
+    "n": "parachute descent takes no storm damage",
+    "d": "health 200"
+  },
+  {
+    "ok": true,
+    "n": "touchdown hands off to on-foot combat (alive + grounded)",
+    "d": "{\"phase\":\"idle\",\"alive\":true,\"grounded\":true,\"y\":0,\"deploymentState\":\"on-foot\"}"
+  },
+  {
+    "ok": true,
+    "n": "healing bar is hidden at rest and shows only while channelling",
+    "d": "{\"before\":\"none\",\"started\":true,\"during\":{\"display\":\"flex\",\"title\":\"FIELD MEDKIT\"},\"after\":\"none\",\"supplies\":1}"
+  },
+  {
+    "ok": true,
+    "n": "combat hand-off works (8 shots fired, fx active)",
+    "d": "{\"tracers\":9,\"particles\":141,\"decals\":66,\"casings\":8,\"lights\":3,\"quality\":\"High\"}"
+  },
+  {
+    "ok": true,
+    "n": "zero console errors across the whole flight",
+    "d": ""
+  }
+]

@@ -17,7 +17,11 @@ export class Audio {
 
   init() {
     if (this.ctx) return;
-    const ctx = (this.ctx = new (window.AudioContext || window.webkitAudioContext)());
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContextClass) return; // Audio is optional; never prevent menu buttons from working.
+    let ctx;
+    try { ctx = new AudioContextClass(); } catch { return; }
+    this.ctx = ctx;
     this.master = ctx.createGain();
     this.master.gain.value = this.volume;
     // Tighter bus compression: faster attack catches gunfire transients, moderate ratio keeps punch.
@@ -83,7 +87,21 @@ export class Audio {
 
   setVolume(v) { this.volume = v; if (this.master) this.master.gain.value = v; }
 
-  resume() { this.ctx?.state === 'suspended' && this.ctx.resume(); }
+  /** Resume after autoplay blocking, tab suspension or an OS/audio-device interruption. */
+  resume() {
+    const ctx = this.ctx;
+    if (!ctx || (ctx.state !== 'suspended' && ctx.state !== 'interrupted')) return Promise.resolve();
+    if (this._resumePromise) return this._resumePromise;
+    try {
+      // Always consume rejection: browsers may still require a fresh gesture after visibility changes.
+      this._resumePromise = Promise.resolve(ctx.resume())
+        .catch(() => {})
+        .finally(() => { this._resumePromise = null; });
+      return this._resumePromise;
+    } catch {
+      return Promise.resolve();
+    }
+  }
 
   _noiseBuffer(sec) {
     const b = this.ctx.createBuffer(1, this.ctx.sampleRate * sec, this.ctx.sampleRate);

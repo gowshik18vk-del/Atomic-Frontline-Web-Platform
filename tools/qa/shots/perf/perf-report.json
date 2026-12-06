@@ -1,0 +1,684 @@
+{
+  "gpu": {
+    "renderer": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "vendor": "Google Inc. (AMD)",
+    "gpuInfo": {
+      "name": "ANGLE (AMD, AMD Radeon (TM) Graphics (0x000015E7) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "tier": 1,
+      "software": false,
+      "mobile": false,
+      "integrated": true,
+      "apple": false
+    }
+  },
+  "settings": {
+    "quality": 1,
+    "upscaling": "balanced",
+    "renderScale": 1,
+    "adaptiveLevel": 0,
+    "pixelRatio": 1,
+    "internal": {
+      "w": 720,
+      "h": 450,
+      "scale": 0.563
+    },
+    "output": {
+      "w": 1280,
+      "h": 800,
+      "pixelRatio": 1
+    },
+    "features": {
+      "ao": null,
+      "godRays": 20,
+      "shadow": 1024,
+      "smaa": true,
+      "viewDist": 2200
+    },
+    "drawCalls": 137,
+    "triangles": 215455,
+    "geometries": 433,
+    "textures": 458,
+    "programs": 146,
+    "jsHeapMB": 260.4
+  },
+  "stages": [
+    {
+      "label": "lobby-default",
+      "stats": {
+        "frames": 542,
+        "fpsAvg": 60.2,
+        "frameAvgMs": 16.61,
+        "p50": 16.7,
+        "p90": 16.8,
+        "p99": 17.2,
+        "worst": 17.8,
+        "over33ms": 0,
+        "over50ms": 0,
+        "over100ms": 0,
+        "longTasks": [],
+        "longTaskTotalMs": 0
+      },
+      "before": {
+        "quality": 1,
+        "upscaling": "balanced",
+        "renderScale": 1,
+        "adaptiveLevel": 0,
+        "pixelRatio": 1,
+        "internal": {
+          "w": 720,
+          "h": 450,
+          "scale": 0.563
+        },
+        "output": {
+          "w": 1280,
+          "h": 800,
+          "pixelRatio": 1
+        },
+        "features": {
+          "ao": null,
+          "godRays": 20,
+          "shadow": 1024,
+          "smaa": true,
+          "viewDist": 2200
+        },
+        "drawCalls": 137,
+        "triangles": 215457,
+        "geometries": 433,
+        "textures": 458,
+        "programs": 146,
+        "jsHeapMB": 260.4
+      },
+      "after": {
+        "quality": 1,
+        "upscaling": "balanced",
+        "renderScale": 1,
+        "adaptiveLevel": 0,
+        "pixelRatio": 1,
+        "internal": {
+          "w": 726,
+          "h": 454,
+          "scale": 0.567
+        },
+        "output": {
+          "w": 1280,
+          "h": 800,
+          "pixelRatio": 1
+        },
+        "features": {
+          "ao": null,
+          "godRays": 20,
+          "shadow": 1024,
+          "smaa": true,
+          "viewDist": 2200
+        },
+        "drawCalls": 136,
+        "triangles": 215533,
+        "geometries": 433,
+        "textures": 458,
+        "programs": 146,
+        "jsHeapMB": 248
+      },
+      "hot": [
+        {
+          "ms": 221.6,
+          "fn": "WebGLRenderer.renderBufferDirect",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 51786
+        },
+        {
+          "ms": 187.7,
+          "fn": "setProgram",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 52328
+        },
+        {
+          "ms": 172.6,
+          "fn": "upload",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 45414
+        },
+        {
+          "ms": 127.9,
+          "fn": "toArray",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 4903
+        },
+        {
+          "ms": 125.9,
+          "fn": "refreshUniformsCommon",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 50083
+        },
+        {
+          "ms": 116.3,
+          "fn": "bufferSubData",
+          "file": "",
+          "line": 0
+        },
+        {
+          "ms": 97.5,
+          "fn": "bindVertexArray",
+          "file": "",
+          "line": 0
+        },
+        {
+          "ms": 82.9,
+          "fn": "update",
+          "file": "src/world/ambience/AmbParticles.js",
+          "line": 148
+        },
+        {
+          "ms": 81.6,
+          "fn": "renderObject",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 52210
+        },
+        {
+          "ms": 78.6,
+          "fn": "setValue",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 45406
+        },
+        {
+          "ms": 76.8,
+          "fn": "setValue",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 45357
+        },
+        {
+          "ms": 76,
+          "fn": "getParameters",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 46085
+        },
+        {
+          "ms": 75.1,
+          "fn": "flatten",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 44882
+        },
+        {
+          "ms": 71.4,
+          "fn": "projectObject",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 52080
+        },
+        {
+          "ms": 69.7,
+          "fn": "setValueV3f",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 44937
+        },
+        {
+          "ms": 69.7,
+          "fn": "getBindingState",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 42912
+        },
+        {
+          "ms": 66.2,
+          "fn": "updateMatrixWorld",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 10046
+        },
+        {
+          "ms": 65.4,
+          "fn": "updateMatrixWorld",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 10046
+        },
+        {
+          "ms": 62.1,
+          "fn": "getProgram",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 52227
+        },
+        {
+          "ms": 57.1,
+          "fn": "updateMatrixWorld",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 10046
+        },
+        {
+          "ms": 56.9,
+          "fn": "bindTexture",
+          "file": "",
+          "line": 0
+        },
+        {
+          "ms": 55.1,
+          "fn": "setup",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 42887
+        },
+        {
+          "ms": 49.8,
+          "fn": "needsUpdate",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 42958
+        },
+        {
+          "ms": 46,
+          "fn": "update",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 44378
+        },
+        {
+          "ms": 44.6,
+          "fn": "refreshTransformUniform",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 50037
+        }
+      ]
+    },
+    {
+      "label": "match-default",
+      "stats": {
+        "frames": 488,
+        "fpsAvg": 54.2,
+        "frameAvgMs": 18.45,
+        "p50": 16.7,
+        "p90": 33.2,
+        "p99": 33.4,
+        "worst": 33.6,
+        "over33ms": 35,
+        "over50ms": 0,
+        "over100ms": 0,
+        "longTasks": [],
+        "longTaskTotalMs": 0
+      },
+      "before": {
+        "quality": 1,
+        "upscaling": "balanced",
+        "renderScale": 1,
+        "adaptiveLevel": 0,
+        "pixelRatio": 1,
+        "internal": {
+          "w": 640,
+          "h": 400,
+          "scale": 0.5
+        },
+        "output": {
+          "w": 1280,
+          "h": 800,
+          "pixelRatio": 1
+        },
+        "features": {
+          "ao": null,
+          "godRays": 20,
+          "shadow": 1024,
+          "smaa": true,
+          "viewDist": 2200
+        },
+        "drawCalls": 179,
+        "triangles": 361140,
+        "geometries": 445,
+        "textures": 470,
+        "programs": 147,
+        "jsHeapMB": 281.4
+      },
+      "after": {
+        "quality": 1,
+        "upscaling": "balanced",
+        "renderScale": 1,
+        "adaptiveLevel": 0,
+        "pixelRatio": 1,
+        "internal": {
+          "w": 640,
+          "h": 400,
+          "scale": 0.5
+        },
+        "output": {
+          "w": 1280,
+          "h": 800,
+          "pixelRatio": 1
+        },
+        "features": {
+          "ao": null,
+          "godRays": 20,
+          "shadow": 1024,
+          "smaa": true,
+          "viewDist": 2200
+        },
+        "drawCalls": 174,
+        "triangles": 353472,
+        "geometries": 447,
+        "textures": 470,
+        "programs": 147,
+        "jsHeapMB": 267.1
+      },
+      "hot": [
+        {
+          "ms": 307.2,
+          "fn": "WebGLRenderer.renderBufferDirect",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 51786
+        },
+        {
+          "ms": 224.5,
+          "fn": "setProgram",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 52328
+        },
+        {
+          "ms": 188.8,
+          "fn": "upload",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 45414
+        },
+        {
+          "ms": 180.8,
+          "fn": "toArray",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 4903
+        },
+        {
+          "ms": 131.1,
+          "fn": "refreshUniformsCommon",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 50083
+        },
+        {
+          "ms": 106.8,
+          "fn": "bufferSubData",
+          "file": "",
+          "line": 0
+        },
+        {
+          "ms": 97.2,
+          "fn": "setValue",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 45406
+        },
+        {
+          "ms": 96.9,
+          "fn": "setValue",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 45357
+        },
+        {
+          "ms": 90,
+          "fn": "texSubImage2D",
+          "file": "",
+          "line": 0
+        },
+        {
+          "ms": 86.6,
+          "fn": "getParameters",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 46085
+        },
+        {
+          "ms": 85.8,
+          "fn": "bindVertexArray",
+          "file": "",
+          "line": 0
+        },
+        {
+          "ms": 80.1,
+          "fn": "updateMatrixWorld",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 10046
+        },
+        {
+          "ms": 77.1,
+          "fn": "renderObject",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 52210
+        },
+        {
+          "ms": 76.9,
+          "fn": "getProgram",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 52227
+        },
+        {
+          "ms": 71.7,
+          "fn": "wasm-function[476]",
+          "file": "wasm://wasm/00bc1dde",
+          "line": 1
+        },
+        {
+          "ms": 68.3,
+          "fn": "update",
+          "file": "src/game/Game.js",
+          "line": 1064
+        },
+        {
+          "ms": 66.1,
+          "fn": "update",
+          "file": "src/game/bots/Bot.js",
+          "line": 362
+        },
+        {
+          "ms": 65.3,
+          "fn": "updateMatrixWorld",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 10046
+        },
+        {
+          "ms": 61.9,
+          "fn": "getBindingState",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 42912
+        },
+        {
+          "ms": 61.5,
+          "fn": "needsUpdate",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 42958
+        },
+        {
+          "ms": 58.6,
+          "fn": "setValueV3f",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 44937
+        },
+        {
+          "ms": 56.7,
+          "fn": "flatten",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 44882
+        },
+        {
+          "ms": 53.5,
+          "fn": "arraysEqual",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 44900
+        },
+        {
+          "ms": 52.5,
+          "fn": "update",
+          "file": "src/ui/HUD.js",
+          "line": 565
+        },
+        {
+          "ms": 51.7,
+          "fn": "projectObject",
+          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
+          "line": 52080
+        }
+      ]
+    },
+    {
+      "label": "match-low",
+      "stats": {
+        "frames": 462,
+        "fpsAvg": 34.2,
+        "frameAvgMs": 29.23,
+        "p50": 16.7,
+        "p90": 33.3,
+        "p99": 33.6,
+        "worst": 4700.1,
+        "over33ms": 49,
+        "over50ms": 1,
+        "over100ms": 1,
+        "longTasks": [
+          4695
+        ],
+        "longTaskTotalMs": 4695
+      },
+      "before": {
+        "quality": 0,
+        "upscaling": "performance",
+        "renderScale": 1,
+        "adaptiveLevel": 0,
+        "pixelRatio": 1,
+        "internal": {
+          "w": 640,
+          "h": 400,
+          "scale": 0.5
+        },
+        "output": {
+          "w": 1280,
+          "h": 800,
+          "pixelRatio": 1
+        },
+        "features": {
+          "ao": null,
+          "godRays": 0,
+          "shadow": 512,
+          "smaa": false,
+          "viewDist": 1600
+        },
+        "drawCalls": 163,
+        "triangles": 353469,
+        "geometries": 447,
+        "textures": 468,
+        "programs": 179,
+        "jsHeapMB": 262.3
+      },
+      "after": {
+        "quality": 0,
+        "upscaling": "performance",
+        "renderScale": 1,
+        "adaptiveLevel": 0,
+        "pixelRatio": 1,
+        "internal": {
+          "w": 640,
+          "h": 400,
+          "scale": 0.5
+        },
+        "output": {
+          "w": 1280,
+          "h": 800,
+          "pixelRatio": 1
+        },
+        "features": {
+          "ao": null,
+          "godRays": 0,
+          "shadow": 512,
+          "smaa": false,
+          "viewDist": 1600
+        },
+        "drawCalls": 161,
+        "triangles": 350098,
+        "geometries": 452,
+        "textures": 475,
+        "programs": 193,
+        "jsHeapMB": 282.5
+      },
+      "hot": null
+    },
+    {
+      "label": "match-auto",
+      "stats": {
+        "frames": 419,
+        "fpsAvg": 46.5,
+        "frameAvgMs": 21.5,
+        "p50": 16.7,
+        "p90": 33.3,
+        "p99": 33.5,
+        "worst": 38.5,
+        "over33ms": 73,
+        "over50ms": 0,
+        "over100ms": 0,
+        "longTasks": [],
+        "longTaskTotalMs": 0
+      },
+      "before": {
+        "quality": 1,
+        "upscaling": "balanced",
+        "renderScale": 1,
+        "adaptiveLevel": 0,
+        "pixelRatio": 1,
+        "internal": {
+          "w": 720,
+          "h": 450,
+          "scale": 0.563
+        },
+        "output": {
+          "w": 1280,
+          "h": 800,
+          "pixelRatio": 1
+        },
+        "features": {
+          "ao": null,
+          "godRays": 20,
+          "shadow": 1024,
+          "smaa": true,
+          "viewDist": 2200
+        },
+        "drawCalls": 168,
+        "triangles": 343723,
+        "geometries": 454,
+        "textures": 477,
+        "programs": 193,
+        "jsHeapMB": 271.1
+      },
+      "after": {
+        "quality": 1,
+        "upscaling": "balanced",
+        "renderScale": 1,
+        "adaptiveLevel": 0,
+        "pixelRatio": 1,
+        "internal": {
+          "w": 640,
+          "h": 400,
+          "scale": 0.5
+        },
+        "output": {
+          "w": 1280,
+          "h": 800,
+          "pixelRatio": 1
+        },
+        "features": {
+          "ao": null,
+          "godRays": 20,
+          "shadow": 1024,
+          "smaa": true,
+          "viewDist": 2200
+        },
+        "drawCalls": 152,
+        "triangles": 293479,
+        "geometries": 453,
+        "textures": 478,
+        "programs": 193,
+        "jsHeapMB": 261.9
+      },
+      "hot": null
+    }
+  ],
+  "errors": [],
+  "matchStart": {
+    "alive": {
+      "started": true,
+      "quality": 1,
+      "upscaling": "balanced"
+    },
+    "stalls": [
+      "[longtask] 209ms @0.3s",
+      "[longtask] 240ms @3.0s",
+      "[longtask] 361ms @4.5s",
+      "[longtask] 10674ms @17.0s",
+      "[longtask] 212ms @17.2s",
+      "[longtask] 300ms @17.7s",
+      "[longtask] 3857ms @21.8s",
+      "[longtask] 1591ms @24.2s",
+      "[longtask] 168ms @25.1s",
+      "[longtask] 9103ms @39.4s",
+      "[longtask] MATCH START requested",
+      "[longtask] 388ms @53.2s"
+    ]
+  }
+}

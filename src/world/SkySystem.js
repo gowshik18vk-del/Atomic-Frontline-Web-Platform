@@ -119,7 +119,7 @@ export class SkySystem {
       fog: false,
     });
 
-    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1750, 32, 20), this.mat);
+    this.mesh = new THREE.Mesh(new THREE.SphereGeometry(1450, 32, 20), this.mat);
     this.mesh.name = 'Ashfall_DynamicSky';
     this.mesh.renderOrder = -2;
     this.mesh.visible = false;
@@ -134,6 +134,8 @@ export class SkySystem {
     if (!this.mesh.visible) return;
     if (camera) {
       this.mesh.position.set(camera.position.x, 0, camera.position.z);
+      const targetScale = Math.max(0.75, (camera.far * 0.8) / 1450);
+      this.mesh.scale.setScalar(targetScale);
     }
     this.mat.uniforms.uTime.value += dt;
     this.mat.uniforms.uCloudQuality.value = cloudQuality;

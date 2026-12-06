@@ -1,0 +1,142 @@
+[
+  {
+    "ok": true,
+    "n": "events page renders with wheel + spin button",
+    "d": "{\"page\":\"events\",\"wheel\":true,\"sectors\":10,\"spinBtn\":true,\"missions\":0,\"tokens\":0}"
+  },
+  {
+    "ok": true,
+    "n": "token balance persists the spent amount to storage",
+    "d": "{\"before\":300,\"afterSpin\":180,\"storedBalance\":180,\"storedKey\":\"atomicfrontline.progression.v1.guest\",\"localKeys\":[\"atomicfrontline.progression.v1.guest\"]}"
+  },
+  {
+    "ok": true,
+    "n": "token balance survives a reload unchanged",
+    "d": "{\"tokens\":180,\"ruby\":9000}"
+  },
+  {
+    "ok": true,
+    "n": "ruby readable after reload",
+    "d": "9000"
+  },
+  {
+    "ok": true,
+    "n": "rapid clicks spend exactly one spin (3 tokens)",
+    "d": "{\"before\":180,\"after\":177,\"spent\":3,\"isSpinning\":true}"
+  },
+  {
+    "ok": true,
+    "n": "spinning then navigating away consumes exactly one spin and clears the flag",
+    "d": "{\"spent\":3,\"page\":\"home\",\"modalPresent\":true,\"modalParent\":\"BODY\",\"isSpinning\":false}"
+  },
+  {
+    "ok": true,
+    "n": "second daily login claim is rejected",
+    "d": "Today’s login requisition has already been claimed."
+  },
+  {
+    "ok": true,
+    "n": "incomplete mission cannot be claimed (and cannot be double-claimed)",
+    "d": "{\"first\":\"Complete the objective before claiming its reward.\",\"second\":\"Complete the objective before claiming its reward.\"}"
+  },
+  {
+    "ok": true,
+    "n": "signing in keeps the locally earned wallet (ruby / pity / outfit)",
+    "d": "{\"ruby\":4321,\"pity\":5,\"outfit\":\"nightglass_recon\"}"
+  },
+  {
+    "ok": true,
+    "n": "cloud wallet seeds a new account once and never clobbers it afterwards",
+    "d": "{\"afterSignIn\":{\"ruby\":4321,\"pity\":5,\"outfit\":\"nightglass_recon\"},\"seededRuby\":1000,\"rubyAfterSecondSignIn\":5000,\"unownedCloudOutfit\":null}"
+  },
+  {
+    "ok": true,
+    "n": "cloud outfit that is not owned is not equipped",
+    "d": "{\"outfit\":null}"
+  },
+  {
+    "ok": true,
+    "n": "a fresh account can claim the daily requisition",
+    "d": "{\"returned\":null,\"canClaim\":true,\"lastLogin\":\"\",\"restored\":\"guest\"}"
+  },
+  {
+    "ok": true,
+    "n": "the Events tab CLAIM button is enabled for a fresh account",
+    "d": "{\"found\":true,\"disabled\":false,\"label\":\"CLAIM DAY 1 REQUISITION (+Redline Protocol · KR-47)\"}"
+  },
+  {
+    "ok": true,
+    "n": "a completed-but-unclaimed objective survives the period rollover",
+    "d": "{\"daily\":{\"progress\":999,\"claimed\":false},\"weekly\":{\"progress\":999,\"claimed\":false}}"
+  },
+  {
+    "ok": true,
+    "n": "the Lucky Meter retires when the cosmetic pool is exhausted",
+    "d": "{\"remaining\":false,\"pityAfter\":0,\"prizeType\":\"ruby\",\"error\":null}"
+  },
+  {
+    "ok": true,
+    "n": "a NaN roll awards a prize and charges exactly one spin",
+    "d": "{\"err\":null,\"tokens\":27,\"hasPrize\":true,\"sectorIndex\":0,\"spins\":43}"
+  },
+  {
+    "ok": true,
+    "n": "the spin button survives a NaN roll (no crash, no lost tokens)",
+    "d": "{\"err\":null,\"isSpinning\":false,\"tokens\":27}"
+  },
+  {
+    "ok": true,
+    "n": "the match reward is credited immediately and only once",
+    "d": "{\"immediate\":50,\"afterCard\":0}"
+  },
+  {
+    "ok": true,
+    "n": "the wheel keeps its rotation when the page is re-rendered",
+    "d": "{\"found\":true,\"transform\":\"rotate(2304deg)\",\"transform2\":\"rotate(2304deg)\"}"
+  },
+  {
+    "ok": true,
+    "n": "a lobby event tile plays the click sound exactly once",
+    "d": "{\"found\":true,\"sounds\":1,\"page\":\"events\",\"tab\":\"missions\"}"
+  },
+  {
+    "ok": true,
+    "n": "mode br-solo starts and stays live",
+    "d": "{\"res\":{\"started\":true,\"state\":\"live\",\"playerCount\":null,\"alive\":null,\"round\":null,\"teams\":null},\"live\":{\"started\":true,\"state\":\"live\",\"hp\":200,\"alive\":null,\"round\":null,\"playerCount\":null,\"scoreKeys\":null}}"
+  },
+  {
+    "ok": true,
+    "n": "mode br-solo match ends cleanly",
+    "d": "{\"state\":\"ended\",\"started\":false,\"endCard\":true}"
+  },
+  {
+    "ok": true,
+    "n": "mode br-squad starts and stays live",
+    "d": "{\"res\":{\"started\":true,\"state\":\"live\",\"playerCount\":null,\"alive\":null,\"round\":null,\"teams\":null},\"live\":{\"started\":true,\"state\":\"live\",\"hp\":200,\"alive\":null,\"round\":null,\"playerCount\":null,\"scoreKeys\":null}}"
+  },
+  {
+    "ok": true,
+    "n": "mode br-squad match ends cleanly",
+    "d": "{\"state\":\"ended\",\"started\":false,\"endCard\":true}"
+  },
+  {
+    "ok": true,
+    "n": "mode strike-squad starts and stays live",
+    "d": "{\"res\":{\"started\":true,\"state\":\"live\",\"playerCount\":null,\"alive\":null,\"round\":null,\"teams\":null},\"live\":{\"started\":true,\"state\":\"live\",\"hp\":200,\"alive\":null,\"round\":null,\"playerCount\":null,\"scoreKeys\":null}}"
+  },
+  {
+    "ok": true,
+    "n": "mode strike-squad match ends cleanly",
+    "d": "{\"state\":\"ended\",\"started\":false,\"endCard\":true}"
+  },
+  {
+    "ok": true,
+    "n": "10x reward grid renders every prize without \"undefined\"",
+    "d": "[\"Steelwall Insignia\",\"Last Light Salute\",\"+250 Ruby\",\"+1500 Ruby\",\"Redline Protocol\",\"Nightglass Recon\",\"+500 Ruby\",\"+900 Ruby\",\"+300 Ruby\",\"+700 Ruby\"]"
+  },
+  {
+    "ok": true,
+    "n": "no console errors",
+    "d": ""
+  }
+]

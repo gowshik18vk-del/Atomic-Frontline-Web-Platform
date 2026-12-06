@@ -1,8 +1,19 @@
 # Atomic Frontline — asset credits
 
-## Ashfall City
+## Ashfall City & Expanded Battle Royale Island (2.4 km)
 
 - **Rubble PBR texture** — Amal Kumar / Poly Haven, CC0. Downloaded at 1K (diffuse 781,237 B; OpenGL normal 1,124,135 B; packed AO/roughness/metal 801,973 B) and converted to WebP runtime textures (861,466 B total). Asset page: https://polyhaven.com/a/rubble. Source copies: `assets/maps/raw/`; optimized runtime copies: `public/assets/maps/ashfall/`.
+- **Multi-biome & architectural PBR materials (10 CC0 sets)** — Poly Haven, CC0. Fetched via `https://api.polyhaven.com/files/{id}` at 1K and converted to WebP (`Color.webp`, `NormalGL.webp`, `Roughness.webp`) under `public/assets/textures/`:
+  - `aerial_grass_rock` (`GrassRock`) — meadow/grassland terrain
+  - `forest_floor` (`ForestFloor`) — pine forest ground
+  - `coast_sand_01` (`CoastSand`) — beach & shoreline sand
+  - `cliff_side` (`CliffRock`) — mountain cliff granite
+  - `snow_02` (`AlpineSnow`) — alpine mountain peaks
+  - `clay_roof_tiles_02` (`ClayRoof`) — village & coastal villa roofs
+  - `box_profile_metal_sheet` (`MetalSheet`) — hangars, warehouses & refinery siding
+  - `blue_metal_plate` (`SteelPlate`) — bunkers, ship hulls & helipads
+  - `cobblestone_02` (`CobbleStone`) — fortress masonry, plazas & dam retaining walls
+  - `dark_wooden_planks` (`LumberWood`) — lumber mill, boardwalks, docks & watchtowers
 - **Urban and military props** — Poly Haven CC0 assets already present in `public/assets/models/props/` and reused as instanced geometry. This map adds no paid or newly licensed model package.
 - **Map geometry and POI layout** — original Atomic Frontline level geometry assembled from the existing Three.js/Rapier map system.
 

@@ -13,10 +13,17 @@ export const DIFFICULTY = {
   veteran: { reaction: [0.22, 0.05], e0: 2, eMin: 0.25, tau: 0.5, head: 0.45, recoilCtl: 0.9, turn: 600, jump: 0.1, label: 'Veteran' },
 };
 
-const BOT_NAMES = ['Viper', 'Ghost', 'Reaper', 'Havoc', 'Nomad', 'Raven', 'Saber', 'Hunter', 'Wolf', 'Kodiak', 'Spectre', 'Bishop', 'Rook', 'Talon', 'Dagger', 'Echo', 'Frost', 'Gunner', 'Jester', 'Mako', 'Onyx', 'Phantom', 'Razor', 'Tank'];
+const BOT_NAMES = [
+  'Viper', 'Ghost', 'Reaper', 'Havoc', 'Nomad', 'Raven', 'Saber', 'Hunter', 'Wolf', 'Kodiak',
+  'Spectre', 'Bishop', 'Rook', 'Talon', 'Dagger', 'Echo', 'Frost', 'Gunner', 'Jester', 'Mako',
+  'Onyx', 'Phantom', 'Razor', 'Tank', 'Atlas', 'Blitz', 'Cobra', 'Drifter', 'Falcon', 'Granite',
+  'Hawk', 'Ironclad', 'Jackal', 'Knight', 'Lynx', 'Mirage', 'Nitro', 'Orion', 'Panther', 'Quake',
+  'Ranger', 'Shadow', 'Titan', 'Umbra', 'Vanguard', 'Warden', 'Xeno', 'Yukon', 'Zephyr', 'Banshee',
+  'Spartan', 'Apex',
+];
 let nameIdx = Math.floor(Math.random() * BOT_NAMES.length);
 
-const LOADOUTS = [
+export const BOT_LOADOUTS = [
   { w: 'm4', att: { optic: 'reddot', underbarrel: 'vgrip', muzzle: 'flashhider' } },
   { w: 'ak', att: { optic: 'holo', muzzle: 'brake' } },
   { w: 'mp5', att: { optic: 'reddot' } },
@@ -46,7 +53,11 @@ export class Bot {
     this.ping = 20 + ((Math.random() * 60) | 0);
     this.maxHealth = 200;
     this.health = this.maxHealth;
+    this.armor = 0;
     this.alive = false;
+    this.brState = 'on-foot';
+    this.deploymentState = 'on-foot';
+    this.hasGun = true;
     this.position = new THREE.Vector3();
     this.velocity = new THREE.Vector3();
     this.yaw = 0;
@@ -85,7 +96,7 @@ export class Bot {
   }
 
   pickLoadout() {
-    const lo = LOADOUTS[(Math.random() * LOADOUTS.length) | 0];
+    const lo = BOT_LOADOUTS[(Math.random() * BOT_LOADOUTS.length) | 0];
     this.weapon = new Weapon(lo.w, lo.att, this);
     this.weapon.laserOn = false;
   }
@@ -102,7 +113,11 @@ export class Bot {
     this.pitch = this.aimPitch = 0;
     this._rcP = this._rcY = 0;
     this.health = this.maxHealth;
+    this.armor = 0;
     this.alive = true;
+    this.brState = 'on-foot';
+    this.deploymentState = 'on-foot';
+    this.hasGun = true;
     this.memory.clear();
     this.target = null;
     this.goal = 'patrol';
@@ -132,26 +147,73 @@ export class Bot {
     this.model?.onSpawn(this);
   }
 
+  /** Equip unarmed Combat Knife loadout for Battle Royale C-130 deployment. */
+  setUnarmedBR() {
+    this.hasGun = false;
+    this.armor = 0;
+    this.grenades = 0;
+    this.weapon = new Weapon('knife', {}, this);
+    this.weapon.laserOn = false;
+  }
+
+  /** Touchdown after C-130 parachute drop in Battle Royale: starts unarmed and scavenges for weapons. */
+  spawnAtDrop(pos, yaw) {
+    const g = this.game;
+    const safePos = g.nav?.closest(pos) ?? pos.clone();
+    this.position.copy(safePos);
+    this.yaw = this.aimYaw = yaw;
+    this.pitch = this.aimPitch = 0;
+    this._rcP = this._rcY = 0;
+    this.health = this.maxHealth;
+    this.alive = true;
+    this.brState = 'on-foot';
+    this.deploymentState = 'on-foot';
+    this.setUnarmedBR();
+    this.memory.clear();
+    this.target = null;
+    this.goal = 'scavenge';
+    this.moveTarget = null;
+    this.coverPos = null;
+    this.suppression = 0;
+    this.crouch = 0;
+    this.grenades = 0;
+    this.damageLog.clear();
+    this.spawnProtect = 1.2;
+    this.velocity.set(0, 0, 0);
+    this.jumpY = 0; this.jumpV = 0;
+    this.trackTime = 0;
+    if (!this.agent && g.nav) this.agent = g.nav.addAgent(safePos);
+    else if (this.agent) this.agent.teleport(safePos);
+    if (this.model?.root) this.model.root.visible = true;
+    this.model?.onSpawn(this);
+    this.model?.attachWeapon?.(this);
+  }
+
   // ---------------- Perception ----------------
   perceive(dt) {
+    if (this.brState && this.brState !== 'on-foot') return;
     const g = this.game;
     const eye = _e.copy(this.eye);
     const fwd = _w.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    const veg = g.level?.ashfallWorld?.vegetation;
     for (const a of g.actors) {
       if (a === this || !a.alive) continue;
       if (g.mode.teams && a.team === this.team) continue;
+      // Never perceive or shoot operators who are still inside the C-130 or parachuting
+      if ((a.brState && a.brState !== 'on-foot') || (a.deploymentState && a.deploymentState !== 'on-foot')) continue;
       const toA = a.center.sub(eye);
       const dist = toA.length();
-      if (dist > 90) continue;
-      toA.divideScalar(dist);
+      if (dist > 95) continue;
+      toA.divideScalar(Math.max(1e-4, dist));
       const flat = Math.hypot(toA.x, toA.z) > 1e-4 ? _f.set(toA.x, 0, toA.z).normalize() : fwd;
       const cosA = flat.dot(fwd);
-      const inFov = cosA > Math.cos(55 * DEG);
-      const inPeriph = cosA > Math.cos(80 * DEG) && dist < 45;
+      const inFov = cosA > Math.cos(52 * DEG);
+      const inPeriph = cosA > Math.cos(78 * DEG) && dist < 35;
       let rec = this.memory.get(a);
       let visible = false;
       if (inFov || inPeriph || dist < 3) {
         visible = g.physics.lineOfSight(eye, a.head) || g.physics.lineOfSight(eye, a.center);
+        if (visible && dist > 14 && veg?.isFoliageBlocked?.(eye, a.center)) visible = false;
       }
       if (visible) {
         if (!rec) { rec = this._newRec(a.position); this.memory.set(a, rec); }
@@ -200,6 +262,8 @@ export class Bot {
 
   hear(actor, pos) {
     if (!this.alive || actor === this || (this.game.mode.teams && actor.team === this.team)) return;
+    if (this.brState && this.brState !== 'on-foot') return;
+    if ((actor.brState && actor.brState !== 'on-foot') || (actor.deploymentState && actor.deploymentState !== 'on-foot')) return;
     let rec = this.memory.get(actor);
     if (!rec) { rec = this._newRec(pos); rec.heard = true; this.memory.set(actor, rec); }
     if (!rec.visible) { rec.lastPos.copy(pos); rec.lastTime = this.game.time; rec.heard = true; }
@@ -247,19 +311,22 @@ export class Bot {
   think() {
     this.selectTarget();
     const w = this.weapon;
+    if (!this.hasGun) {
+      this.goal = 'scavenge';
+      return;
+    }
     const rec = this.target ? this.memory.get(this.target) : null;
     const visible = rec?.visible && rec.spotted;
     const hp = this.health / this.maxHealth;
     const scores = {
       patrol: 0.2,
-      engage: visible ? 0.9 : 0,
-      investigate: rec && !visible ? 0.6 : 0,
+      engage: visible ? 0.92 : 0,
+      investigate: rec && !visible ? 0.58 : 0,
       cover: (visible || this.suppression > 0.5) && (hp < 0.5 || (w.state === 'reload' && visible)) ? 0.95 : 0,
       reload: !visible && w.ammo < w.stats.mag * 0.4 && w.reserve > 0 ? 0.7 : 0,
       grenade: rec && !visible && this.grenades > 0 && w.state !== 'reload' && this.game.time - rec.lastTime < 3 && rec.lastPos.distanceTo(this.position) < 28 && rec.lastPos.distanceTo(this.position) > 8 ? 0.65 : 0,
     };
     if (this.diffKey === 'recruit') scores.cover *= 0.5;
-    // Hysteresis.
     if (scores[this.goal] !== undefined) scores[this.goal] += 0.1;
     let best = 'patrol', bs = -1;
     for (const k in scores) if (scores[k] > bs) { bs = scores[k]; best = k; }
@@ -318,6 +385,10 @@ export class Bot {
       this.spareModel.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.game.materials?.applyIndoor?.(m); });
     }
     if (!this.alive) { this.model?.update(dt, this); return; }
+    if (this.brState && this.brState !== 'on-foot') {
+      if (this.model?.root?.visible) this.model.update(dt, this);
+      return;
+    }
     if (this.game.mode.clashSquad && this.game.match.clashPhase !== 'live') {
       this.velocity.set(0, 0, 0);
       this.model?.update(dt, this);
@@ -340,11 +411,30 @@ export class Bot {
 
     // ---- Movement intent per goal ----
     let desiredVel = null; // direct velocity (strafe) when set
-    const runSpeed = 3.3 * this.weapon.stats.mobility; // combat run (mocap run cycles are authored ~1.9–2.6 m/s; keep cadence human)
+    const runSpeed = (!this.hasGun ? 4.5 : 3.3) * this.weapon.stats.mobility; // combat run; sprint faster while scavenging unarmed in BR
+    // Pick up any nearby weapon/armor/medkit we run past in BR
+    if (g.mode.battleRoyale && g.mapLoot) {
+      const nearW = !this.hasGun ? g.mapLoot.nearestWeaponFor(this.position, 2.8) : null;
+      if (nearW) g.mapLoot.botPickup(this, nearW);
+    }
     switch (this.goal) {
+      case 'scavenge': {
+        const loot = g.mapLoot?.nearestWeaponFor(this.position, 420);
+        if (loot) {
+          this.moveTarget = loot.pos;
+          if (this.position.distanceTo(loot.pos) < 2.6) {
+            g.mapLoot.botPickup(this, loot);
+            if (this.hasGun) this.setGoal('patrol');
+          }
+        } else if (!this.moveTarget || this.position.distanceTo(this.moveTarget) < 2.5 || this.goalTimer > 14) {
+          this.moveTarget = this._pickZonePatrolPoint(g);
+          this.goalTimer = 0;
+        }
+        break;
+      }
       case 'patrol': {
-        if (!this.moveTarget || this.position.distanceTo(this.moveTarget) < 2 || this.goalTimer > 25) {
-          this.moveTarget = g.nav?.randomPatrolPoint(this) ?? null;
+        if (!this.moveTarget || this.position.distanceTo(this.moveTarget) < 2 || this.goalTimer > 22) {
+          this.moveTarget = g.mode.battleRoyale ? this._pickZonePatrolPoint(g) : (g.nav?.randomPatrolPoint(this) ?? null);
           this.goalTimer = 0;
         }
         break;
@@ -419,7 +509,7 @@ export class Bot {
     // Weapon carry: shouldered when a threat is (or was just) in view, otherwise low ready.
     this.aimUp = visible || this.goal === 'engage' || this.goal === 'cover' || !!(rec && g.time - rec.lastTime < 2.5);
     // ---- Aim ----
-    if (visible) {
+    if (visible && this.hasGun) {
       this.trackTime += dt;
       const tgtPt = this._aimPoint(rec);
       lookAt = tgtPt;
@@ -435,33 +525,35 @@ export class Bot {
         e *= 1 + this.suppression;
         const dist = tgtPt.distanceTo(this.eye);
         const r = Math.tan(e * DEG * (1 + Math.max(0, dist - 18) / 22)) * dist; // humans get much worse past ~20 m
-        // Early in a track the error sits on a ring (shots go wide, not randomly through centre mass);
-        // it fills in as the bot settles. Vertical error is smaller (humans track height well).
         const settle = Math.exp(-this.trackTime / this.diff.tau);
         const mag = r * (settle * 0.6 + (1 - settle * 0.6) * Math.sqrt(Math.random()));
         this.aimErrT.set(rand(-1, 1), rand(-0.55, 0.55), rand(-1, 1)).normalize().multiplyScalar(mag);
       }
-      // Error drifts smoothly toward its new target (no snapping between offsets).
       this.aimErr.lerp(this.aimErrT, 1 - Math.exp(-dt * 7));
       lookAt = tgtPt.add(this.aimErr);
-      // Fire when aim is close enough.
+      // Fire ONLY when aim is close AND target is still in unobstructed line of sight!
       const dir = lookAt.clone().sub(this.eye).normalize();
       const fy = Math.atan2(-dir.x, -dir.z), fp = Math.asin(clamp(dir.y, -1, 1));
       const yawErr = Math.abs(((fy - this.aimYaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
       const pitchErr = Math.abs(fp - this.aimPitch);
       const dist = this.target.position.distanceTo(this.position);
-      const tol = Math.max(2.5 * DEG, Math.atan(0.6 / dist));
-      if (yawErr < tol && pitchErr < tol && this.trackTime > 0.05) {
-        // Burst discipline at range.
-        if (dist > 16 && this.weapon.mode === 'auto') {
-          if (this.burstPause > 0) this.burstPause -= dt;
-          else {
-            wantFire = true;
-            if (this.weapon.lastShotTime === this.weapon.time) this.burstCount++;
-            const burstLen = dist > 35 ? 2 + ((Math.random() * 2) | 0) : 3 + ((Math.random() * 3) | 0);
-            if (this.burstCount >= burstLen) { this.burstCount = 0; this.burstPause = 0.3 + Math.random() * 0.3 + Math.min(0.4, dist / 120); }
-          }
-        } else wantFire = true;
+      const tol = Math.max(2.5 * DEG, Math.atan(0.6 / Math.max(1, dist)));
+      if (yawErr < tol && pitchErr < tol && this.trackTime > 0.08) {
+        if (g.time - (this._losVerifiedAt ?? -9) > 0.1) {
+          this._losVerifiedAt = g.time;
+          this._losVerified = g.physics.lineOfSight(this.eye, this.target.center);
+        }
+        if (this._losVerified) {
+          if (dist > 16 && this.weapon.mode === 'auto') {
+            if (this.burstPause > 0) this.burstPause -= dt;
+            else {
+              wantFire = true;
+              if (this.weapon.lastShotTime === this.weapon.time) this.burstCount++;
+              const burstLen = dist > 35 ? 2 + ((Math.random() * 2) | 0) : 3 + ((Math.random() * 3) | 0);
+              if (this.burstCount >= burstLen) { this.burstCount = 0; this.burstPause = 0.3 + Math.random() * 0.3 + Math.min(0.4, dist / 120); }
+            }
+          } else wantFire = true;
+        }
       }
     } else {
       this.trackTime = 0;
@@ -610,11 +702,18 @@ export class Bot {
 
   takeDamage(amount, attacker, info = {}) {
     if (!this.alive) return 0;
-    if (this.spawnProtect > 0) return 0;
-    this.health -= amount;
-    if (attacker) this.damageLog.set(attacker, (this.damageLog.get(attacker) || 0) + amount);
+    if (this.brState && this.brState !== 'on-foot' && info.type !== 'storm') return 0;
+    if (this.spawnProtect > 0 && info.type !== 'storm') return 0;
+    let effective = amount;
+    if (this.armor > 0 && info.type !== 'storm' && info.type !== 'fall') {
+      const absorbed = Math.min(this.armor, Math.round(effective * 0.55));
+      this.armor -= absorbed;
+      effective -= absorbed;
+    }
+    this.health -= effective;
+    if (attacker) this.damageLog.set(attacker, (this.damageLog.get(attacker) || 0) + effective);
     this.lastAttacker = attacker;
-    this.onDamaged(amount, attacker);
+    this.onDamaged(effective, attacker);
     this.model?.onHit(this, info);
     if (this.health <= 0) {
       this.health = 0;
@@ -622,7 +721,27 @@ export class Bot {
       if (this.agent) this.agent.requestMoveVelocity({ x: 0, y: 0, z: 0 });
       this.game.onActorKilled(this, attacker, info);
     }
-    return amount;
+    return effective;
+  }
+
+  _pickZonePatrolPoint(g) {
+    const zc = g.zoneCircle;
+    if (zc?.active) {
+      const rad = zc.targetRadius || zc.currentRadius;
+      const cx = zc.nextCenter?.x ?? zc.center.x;
+      const cz = zc.nextCenter?.y ?? zc.center.y;
+      const distOut = Math.hypot(this.position.x - cx, this.position.z - cz);
+      // If outside or near edge, steer inside safe zone
+      if (distOut > rad * 0.85 || Math.random() < 0.6) {
+        const ang = Math.random() * Math.PI * 2;
+        const r = Math.random() * rad * 0.72;
+        const x = cx + Math.cos(ang) * r;
+        const z = cz + Math.sin(ang) * r;
+        const gr = g.level?.sampleGround?.(x, z);
+        if (!gr || gr.height >= -0.2) return new THREE.Vector3(x, gr ? gr.height : 0, z);
+      }
+    }
+    return g.nav?.randomPatrolPoint(this) ?? null;
   }
 
   get crouching() { return this.crouch > 0.5; }

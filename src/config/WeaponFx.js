@@ -50,6 +50,7 @@ export const CLASS_FX = {
 /** Per-weapon overrides / explicit flags. */
 export const WEAPON_FX = {
   m4: { tracerEvery: 3 },
+  mcx: { tracerEvery: 2, tracerWidth: 0.066, color: [1.0, 0.78, 0.32], flash: 0.45, light: 7 },
   ak: { tracerEvery: 3, tracerWidth: 0.066, color: [1.0, 0.6, 0.18] },
   scar: { tracerEvery: 3 },
   mp5: { tracerEvery: 3, streak: 3.2 },

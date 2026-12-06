@@ -169,7 +169,11 @@ export class HUD {
         <div class="vc-bars"><i></i><i></i><i></i><i></i></div>
       </div>
       <div id="airdropHud" class="airdrop-hud" style="display:none">
+<<<<<<< Updated upstream
         <div class="ad-plane-banner"><span id="adPhase">C-130 INGRESS</span> · <span id="adRemaining">30</span> ALIVE</div>
+=======
+        <div class="ad-plane-banner"><span id="adPhase">C-130 INGRESS</span> · <span id="adRemaining">51</span> ALIVE</div>
+>>>>>>> Stashed changes
         <div class="ad-alt-box">
           <span class="ad-alt-lbl">ALTITUDE AGL</span>
           <strong class="ad-alt-num" id="adAltNum">— M</strong>
@@ -607,25 +611,25 @@ export class HUD {
         const prevAmmo = this._prevAmmo;
         this.lastAmmoKey = key;
         this.el.wname.textContent = w.stats.name;
-        this.el.mag.textContent = w.ammo;
-        this.el.reserve.textContent = w.reserve;
-        const ratio = w.ammo / w.stats.mag;
-        this.el.mag.className = 'mag' + (w.ammo === 0 ? ' empty' : ratio <= 0.25 ? ' low' : '');
-        if (prevAmmo !== undefined && this._prevWid === w.id && w.ammo > prevAmmo + 1) { void this.el.mag.offsetWidth; this.el.mag.classList.add('refill'); }
+        this.el.mag.textContent = w.stats.meleeOnly ? '—' : w.ammo;
+        this.el.reserve.textContent = w.stats.meleeOnly ? 'MELEE' : w.reserve;
+        const ratio = w.stats.mag > 0 ? w.ammo / w.stats.mag : 1;
+        this.el.mag.className = 'mag' + (w.stats.meleeOnly ? '' : w.ammo === 0 ? ' empty' : ratio <= 0.25 ? ' low' : '');
+        if (!w.stats.meleeOnly && prevAmmo !== undefined && this._prevWid === w.id && w.ammo > prevAmmo + 1) { void this.el.mag.offsetWidth; this.el.mag.classList.add('refill'); }
         this._prevAmmo = w.ammo; this._prevWid = w.id;
         const m = w.mode;
         const pips = m === 'auto' ? 3 : m === 'burst' ? 2 : 1;
         this.el.mode.innerHTML = `${m.toUpperCase()}<span class="pips">${'<b></b>'.repeat(pips)}</span>`;
         const cap = Math.min(w.stats.mag, 60);
         let bh = '';
-        if (w.stats.mag <= 60) for (let i = 0; i < cap; i++) bh += `<b class="${i < w.ammo ? '' : 'spent'}"></b>`;
+        if (!w.stats.meleeOnly && w.stats.mag <= 60) for (let i = 0; i < cap; i++) bh += `<b class="${i < w.ammo ? '' : 'spent'}"></b>`;
         this.el.bullets.innerHTML = bh;
         this.el.bullets.classList.toggle('thin', cap > 30);
         this.el.equip.innerHTML = `<span class="gr">${'<b class="ic frag"></b>'.repeat(g.grenades)}${'<b class="ic frag spent"></b>'.repeat(Math.max(0, 2 - g.grenades))}</span><kbd>G</kbd>`;
       }
       // Low ammo / reload hint under the crosshair.
       let warn = '';
-      if (p.alive && w.state !== 'reload') {
+      if (p.alive && w.state !== 'reload' && !w.stats.meleeOnly) {
         if (w.ammo === 0) warn = w.reserve > 0 ? 'RELOAD' : 'NO AMMO';
         else if (w.ammo / w.stats.mag <= 0.25 && w.stats.mag > 4) warn = w.reserve > 0 ? 'LOW AMMO' : 'LAST MAG';
       }
@@ -750,7 +754,7 @@ export class HUD {
     const tl = Math.max(0, mode.timeLeft);
     this._set(this.el.timer, 'tm', 'text', `${Math.floor(tl / 60)}:${String(Math.floor(tl % 60)).padStart(2, '0')}`);
     this._set(this.el.timer, 'tc', 'color', tl < 60 ? 'var(--enemy)' : '');
-    this._set(this.el.goal, 'gl', 'text', mode.battleRoyale ? `${mode.key.replace('br-', '').toUpperCase()} · 30 OPERATORS` : mode.clashSquad ? `ROUND ${mode.round || 1} · FIRST TO 4` : `${mode.teams ? 'TDM' : 'FFA'} · ${mode.scoreLimit}`);
+    this._set(this.el.goal, 'gl', 'text', mode.battleRoyale ? `${mode.key.replace('br-', '').toUpperCase()} · ${mode.players || 51} OPERATORS` : mode.clashSquad ? `ROUND ${mode.round || 1} · FIRST TO 4` : `${mode.teams ? 'TDM' : 'FFA'} · ${mode.scoreLimit}`);
 
     // Death screen.
     const dead = !p.alive && g.deathInfo;
@@ -773,9 +777,15 @@ export class HUD {
       }
       const total = g.constructor.RESPAWN_AUTO ?? 4.5, min = g.constructor.RESPAWN_MIN ?? 1.6;
       const elapsed = g.time - (g.deathTime ?? g.time);
-      d.querySelector('.dbar i').style.transform = `scaleX(${Math.min(1, elapsed / total).toFixed(3)})`;
-      d.querySelector('.dbar').classList.toggle('ready', elapsed >= min);
-      this._set(d.querySelector('.dtxt'), 'dt', 'html', elapsed < min ? 'DEPLOYING…' : `<kbd>SPACE</kbd> DEPLOY NOW · AUTO ${Math.max(0, total - elapsed).toFixed(0)}s`);
+      const isBrFinalDeath = g.mode.battleRoyale && !g.match?._brRedeployPending;
+      d.querySelector('.dbar i').style.transform = `scaleX(${isBrFinalDeath ? 1 : Math.min(1, elapsed / total).toFixed(3)})`;
+      d.querySelector('.dbar').classList.toggle('ready', !isBrFinalDeath && elapsed >= min);
+      const dmsg = isBrFinalDeath
+        ? 'ELIMINATED · NO RESPAWNS LEFT · RETURNING TO LOBBY…'
+        : g.mode.battleRoyale
+          ? (elapsed < min ? 'SECOND CHANCE REDEPLOYING…' : `<kbd>SPACE</kbd> PARACHUTE REDEPLOY (FINAL LIFE) · AUTO ${Math.max(0, total - elapsed).toFixed(0)}s`)
+          : (elapsed < min ? 'DEPLOYING…' : `<kbd>SPACE</kbd> DEPLOY NOW · AUTO ${Math.max(0, total - elapsed).toFixed(0)}s`);
+      this._set(d.querySelector('.dtxt'), 'dt', 'html', dmsg);
     } else if (this.el.death.classList.contains('on')) {
       this.el.death.classList.remove('on');
       this.el.deathfx.classList.remove('on');
@@ -1007,7 +1017,7 @@ export class HUD {
     const items = [];
     // Weapon pickup is not implemented (lootSingle has no 'weapon' branch), so show the crate's weapon as
     // information only. A TAKE button here was a silent no-op that deleted contents.weapon but left a dead row.
-    if (contents.weaponName) items.push({ key: 'weapon', label: contents.weaponName, icon: '🔫', count: 1, takeable: false });
+    if (contents.weaponName) items.push({ key: 'weapon', label: contents.weaponName, icon: '🔫', count: 1, takeable: true });
     if (contents.medkit > 0) items.push({ key: 'medkit', label: 'Field Medkit', icon: '🩹+', count: contents.medkit });
     if (contents.bandage > 0) items.push({ key: 'bandage', label: 'Tactical Bandage', icon: '🩹', count: contents.bandage });
     if (contents.armor > 0) items.push({ key: 'armor', label: 'Armor Plate', icon: '🛡️', count: contents.armor });
@@ -1096,8 +1106,8 @@ export class HUD {
     }
     ctx.strokeStyle = 'rgba(122,158,166,0.55)'; ctx.lineWidth = 2; ctx.strokeRect(lx, ly, lw, lh);
 
-    // Grid: adaptive cell size (160m on 1.28km Ashfall, 40m on Airdrop Warzone)
-    const step = (f.maxX - f.minX) > 600 ? 160 : 40;
+    // Grid: adaptive cell size (240m on 2.4km Ashfall, 120m on 720m Airdrop Warzone)
+    const step = (f.maxX - f.minX) > 1600 ? 240 : (f.maxX - f.minX) > 600 ? 120 : 40;
     ctx.lineWidth = 1;
     let col = 0;
     for (let x = f.minX; x <= f.maxX; x += step, col++) {
@@ -1210,9 +1220,30 @@ export class HUD {
       ctx.beginPath(); ctx.arc(toX(zc.center.x), toY(zc.center.y), zc.currentRadius * s, 0, Math.PI * 2); ctx.stroke();
     }
 
-    // Squad (blue) and hostiles (red) in the real world.
+    // Care Packages & Ground Vehicles on tactical map
+    if (g.mapLoot?.carePackages) {
+      for (const cp of g.mapLoot.carePackages) {
+        if (cp.opened) continue;
+        const cx = toX(cp.x), cy = toY(cp.z);
+        ctx.fillStyle = cp.landed ? '#ff4c24' : '#ffc83d';
+        ctx.fillRect(cx - 5, cy - 5, 10, 10);
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.strokeRect(cx - 5, cy - 5, 10, 10);
+      }
+    }
+    if (g.vehicles?.vehicles) {
+      for (const v of g.vehicles.vehicles) {
+        if (!v.root?.visible) continue;
+        const vx = toX(v.position.x), vy = toY(v.position.z);
+        ctx.fillStyle = 'rgba(130, 230, 190, 0.85)';
+        ctx.fillRect(vx - 3, vy - 3, 6, 6);
+      }
+    }
+
+    // Squad (blue) and firing / UAV-revealed hostiles (red) in the real world.
+    const uav = g.uavTime > 0;
     for (const a of g.actors) {
       if (!a.alive || a === p) continue;
+      if (a.brState === 'aircraft') continue;
       const ax = toX(a.position.x), ay = toY(a.position.z);
       const ally = g.mode.teams && a.team === p.team;
       if (ally) {
@@ -1221,8 +1252,11 @@ export class HUD {
         ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5, 6); ctx.lineTo(0, 3); ctx.lineTo(-5, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
         ctx.restore();
       } else {
-        ctx.fillStyle = '#ff4d5a';
-        ctx.beginPath(); ctx.arc(ax, ay, 4.5, 0, Math.PI * 2); ctx.fill();
+        const firing = a.lastFiredTime !== undefined && g.time - a.lastFiredTime < 2.2 && !a.weapon?.stats?.suppressed;
+        if (uav || firing) {
+          ctx.fillStyle = '#ff4d5a';
+          ctx.beginPath(); ctx.arc(ax, ay, 4.5, 0, Math.PI * 2); ctx.fill();
+        }
       }
     }
 

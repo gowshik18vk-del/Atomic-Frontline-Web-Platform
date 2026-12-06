@@ -68,6 +68,16 @@ export class Airdrop {
     this.activeAircraft = 'c130'; // 'c130' | 'recon'
 
     this.chute = null;
+    this.botDrops = [];
+    this._c130Active = false;
+    this._botChuteGeo = new THREE.SphereGeometry(3.6, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52);
+    this._botChuteGeo.scale(1.15, 0.72, 1.15);
+    this._botChuteMats = [
+      new THREE.MeshStandardMaterial({ color: 0xb94a38, roughness: 0.85, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ color: 0x3b5875, roughness: 0.85, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ color: 0x6b7048, roughness: 0.85, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ color: 0xc2933a, roughness: 0.85, side: THREE.DoubleSide }),
+    ];
     this._planeVel = new THREE.Vector3();
     this._dir = new THREE.Vector3(0, 0, -1);
     this._followDir = new THREE.Vector3(0, 0, -1);
@@ -122,7 +132,18 @@ export class Airdrop {
   setLandingTarget(x, z) {
     const b = this.game.level?.getMapBounds?.() || { minX: -500, maxX: 720, minZ: -600, maxZ: 600 };
     this.landingTarget = V(clamp(x, b.minX, b.maxX), 0, clamp(z, b.minZ, b.maxZ));
+<<<<<<< Updated upstream
     this._routeThroughZone();
+=======
+    // Route C-130 autopilot corridor through the player's selected drop zone
+    if (this.active && this.phase === 'aircraft' && this.activeAircraft === 'c130') {
+      const flyY = this.flightPath[0]?.y ?? 250;
+      const startPt = this.flightPath[0]?.clone() ?? this.flightPhys.position.clone();
+      const endPt = this.flightPath[this.flightPath.length - 1]?.clone() ?? V(1060, flyY, 910);
+      this.flightPath = [startPt, V(this.landingTarget.x, flyY, this.landingTarget.z), endPt];
+      this.waypointIdx = 1;
+    }
+>>>>>>> Stashed changes
     return this.landingTarget.clone();
   }
 
@@ -310,6 +331,7 @@ export class Airdrop {
     this.landT = 0;
     this.groundY = 0;
     this._groundProbe = 0;
+<<<<<<< Updated upstream
 
     // Sync flight corridor from level if the map defines a custom corridor
     const lvlPath = this.game.level?.getFlightPath?.();
@@ -321,6 +343,16 @@ export class Airdrop {
     // startDrop() only overwrote the target when one was passed.
     this.clearLandingTarget();
     if (target) this.setLandingTarget(target.x, target.z);
+=======
+    this.landingTarget = null;
+    if (target) this.setLandingTarget(target.x, target.z);
+
+    // Sync flight corridor from level if the map defines a custom corridor
+    const lvlPath = this.game.level?.getFlightPath?.();
+    const isAshfall = this.game.selectedMap === 'ashfall';
+    if (lvlPath && lvlPath.length >= 2) this.setFlightPath(lvlPath, isAshfall ? 74 : 56);
+    this._c130Active = true;
+>>>>>>> Stashed changes
 
     const startPt = this.flightPath[0];
     const nextPt = this.flightPath[1] || startPt.clone().add(FWD);
@@ -356,6 +388,54 @@ export class Airdrop {
     this._setHud(true);
     this.game.audio?.ui('streak');
     this._prompt('C-130J INBOUND · [SPACE] JUMP · [P] PILOT FLIGHT · [M] DROP MAP', 4500);
+  }
+
+  /** Second-Chance BR parachute redeploy over the safe zone (leaves active botDrops untouched). */
+  startRedeploy(targetPos) {
+    clearTimeout(this._landTimer);
+    const tx = targetPos?.x ?? 110;
+    const tz = targetPos?.z ?? 0;
+    const gy = this._sampleGround(tx, tz).height;
+    this.active = true;
+    this.phase = 'chute';
+    this.activeAircraft = 'c130';
+    this.pilotMode = false;
+    this.cockpitView = false;
+    this.parachuteDeployed = true;
+    this.time = 3;
+    this.exitT = 2;
+    this.landT = 0;
+    this.groundY = gy;
+    this._groundProbe = 0;
+    this.viewBlend = 1;
+    this.setLandingTarget(tx, tz);
+
+    const p = this.game.player;
+    p.alive = true;
+    p.health = p.maxHealth;
+    p.grounded = false;
+    p.wasGrounded = false;
+    p.airTime = 0;
+    p.mantle = null;
+    p.crouching = false;
+    p.sliding = false;
+    p.slideCooldown = 0;
+    p.pitch = 0;
+    p.setHeight(MOVE.standHeight);
+    p.eyeHeight.x = p.eyeHeight.target = MOVE.eyeStand;
+    p.deploymentState = 'airborne';
+    p.deploymentImmunity = 6.0;
+    p.position.set(tx, Math.max(gy + 125, 130), tz);
+    p.velocity.set(0, -6.5, 0);
+    p._syncBody?.();
+    if (this.chute) {
+      this.chute.visible = true;
+      this.chute.scale.setScalar(1);
+    }
+    this._setHud(true);
+    this.game.audio?.click('cloth', null, 1.2);
+    this.game.audio?.ui('streak');
+    this._prompt('SECOND CHANCE REDEPLOY · FINAL LIFE · STEER WITH WASD', 4000);
   }
 
   /** Board the parked AF-29 Peregrine on Northstar runway (or exit it if parked). */
@@ -479,16 +559,206 @@ export class Airdrop {
     this._prompt('TOUCHDOWN · WEAPONS HOT', 1800);
   }
 
+  _clearBotDrops() {
+    for (const d of this.botDrops) {
+      if (d.chuteMesh?.parent) d.chuteMesh.parent.remove(d.chuteMesh);
+    }
+    this.botDrops.length = 0;
+  }
+
+  /**
+   * Board all Battle Royale NPC bots onto the C-130J flight so they jump, skydive,
+   * open visible 3D parachutes, and land across the island just like the player.
+   */
+  prepareBotDrops(bots) {
+    this._clearBotDrops();
+    if (!Array.isArray(bots) || !bots.length) return;
+    const start = this.flightPath[0];
+    const end = this.flightPath[this.flightPath.length - 1];
+    const axis = end.clone().sub(start);
+    const len = Math.max(1, axis.length());
+    const fwd = axis.clone().divideScalar(len);
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x).normalize();
+    const bounds = this.game.level?.getMapBounds?.(this.game.selectedMap) || { minX: -900, maxX: 1100, minZ: -950, maxZ: 950 };
+    const span = Math.min(480, (bounds.maxX - bounds.minX) * 0.34);
+
+    // Group by team so duo/squad bots drop near their teammates
+    const teamDrop = new Map();
+    for (let i = 0; i < bots.length; i++) {
+      const bot = bots[i];
+      let basePlan = teamDrop.get(bot.team);
+      if (!basePlan) {
+        const jumpT = 0.04 + ((i * 0.6180339887) % 1) * 0.86;
+        const sideDist = (Math.random() * 2 - 1) * span;
+        basePlan = { jumpT, sideDist };
+        teamDrop.set(bot.team, basePlan);
+      }
+      const jumpT = clamp(basePlan.jumpT + (Math.random() - 0.5) * 0.06, 0.05, 0.88);
+      const sideDist = basePlan.sideDist + (Math.random() - 0.5) * 45;
+      const along = start.clone().addScaledVector(fwd, jumpT * len);
+      const tx = clamp(along.x + right.x * sideDist, bounds.minX + 90, bounds.maxX - 90);
+      const tz = clamp(along.z + right.z * sideDist, bounds.minZ + 90, bounds.maxZ - 90);
+      let gy = this._sampleGround(tx, tz).height;
+      // Avoid dropping bots into deep ocean: pull toward island center if over water
+      let fx = tx, fz = tz;
+      if (gy < 0.0) {
+        const cx = bounds.centerX ?? 110, cz = bounds.centerZ ?? 0;
+        fx = tx * 0.55 + cx * 0.45;
+        fz = tz * 0.55 + cz * 0.45;
+        gy = this._sampleGround(fx, fz).height;
+      }
+
+      const chuteMat = this._botChuteMats[bot.team === this.game.player?.team ? 1 : (i % this._botChuteMats.length)];
+      const chuteMesh = new THREE.Mesh(this._botChuteGeo, chuteMat);
+      chuteMesh.visible = false;
+      this.scene.add(chuteMesh);
+
+      bot.brState = 'aircraft';
+      bot.deploymentState = 'aircraft';
+      bot.alive = true;
+      bot.health = bot.maxHealth;
+      if (bot.setUnarmedBR) bot.setUnarmedBR();
+      else { bot.armor = 0; bot.grenades = 0; bot.hasGun = false; }
+      bot.position.copy(start);
+      if (bot.model?.root) bot.model.root.visible = false;
+
+      this.botDrops.push({
+        bot,
+        state: 'aircraft',
+        jumpT,
+        target: V(fx, gy, fz),
+        fallTime: 0,
+        chuteMesh,
+      });
+    }
+    this._c130Active = true;
+  }
+
+  _updateBotDrops(dt) {
+    if (!this.botDrops.length) return;
+    const start = this.flightPath[0];
+    const end = this.flightPath[this.flightPath.length - 1];
+    const axis = end.clone().sub(start);
+    const len = Math.max(1, axis.length());
+    const fwd = axis.clone().divideScalar(len);
+    const pPos = this.flightPhys.position;
+    const projT = clamp(pPos.clone().sub(start).dot(fwd) / len, 0, 1);
+
+    let anyInAir = false;
+    let anyInPlane = false;
+    for (const d of this.botDrops) {
+      const bot = d.bot;
+      if (!bot.alive) {
+        if (d.chuteMesh) d.chuteMesh.visible = false;
+        continue;
+      }
+      if (d.state === 'on-foot') continue;
+      anyInAir = true;
+
+      if (d.state === 'aircraft') {
+        anyInPlane = true;
+        bot.position.copy(pPos);
+        if (projT >= d.jumpT || (this.waypointIdx >= this.flightPath.length - 1 && projT > 0.78)) {
+          d.state = 'freefall';
+          bot.brState = 'freefall';
+          bot.deploymentState = 'deployment';
+          const door = this.aircraftModel?.root
+            ? this.aircraftModel.root.localToWorld(this._tmp.set((Math.random() - 0.5) * 2.5, -1.5, 13.5)).clone()
+            : pPos.clone();
+          bot.position.copy(door);
+          bot.velocity.copy(this.flightPhys.velocity).multiplyScalar(0.35).setY(-6);
+          bot.yaw = Math.atan2(-(d.target.x - bot.position.x), -(d.target.z - bot.position.z));
+          if (bot.model?.root) {
+            bot.model.root.visible = true;
+            bot.model.root.position.copy(bot.position);
+            bot.model.root.rotation.y = bot.yaw;
+          }
+        }
+        continue;
+      }
+
+      const dx = d.target.x - bot.position.x;
+      const dz = d.target.z - bot.position.z;
+      const hDist = Math.hypot(dx, dz);
+      const gy = this._sampleGround(bot.position.x, bot.position.z).height;
+      const alt = bot.position.y - gy;
+
+      if (d.state === 'freefall') {
+        d.fallTime += dt;
+        bot.velocity.y = Math.max(-42, bot.velocity.y - 18 * dt);
+        if (hDist > 2) {
+          const sp = Math.min(18, hDist);
+          bot.velocity.x = damp(bot.velocity.x, (dx / hDist) * sp, 3.0, dt);
+          bot.velocity.z = damp(bot.velocity.z, (dz / hDist) * sp, 3.0, dt);
+        }
+        bot.position.addScaledVector(bot.velocity, dt);
+        if (alt <= 85 || d.fallTime >= 2.2) {
+          d.state = 'chute';
+          bot.brState = 'chute';
+          bot.deploymentState = 'airborne';
+          if (d.chuteMesh) d.chuteMesh.visible = true;
+        }
+      } else if (d.state === 'chute') {
+        bot.velocity.y = damp(bot.velocity.y, -8.5, 5.0, dt);
+        if (hDist > 1.5) {
+          const sp = Math.min(18, hDist * 0.9);
+          bot.velocity.x = damp(bot.velocity.x, (dx / hDist) * sp, 4.0, dt);
+          bot.velocity.z = damp(bot.velocity.z, (dz / hDist) * sp, 4.0, dt);
+        } else {
+          bot.velocity.x = damp(bot.velocity.x, 0, 5.0, dt);
+          bot.velocity.z = damp(bot.velocity.z, 0, 5.0, dt);
+        }
+        bot.position.addScaledVector(bot.velocity, dt);
+        if (d.chuteMesh) {
+          d.chuteMesh.position.copy(bot.position).addScaledVector(UP, 4.3);
+          d.chuteMesh.rotation.y = bot.yaw;
+        }
+      }
+
+      if (hDist > 1) bot.yaw = Math.atan2(-dx, -dz);
+      if (bot.model?.root) {
+        bot.model.root.position.copy(bot.position);
+        bot.model.root.rotation.y = bot.yaw;
+      }
+
+      if (bot.position.y <= gy + 0.45) {
+        d.state = 'on-foot';
+        if (d.chuteMesh) d.chuteMesh.visible = false;
+        bot.position.set(bot.position.x, Math.max(gy, -0.35), bot.position.z);
+        bot.brState = 'on-foot';
+        bot.deploymentState = 'on-foot';
+        bot.spawnAtDrop?.(bot.position, bot.yaw);
+      }
+    }
+
+    if (!anyInAir) {
+      this._c130Active = false;
+      if (!this.active && this.plane) {
+        this.plane.visible = false;
+        this.aircraftModel?.detachContrails();
+      }
+    } else if (!anyInPlane && !this.active && this.plane) {
+      this.plane.visible = false;
+      this.aircraftModel?.detachContrails();
+    }
+  }
+
   cancel() {
     clearTimeout(this._landTimer);
     this.active = false;
+    this._c130Active = false;
     this.phase = 'idle';
     this.pilotMode = false;
     this.parachuteDeployed = false;
+    this.landingTarget = null;
     this.viewBlend = 0;
+<<<<<<< Updated upstream
     // The drop zone belongs to the insertion that is being cancelled: leaving it behind would keep
     // the marker on the tactical map of the next (non-BR) match and keep steering the corridor.
     this.clearLandingTarget();
+=======
+    this._clearBotDrops();
+>>>>>>> Stashed changes
     if (this.chute) this.chute.visible = false;
     if (this.plane) this.plane.visible = false;
     this.aircraftModel?.detachContrails();
@@ -504,8 +774,25 @@ export class Airdrop {
       this.reconModel.syncFromPhysics(this.reconPhys, this.time + dt, false, false);
     }
 
-    if (!this.active) return;
     if (!this.game.started || this.game.paused) return;
+
+    // Keep C-130 flying for dropping NPCs even after the player has jumped or landed
+    if (this._c130Active && this.botDrops.length > 0) {
+      if (!this.active || (this.phase !== 'aircraft' && this.phase !== 'freefall' && this.phase !== 'chute')) {
+        if (this.plane && this.plane.visible && this.activeAircraft === 'c130') {
+          const target = this.flightPath[Math.min(this.waypointIdx, this.flightPath.length - 1)];
+          if (this.flightPhys.position.distanceTo(target) < 42 && this.waypointIdx < this.flightPath.length - 1) {
+            this.waypointIdx++;
+          }
+          const ctrl = this.flightPhys.computeAutopilot(target, this.flightSpeed);
+          this.flightPhys.step(dt, ctrl, this.game.ambience?.wind, (x, z) => this._sampleGround(x, z));
+          this.aircraftModel.syncFromPhysics(this.flightPhys, this.time + dt, true, true);
+        }
+      }
+      this._updateBotDrops(dt);
+    }
+
+    if (!this.active) return;
     const p = this.game.player;
     if (!p.alive) { this.cancel(); return; }
     this.time += dt;
@@ -524,7 +811,8 @@ export class Airdrop {
         this.viewBlend = 0;
         this.game.hud?.setAirdrop(false);
         this.game.hud?.prompt('');
-        if (this.plane && this.activeAircraft === 'c130') {
+        const stillInPlane = this.botDrops.some((d) => d.state === 'aircraft');
+        if (this.plane && this.activeAircraft === 'c130' && !stillInPlane) {
           this.plane.visible = false;
           this.aircraftModel.detachContrails();
         }
@@ -651,9 +939,19 @@ export class Airdrop {
     if (this.phase === 'freefall') {
       this.exitT += dt;
       this.viewBlend = damp(this.viewBlend, 1, 4.5, dt);
-      if (wind) {
-        p.velocity.x += wind.x * 0.15 * dt;
-        p.velocity.z += wind.z * 0.15 * dt;
+      const wx = wind ? wind.x * 0.15 : 0;
+      const wz = wind ? wind.z * 0.15 : 0;
+      if (this.landingTarget) {
+        const dx = this.landingTarget.x - p.position.x, dz = this.landingTarget.z - p.position.z;
+        const dist = Math.hypot(dx, dz);
+        const speed = dist > 2 ? Math.min(26, dist * 0.85) : 0;
+        const tx = dist > 2 ? (dx / dist) * speed : 0;
+        const tz = dist > 2 ? (dz / dist) * speed : 0;
+        p.velocity.x = damp(p.velocity.x, tx + wx, 2.2, dt);
+        p.velocity.z = damp(p.velocity.z, tz + wz, 2.2, dt);
+      } else {
+        p.velocity.x = damp(p.velocity.x, wx, 0.7, dt);
+        p.velocity.z = damp(p.velocity.z, wz, 0.7, dt);
       }
       // Steering: the on-screen prompt promises "FREE FALL · STEER WITH WASD", but the free fall
       // used to read no input at all, so the descent could not be influenced in any way.
@@ -684,6 +982,7 @@ export class Airdrop {
       const glide = 18.0, strafe = 12.0;
       const wx = wind ? wind.x * 0.35 : 0;
       const wz = wind ? wind.z * 0.35 : 0;
+<<<<<<< Updated upstream
       let tx = fwd.x * steerZ * glide + rgt.x * steerX * strafe + wx;
       let tz = fwd.z * steerZ * glide + rgt.z * steerX * strafe + wz;
       if (steerMag <= 0.01) {
@@ -694,6 +993,22 @@ export class Airdrop {
         // Glide towards the target instead, at a speed that scales with the remaining distance.
         const g = this._glideToTarget(26);
         if (g) { tx = g.x; tz = g.z; }
+=======
+      const tx = fwd.x * steerZ * glide + rgt.x * steerX * strafe + wx;
+      const tz = fwd.z * steerZ * glide + rgt.z * steerX * strafe + wz;
+      p.velocity.x = damp(p.velocity.x, tx, 3.4, dt);
+      p.velocity.z = damp(p.velocity.z, tz, 3.4, dt);
+      p.velocity.y = damp(p.velocity.y, -6.8, 4.5, dt);
+
+      if (this.landingTarget && Math.abs(steerX) + Math.abs(steerZ) < 0.01) {
+        const dx = this.landingTarget.x - p.position.x, dz = this.landingTarget.z - p.position.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist > 1.5) {
+          const speed = Math.min(22, dist * 1.15);
+          p.velocity.x = damp(p.velocity.x, (dx / dist) * speed, 5.2, dt);
+          p.velocity.z = damp(p.velocity.z, (dz / dist) * speed, 5.2, dt);
+        }
+>>>>>>> Stashed changes
       }
       p.velocity.x = damp(p.velocity.x, tx, 3.0, dt);
       p.velocity.z = damp(p.velocity.z, tz, 3.0, dt);

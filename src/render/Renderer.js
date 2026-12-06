@@ -159,22 +159,22 @@ export const QUALITY_PRESETS = [
   { // Low: genuinely cheap. One-tap PCF, no AO / god rays / probe / viewmodel shadow, 2 point lights, lite materials.
     name: 'Low', ao: null, aoHalf: true, godRays: 0, bloom: true, bloomLevels: 3, lens: false, shadow: 512, pcfLite: true,
     probe: 0, vmShadow: 0, lights: 2, unify: 'lite', pip: 256, pipEvery: 2, smaa: false, particles: true, fog: true,
-    viewDist: 900, terrainLodScale: 0.7, foliageDensity: 0.35, waterQuality: 0, cloudQuality: 0,
+    viewDist: 1600, terrainLodScale: 0.7, foliageDensity: 0.35, waterQuality: 0, cloudQuality: 0,
   },
   { // Medium (default on Apple / integrated GPUs like Ryzen 7 7730U Radeon iGPU).
     name: 'Medium', ao: 'Low', aoHalf: true, godRays: 20, bloom: true, bloomLevels: 4, lens: true, shadow: 1024, pcfLite: false,
     probe: 4, vmShadow: 512, lights: 4, unify: 'full', pip: 384, pipEvery: 2, smaa: true, particles: true, fog: true,
-    viewDist: 1400, terrainLodScale: 1.0, foliageDensity: 0.65, waterQuality: 1, cloudQuality: 1,
+    viewDist: 2200, terrainLodScale: 1.0, foliageDensity: 0.65, waterQuality: 1, cloudQuality: 1,
   },
   {
     name: 'High', ao: 'Medium', aoHalf: true, godRays: 36, bloom: true, bloomLevels: 5, lens: true, shadow: 2048, pcfLite: false,
     probe: 2, vmShadow: 1024, lights: 6, unify: 'full', pip: 512, pipEvery: 1, smaa: true, particles: true, fog: true,
-    viewDist: 1900, terrainLodScale: 1.35, foliageDensity: 1.0, waterQuality: 2, cloudQuality: 2,
+    viewDist: 2800, terrainLodScale: 1.35, foliageDensity: 1.0, waterQuality: 2, cloudQuality: 2,
   },
   {
     name: 'Ultra', ao: 'High', aoHalf: false, godRays: 48, bloom: true, bloomLevels: 7, lens: true, shadow: 4096, pcfLite: false,
     probe: 2, vmShadow: 1024, lights: 8, unify: 'full', pip: 768, pipEvery: 1, smaa: true, particles: true, fog: true,
-    viewDist: 2400, terrainLodScale: 1.6, foliageDensity: 1.25, waterQuality: 2, cloudQuality: 2,
+    viewDist: 3400, terrainLodScale: 1.6, foliageDensity: 1.25, waterQuality: 2, cloudQuality: 2,
   },
 ];
 /** Pixel-ratio cap per quality. With FSR on it caps the *internal* ratio (the expensive part); the output is native. */
@@ -220,9 +220,11 @@ export class Renderer {
     const r = this.renderer;
     // Load-time perf: three's program diagnostics (WebGLProgram.onFirstUse) call gl.getProgramInfoLog /
     // getProgramParameter(LINK_STATUS) the first time a program is bound, which forces a *synchronous* wait on
-    // ANGLE/D3D11 for every single program. Measured on an AMD iGPU: the first frame blocked the main thread for
-    // 28.4 s. Diagnostic logs are a development concern; keep them only on the dev server or on explicit request.
-    r.debug.checkShaderErrors = import.meta.env.DEV || window.__qaShaderChecks === true;
+    // ANGLE/D3D11 for every single program. Profiling showed getProgramInfoLog alone accounting for ~6 s of a
+    // single first-match frame (and most of the loader's shader warm-up). Diagnostics are opt-in only: pass
+    // ?shaderChecks=1 or set window.__qaShaderChecks = true before boot when debugging shader compilation.
+    r.debug.checkShaderErrors = window.__qaShaderChecks === true ||
+      (typeof location !== 'undefined' && /[?&]shaderChecks=1(?:&|$)/.test(location.search));
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.NoToneMapping; // tonemapping happens in post
     r.shadowMap.enabled = true;

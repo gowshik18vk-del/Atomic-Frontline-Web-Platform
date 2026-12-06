@@ -52,7 +52,7 @@ export class CinematicOverview {
         id: 'ashfall',
         name: 'ASHFALL CITY // SECTOR 03',
         sub: 'URBAN BATTLESPACE · CIVIC CENTER TO RIVERFRONT',
-        coord: 'ASHFALL OPERATIONS GRID · 340 × 320 M',
+        coord: 'ASHFALL OPERATIONS GRID · 2400 × 2400 M',
         drone: 'RECON DRONE FALCON-02',
         desc: 'Dense post-conflict city blocks, transit corridors, damaged high-rises, a raised overpass, and rubble-strewn streets across ten named districts.',
         startPos: new THREE.Vector3(242, 38, 150),

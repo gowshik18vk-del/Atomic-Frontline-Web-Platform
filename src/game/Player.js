@@ -18,10 +18,10 @@ export const MOVE = {
   airWishCap: 0.9,
   gravity: 20,
   jumpHeight: 1.05,
-  slideBoost: 8.5,
-  slideFriction: 1.2,
-  slideMinSpeed: 3,
-  slideCooldown: 1.2,
+  slideBoost: 10.6,
+  slideFriction: 0.9,
+  slideMinSpeed: 3.1,
+  slideCooldown: 0.85,
   radius: 0.35,
   standHeight: 1.8,
   crouchHeight: 1.2,
@@ -219,12 +219,15 @@ export class Player {
 
     // --- Crouch / slide ---
     const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
-    // Slide: crouch while sprinting (tolerant of a 1-frame ground flicker / sprint-state lag).
-    const slideReady = (this.sprinting || (cmd.sprint && movingForward && !this.crouching))
-      && (this.grounded || this.time - this.lastGroundedTime < 0.12)
-      && horizSpeed > MOVE.sprint * 0.75 * (weapon?.mobility() ?? 1) && this.slideCooldown <= 0;
-    if (cmd.crouchPressed && slideReady) {
-      this._startSlide(fwd);
+    // Slide: crouch while sprinting (tolerant of ground-flicker), with crouch-tap slide cancel after 0.18s.
+    const slideReady = (this.sprinting || (cmd.sprint && hasMoveInput && !this.crouching))
+      && (this.grounded || this.time - this.lastGroundedTime < 0.14)
+      && horizSpeed > MOVE.walk * 1.15 * (weapon?.mobility() ?? 1) && this.slideCooldown <= 0;
+    if (cmd.crouchPressed && this.sliding && this.slideTimer > 0.18) {
+      this._endSlide();
+      if (cmd.sprint && movingForward && this.canStand()) this.crouching = false;
+    } else if (cmd.crouchPressed && slideReady) {
+      this._startSlide(wish.lengthSq() > 0.05 ? wish : fwd);
     } else if (cmd.crouchPressed && !this.sliding) {
       if (this.crouching) { if (this.canStand()) this.crouching = false; }
       else this.crouching = true;
@@ -236,15 +239,20 @@ export class Player {
 
     // --- Jump / vault / mantle ---
     const coyote = this.time - this.lastGroundedTime < 0.15;
-    // A slide lives on the ground only. Sliding off a ledge must end the slide once past the ground-flicker
-    // tolerance: otherwise maxSpeed stays 0 (zero air control) for the whole fall, the slideTimer freezes and
-    // resumes on landing, and the slide-jump branch below fires a full boost in mid-air (an unintended double jump).
     if (this.sliding && !this.grounded && this.time - this.lastGroundedTime > 0.12) this._endSlide();
     if (cmd.jumpPressed) {
       if (this.tryMantle(true)) return;
       if (this.sliding && (this.grounded || coyote)) {
+        // Slide-hop preserves horizontal burst smoothly into air
+        const curSp = Math.hypot(this.velocity.x, this.velocity.z);
+        if (curSp > 1e-3) {
+          const boostSp = Math.min(11.6, curSp * 1.04);
+          this.velocity.x *= boostSp / curSp;
+          this.velocity.z *= boostSp / curSp;
+        }
         this._endSlide();
-        this._jump(1.0);
+        if (this.canStand()) this.crouching = false;
+        this._jump(1.02);
       } else if (this.grounded || coyote) {
         if (this.crouching) { if (this.canStand()) this.crouching = false; }
         else this._jump();
@@ -270,7 +278,7 @@ export class Player {
     const vh = _vh.set(this.velocity.x, 0, this.velocity.z);
     if (this.grounded) {
       if (this.sliding) {
-        this._updateSlide(dt, vh);
+        this._updateSlide(dt, vh, wish);
       } else {
         this._friction(vh, MOVE.groundFriction, dt);
         this._accelerate(vh, wish, maxSpeed, MOVE.groundAccel, dt);
@@ -357,28 +365,46 @@ export class Player {
     this.sliding = true;
     this.crouching = true;
     this.slideTimer = 0;
+    this._slideDustT = 0;
     const vh = new THREE.Vector3(this.velocity.x, 0, this.velocity.z);
-    const dir = vh.lengthSq() > 0.1 ? vh.clone().normalize() : fwd.clone();
-    const speed = Math.max(vh.length(), MOVE.slideBoost);
-    this.velocity.x = dir.x * speed; this.velocity.z = dir.z * speed;
+    const curSp = vh.length();
+    const dir = curSp > 0.2 ? vh.clone().normalize() : fwd.clone().normalize();
+    const baseBoost = this.tacSprint ? MOVE.slideBoost * 1.12 : MOVE.slideBoost;
+    const speed = clamp(Math.max(curSp * 1.28, baseBoost), MOVE.slideBoost, 12.2);
+    this.velocity.x = dir.x * speed;
+    this.velocity.z = dir.z * speed;
     this.slideDir = dir;
     this.events.onSlide?.();
   }
 
-  _updateSlide(dt, vh) {
+  _updateSlide(dt, vh, wish = null) {
     this.slideTimer += dt;
-    // Slope gravity: ground normal from a short downward ray.
-    const hit = this.phys.raycast(_sl.copy(this.position).setY(this.position.y + 0.3), DOWN, 0.8, G.WORLD);
+    // Slope gravity boost downhill (amplified on Ashfall's terrain slopes)
+    const hit = this.phys.raycast(_sl.copy(this.position).setY(this.position.y + 0.35), DOWN, 0.9, G.WORLD);
+    let downhillBoost = false;
     if (hit) {
       const n = hit.normal;
       const slopeAccel = _sa.copy(_GRAV).projectOnPlane(n);
       slopeAccel.y = 0;
-      vh.addScaledVector(slopeAccel, dt);
+      if (slopeAccel.lengthSq() > 0.5 && slopeAccel.dot(vh) > 0) downhillBoost = true;
+      vh.addScaledVector(slopeAccel, dt * 1.65);
     }
-    const speed = vh.length();
-    const fr = this.slideTimer > 0.6 ? MOVE.slideFriction * 2.5 : MOVE.slideFriction;
-    if (speed > 0) vh.multiplyScalar(Math.max(speed - fr * Math.max(speed, 2) * dt * 0.5, 0) / speed);
-    if (vh.length() < MOVE.slideMinSpeed || this.slideTimer > 1.4) this._endSlide();
+    // Slight directional carving mid-slide toward player wish vector
+    let speed = vh.length();
+    if (wish && wish.lengthSq() > 0.05 && speed > 0.5) {
+      const curDir = _w.copy(vh).divideScalar(speed);
+      curDir.lerp(wish, Math.min(1, dt * 1.45)).normalize();
+      vh.copy(curDir).multiplyScalar(speed);
+    }
+    const lateDrag = smoothstep(clamp((this.slideTimer - 0.5) / 0.85, 0, 1));
+    const fr = (MOVE.slideFriction * (downhillBoost ? 0.45 : 1.0)) * (1 + lateDrag * 2.2);
+    if (speed > 0) vh.multiplyScalar(Math.max(speed - fr * Math.max(speed, 2.2) * dt * 0.5, 0) / speed);
+    this._slideDustT = (this._slideDustT || 0) - dt;
+    if (this._slideDustT <= 0 && speed > 4.2) {
+      this._slideDustT = 0.055;
+      this.events.onSlideStep?.(this.position, vh);
+    }
+    if (vh.length() < MOVE.slideMinSpeed || (!downhillBoost && this.slideTimer > 1.45) || this.slideTimer > 2.4) this._endSlide();
   }
 
   _endSlide() {
@@ -601,6 +627,8 @@ export class Player {
   // ---------------- Combat ----------------
   takeDamage(amount, attacker, info = {}) {
     if (!this.alive) return 0;
+    const airborne = ['aircraft', 'deployment', 'airborne'].includes(this.deploymentState);
+    if (airborne && info.type !== 'storm') return 0;
     if (info.type === 'fall' && (['aircraft', 'deployment', 'airborne', 'landing'].includes(this.deploymentState) || (this.deploymentImmunity ?? 0) > 0)) {
       return 0;
     }

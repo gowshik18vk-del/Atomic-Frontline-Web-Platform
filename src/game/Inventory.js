@@ -161,6 +161,6 @@ export class Inventory {
     }
 
     this.game.hud?.updateInventory?.(this.supplies);
-    this.game.clearPrompt(1800);
+    this.game.clearPrompt?.(1800);
   }
 }

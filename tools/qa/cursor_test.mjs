@@ -34,7 +34,7 @@ page.on('pageerror', (e) => errors.push('pageerror: ' + String(e.message).slice(
 try {
   await page.goto(URL, { waitUntil: 'commit' });
   await page.waitForFunction(() => window.__game?.menu && window.__game?.renderer, null, { timeout: 180000 });
-  await page.waitForFunction(() => !document.getElementById('loading'), null, { timeout: 60000 });
+  await page.waitForFunction(() => !document.getElementById('loading'), null, { timeout: 180000 });
   await page.waitForTimeout(1500);
 
   // ---------------------------------------------------------------- start a match

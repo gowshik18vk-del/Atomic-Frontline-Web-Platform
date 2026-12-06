@@ -292,6 +292,8 @@ function createMainWindow(port) {
     height: 900,
     minWidth: 1024,
     minHeight: 680,
+    fullscreen: !isSmoke,
+    fullscreenable: true,
     backgroundColor: '#080b0e',
     autoHideMenuBar: true,
     icon: iconPath,
@@ -319,7 +321,7 @@ function createMainWindow(port) {
 
   win.webContents.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
-    if (input.key === 'F11') {
+    if (input.key === 'F11' || (input.key === 'Enter' && input.alt)) {
       event.preventDefault();
       win.setFullScreen(!win.isFullScreen());
     } else if (input.key === 'F12' && process.env.ATOMIC_DEVTOOLS === '1') {
@@ -330,7 +332,7 @@ function createMainWindow(port) {
 
   win.once('ready-to-show', () => {
     if (!isSmoke) {
-      win.maximize();
+      win.setFullScreen(true);
       win.show();
     }
   });
@@ -376,6 +378,10 @@ if (!allowMultiple && !app.requestSingleInstanceLock()) {
     const next = !mainWindow.isFullScreen();
     mainWindow.setFullScreen(next);
     return next;
+  });
+
+  ipcMain.handle('atomic:quit', () => {
+    app.quit();
   });
 
   app.whenReady().then(async () => {

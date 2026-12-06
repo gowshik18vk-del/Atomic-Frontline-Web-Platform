@@ -64,6 +64,7 @@ class ParticleSystem {
     geo.setAttribute('iMisc', this.aMisc);
     geo.instanceCount = 0;
     this.geo = geo;
+    this._wasZero = true;
 
     this.mat = new THREE.ShaderMaterial({
       uniforms: {
@@ -169,6 +170,12 @@ class ParticleSystem {
       this.rot[i] += this.rotV[i] * dt;
     }
     this.count = n;
+    this.geo.instanceCount = n;
+    if (n === 0) {
+      this._wasZero = true;
+      return;
+    }
+    this._wasZero = false;
     const P = this.aPos.array, V = this.aVel.array, C = this.aCol.array, M = this.aMisc.array;
     for (let i = 0; i < n; i++) {
       const t = this.life[i] / this.maxLife[i];
@@ -181,9 +188,11 @@ class ParticleSystem {
       M[i * 3 + 1] = this.rot[i];
       M[i * 3 + 2] = this.frame[i];
     }
-    this.geo.instanceCount = n;
+    this.aPos.clearUpdateRanges?.(); this.aPos.addUpdateRange?.(0, n * 3);
+    this.aVel.clearUpdateRanges?.(); this.aVel.addUpdateRange?.(0, n * 3);
+    this.aCol.clearUpdateRanges?.(); this.aCol.addUpdateRange?.(0, n * 4);
+    this.aMisc.clearUpdateRanges?.(); this.aMisc.addUpdateRange?.(0, n * 3);
     this.aPos.needsUpdate = this.aVel.needsUpdate = this.aCol.needsUpdate = this.aMisc.needsUpdate = true;
-    this.aPos.clearUpdateRanges?.();
   }
 
   _copy(from, to) {
@@ -209,6 +218,7 @@ class TracerPool {
     this.maxActive = capacity;
     this.count = 0;
     this.next = 0;
+    this._wasZero = true;
 
     this.origin = new Float32Array(capacity * 3);
     this.dir = new Float32Array(capacity * 3);
@@ -236,6 +246,7 @@ class TracerPool {
     geo.setAttribute('iMisc', this.aMisc);
     geo.instanceCount = 0;
     this.geo = geo;
+    this._wasZero = true;
 
     this.mat = new THREE.ShaderMaterial({
       uniforms: {},
@@ -345,6 +356,15 @@ class TracerPool {
     }
     this.count = n;
     this.geo.instanceCount = n;
+    if (n === 0) {
+      if (!this._wasZero) this._wasZero = true;
+      return;
+    }
+    this._wasZero = false;
+    this.aA.clearUpdateRanges?.(); this.aA.addUpdateRange?.(0, n * 3);
+    this.aB.clearUpdateRanges?.(); this.aB.addUpdateRange?.(0, n * 3);
+    this.aCol.clearUpdateRanges?.(); this.aCol.addUpdateRange?.(0, n * 4);
+    this.aMisc.clearUpdateRanges?.(); this.aMisc.addUpdateRange?.(0, n * 2);
     this.aA.needsUpdate = this.aB.needsUpdate = this.aCol.needsUpdate = this.aMisc.needsUpdate = true;
   }
 }

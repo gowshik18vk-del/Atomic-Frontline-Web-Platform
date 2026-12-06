@@ -384,7 +384,7 @@ export class Renderer {
     // AMD iGPUs report as "AMD Radeon (TM) Graphics" — with a space before "(TM)" on some drivers — while
     // discrete cards report a model ("Radeon RX 7900 XTX"). Match the iGPU family explicitly and require a
     // model number for discrete Radeon, so an APU is never handed the High + FSR Quality preset it cannot run.
-    const amdIgpu = /radeon\s*\(tm\)\s*graphics|radeon graphics|vega \d+ graphics/i.test(name);
+    const amdIgpu = /radeon\s*\(tm\)\s*graphics|radeon graphics|vega \d+|radeon\s*(610m|660m|680m|740m|760m|780m|860m|880m|890m)/i.test(name);
     // Intel Arc is a discrete GPU even though its name contains "Intel(R) Arc(TM)".
     const intelDiscrete = /arc\(tm\)/i.test(name);
     const integrated = appleSilicon || amdIgpu || (/intel|uhd graphics|iris/i.test(name) && !intelDiscrete);
@@ -393,6 +393,7 @@ export class Renderer {
     if (window.__qaFixedDt || navigator.webdriver) return;
     if (s.botCountAuto !== false) s.botCount = tier === 0 ? 2 : tier === 1 ? 3 : 4;
     if (s.qualityAuto !== false) s.quality = tier;
+    if (s.fxQualityAuto !== false) s.fxQuality = tier;
     // Phones: the mobile profile already removed the heavy passes, so use balanced FSR rather than
     // performance — 0.67 internal keeps distant players readable on a 6" screen while still halving
     // the pixel count. Software renderers keep performance (they need every pixel they can save).
@@ -416,7 +417,28 @@ export class Renderer {
     // AMD Radeon (TM) Graphics iGPU at 960x600: AO on = 23.6 ms/frame (29.6 fps), AO off = 12.7 ms (44.4 fps), and
     // AO off + probe off = 10.9 ms (59.5 fps). Lowering the AO *quality* or resolution barely helped (23.2 ms /
     // 24.8 ms) — only removing the pass did — so the iGPU default drops it and keeps the rest of the look.
-    if ((this.gpuInfo?.integrated || this.gpuInfo?.software) && (s.qualityAuto !== false || q <= 1)) { f.ao = null; f.probe = 0; f.vmShadow = 0; }
+    // Integrated / software GPUs on Windows laptops: disable the heavy full-screen passes (N8AO, GodRays,
+    // 9-tap Lens glare, 3-pass SMAA, 5-tap shadows, volumetric clouds/ripples) while keeping Bloom + ACES +
+    // FSR/CAS sharpening so gameplay hits a locked 60 FPS without stutter.
+    if ((this.gpuInfo?.integrated || this.gpuInfo?.software) && (s.qualityAuto !== false || q <= 1)) {
+      f.ao = null;
+      f.probe = 0;
+      f.vmShadow = 0;
+      f.godRays = 0;
+      f.lens = false;
+      f.smaa = false;
+      f.pcfLite = true;
+      f.shadow = f.shadow > 0 ? Math.min(f.shadow, 512) : 0;
+      f.unify = 'lite';
+      f.waterQuality = 0;
+      f.cloudQuality = 0;
+      f.bloomLevels = Math.min(f.bloomLevels ?? 2, 2);
+      f.pip = Math.min(f.pip ?? 256, 256);
+      f.pipEvery = Math.max(f.pipEvery ?? 3, 3);
+      f.foliageDensity = Math.min(f.foliageDensity ?? 0.45, 0.45);
+      f.viewDist = Math.min(f.viewDist ?? 1750, 1750);
+      f.terrainLodScale = Math.min(f.terrainLodScale ?? 0.85, 0.85);
+    }
     const lvl = s.qualityAuto !== false && s.adaptiveQuality !== false ? Math.min(ADAPTIVE_STEPS.length, s.adaptiveLevel | 0) : 0;
     for (let i = 0; i < lvl; i++) Object.assign(f, ADAPTIVE_STEPS[i].apply(f, s));
     // Phones/tablets always run the mobile profile: adaptive steps are applied first so a step can never
@@ -503,7 +525,8 @@ export class Renderer {
     // Phones render slightly below CSS resolution (0.9x) — the single biggest mobile win after removing
     // shadows — and the FSR pass upscales to the panel; tablets sit at native because they have more headroom.
     const mobileCap = this.device?.phone ? 0.9 : 1.0;
-    const maxAllowedPR = isMobile ? mobileCap : (q === 0 ? 1.0 : (q === 1 ? 1.15 : (q === 2 ? 1.25 : 1.5)));
+    const desktopCap = (q <= 1 || (this.gpuInfo?.integrated && s.qualityAuto !== false)) ? 1.0 : (q === 2 ? 1.25 : 1.5);
+    const maxAllowedPR = isMobile ? mobileCap : desktopCap;
     const outPR = Math.min(dpr, maxAllowedPR) * (s.renderScale ?? 1);
     const r = this.renderer;
     if (r.getPixelRatio() !== outPR) r.setPixelRatio(outPR);
@@ -606,7 +629,7 @@ export class Renderer {
     let sc = this.dynScale;
     const floor = this._dynFloor ?? 0.55;
     const probing = now - (this._drLastUp ?? -1e9) < 2500;
-    if (ms > 19) {
+    if (ms > 18.5) {
       if (probing) {
         // The probe step failed: undo it, remember the ceiling, back off exponentially before probing again.
         sc = this._drPrev;
@@ -614,7 +637,7 @@ export class Renderer {
         this._drHoldUntil = now + this._drBackoff;
         this._drBackoff = Math.min(60000, this._drBackoff * 2);
         this._drLastUp = -1e9;
-      } else sc = Math.max(floor, sc - (ms > 40 ? 0.15 : 0.08));
+      } else sc = Math.max(floor, sc - (ms > 32 ? 0.14 : 0.08));
       this._drOkSince = now;
     } else if (ms <= 17.6) {
       if (now > this._drHoldUntil) this._drCeil = 2;

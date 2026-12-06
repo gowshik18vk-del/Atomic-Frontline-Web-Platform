@@ -9,6 +9,15 @@ import { G, groups } from '../core/Physics.js';
  * is blocked for 2 consecutive frames, and shown again as soon as any ray is clear. Its merged shadow proxy keeps
  * casting while it is hidden, so shadows around corners still read.
  */
+const OCC_OFFSETS = [
+  [0, 1.0, 0.12],
+  [0, 0.78, 0],
+  [1, 0.72, 0],
+  [-1, 0.72, 0],
+  [0, 0.5, 0],
+  [0, 0.22, 0],
+];
+
 export class BotOcclusion {
   constructor(game) {
     this.game = game;
@@ -16,6 +25,7 @@ export class BotOcclusion {
     this._occ = new Map(); // collider handle -> is occluder
     this._ray = null;
     this._o = new THREE.Vector3(); this._d = new THREE.Vector3(); this._p = new THREE.Vector3(); this._r = new THREE.Vector3();
+    this._fwd = new THREE.Vector3();
     this.hiddenCount = 0;
   }
 
@@ -58,29 +68,50 @@ export class BotOcclusion {
     const g = this.game, cam = g.renderer.camera;
     let hidden = 0;
     const eye = this._o.setFromMatrixPosition(cam.matrixWorld);
+    const fwd = cam.getWorldDirection(this._fwd);
+    const isBR = !!(g.mode?.battleRoyale || g.bots.length > 16);
+    const maxVisDist = isBR ? (cam.fov < 50 ? 520 : 280) : 9999;
+    const maxVisSq = maxVisDist * maxVisDist;
+    const occMaxSq = 95 * 95;
     // Amortised: visible bots are re-tested every 2nd frame (alternating halves; hiding late is harmless), hidden
     // bots every frame (so a bot coming round a corner is never drawn late).
     this._tick = (this._tick || 0) + 1;
-    g.bots.forEach((b, i) => {
+    const bots = g.bots;
+    for (let i = 0; i < bots.length; i++) {
+      const b = bots[i];
       const m = b.model;
-      if (!m?.root) return;
-      if (!this.enabled || !b.alive || !m.root.visible) { this._setHidden(m, false); m._occFrames = 0; return; }
-      if (((i + this._tick) & 1) && !m._occHidden && m._occFrames !== undefined) return;
+      if (!m?.root) continue;
+      if (!this.enabled || !b.alive || !m.root.visible) { this._setHidden(m, false); m._occFrames = 0; continue; }
+      const base = b.position;
+      const dx = base.x - eye.x, dy = base.y - eye.y, dz = base.z - eye.z;
+      const distSq = dx * dx + dy * dy + dz * dz;
+      // Distance & rear-hemisphere culling in large BR maps to save hundreds of draw calls
+      if (distSq > maxVisSq || (distSq > 225 && (dx * fwd.x + dy * fwd.y + dz * fwd.z) < -0.25)) {
+        this._setHidden(m, true);
+        hidden++;
+        continue;
+      }
+      if (distSq > occMaxSq) {
+        this._setHidden(m, false);
+        m._occFrames = 0;
+        continue;
+      }
+      if (((i + this._tick) & 1) && !m._occHidden && m._occFrames !== undefined) continue;
       // Right vector perpendicular to the view ray, for the shoulder samples.
-      const base = b.position, top = b.head.y - base.y;
-      const r = this._r.subVectors(base, eye).setY(0);
+      const top = b.head.y - base.y;
+      const r = this._r.set(dx, 0, dz);
       if (r.lengthSq() < 1e-6) r.set(1, 0, 0); else r.normalize();
       r.set(-r.z, 0, r.x).multiplyScalar(0.38);
-      const pts = [[0, top + 0.12], [0, top * 0.78], [1, top * 0.72], [-1, top * 0.72], [0, top * 0.5], [0, top * 0.22]];
       let allBlocked = true;
-      for (const [s, y] of pts) {
-        const p = this._p.set(base.x + r.x * s, base.y + y, base.z + r.z * s);
+      for (let k = 0; k < OCC_OFFSETS.length; k++) {
+        const [s, yFrac, yPad] = OCC_OFFSETS[k];
+        const p = this._p.set(base.x + r.x * s, base.y + top * yFrac + yPad, base.z + r.z * s);
         if (!this._blocked(eye, p)) { allBlocked = false; break; }
       }
       m._occFrames = allBlocked ? (m._occFrames || 0) + 1 : 0;
       this._setHidden(m, m._occFrames >= 2);
       if (m._occHidden) hidden++;
-    });
+    }
     this.hiddenCount = hidden;
   }
 }

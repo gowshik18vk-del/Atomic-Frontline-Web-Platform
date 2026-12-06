@@ -18,7 +18,7 @@ export class AdaptiveQuality {
     this.reset();
   }
 
-  reset() { this.n = 0; this.sum = 0; this.liveMs = 0; this.window = 8000; }
+  reset() { this.n = 0; this.sum = 0; this.liveMs = 0; this.window = 3500; }
 
   get level() { return this.g.settings.adaptiveLevel | 0; }
 
@@ -39,8 +39,8 @@ export class AdaptiveQuality {
     if (this.sum < this.window) return;
     const fps = (1000 * this.n) / this.sum;
     this.n = 0; this.sum = 0;
-    this.window = 10000;
-    if (fps < 30) this.stepDown(fps);
+    this.window = 6000;
+    if (fps < 48) this.stepDown(fps);
   }
 
   stepDown(fps) {

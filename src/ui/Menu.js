@@ -26,7 +26,7 @@ export const DEFAULT_SETTINGS = {
   volume: 0.8, fpsCounter: true, dynamicRes: true, crosshairColor: '#ffffff', holdCrouch: false, toggleAds: false, reduceMotion: false,
   botDifficulty: 'regular', botCount: 4, botCountAuto: true, godMode: false,
   cursorMode: 'hold', cursorKey: 'AltLeft', cursorSensitivity: 1, cursorSize: 1,
-  fxQuality: 2, fxIntensity: 1, fxTracers: true, fxMuzzle: true, fxCasings: true, fxShake: true,
+  fxQuality: 2, fxQualityAuto: true, fxIntensity: 1, fxTracers: true, fxMuzzle: true, fxCasings: true, fxShake: true,
   fxTeamColors: false, fxNearMiss: true,
   qualityAuto: true,
   upscaling: 'off', upscalingAuto: true, sharpness: 0.8, adaptiveQuality: true, adaptiveLevel: 0,
@@ -566,6 +566,10 @@ export class Menu {
       g.zoneCircle?.stop?.();
       g.vehicles?.hideAll?.();
       this.open(false, 'home');
+    } else if (act === 'toggle-fullscreen') {
+      window.atomicDesktop?.toggleFullscreen?.();
+    } else if (act === 'quit-desktop') {
+      window.atomicDesktop?.quitApp?.();
     } else if (act === 'gunsmith' && g.started) { return;
     } else if (['settings', 'controls', 'gunsmith', 'credits', 'home', 'social', 'events', 'pass', 'lucky-royale'].includes(act)) {
       if (act === 'lucky-royale') {
@@ -680,6 +684,9 @@ export class Menu {
           <button type="button" class="pause-btn danger" data-act="leave">
             ${ICONS.close} <span>ABORT & RETURN TO LOBBY</span>
           </button>
+          ${window.atomicDesktop?.isDesktop ? `<button type="button" class="pause-btn danger" data-act="quit-desktop">
+            ${ICONS.close} <span>QUIT TO DESKTOP</span>
+          </button>` : ''}
         </div>
       </div>
     </div>`;
@@ -713,6 +720,9 @@ export class Menu {
           <button type="button" class="auth-btn guest" data-guest-login>
             ${ICONS.play} <span>DEPLOY AS GUEST</span>
           </button>
+          ${window.atomicDesktop?.isDesktop ? `<button type="button" class="auth-btn" data-act="quit-desktop" style="margin-top:8px;opacity:.85">
+            ${ICONS.close} <span>QUIT TO DESKTOP</span>
+          </button>` : ''}
         </div>
       </div>
     </section>`;
@@ -883,6 +893,12 @@ export class Menu {
           <button type="button" class="ff-icon-btn" data-act="social" title="Notices & Mail" aria-label="Mail">
             ${ICONS.mail}
           </button>
+          ${window.atomicDesktop?.isDesktop ? `<button type="button" class="ff-icon-btn" data-act="toggle-fullscreen" title="Toggle Fullscreen (F11 / Alt+Enter)" aria-label="Toggle Fullscreen">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+          </button>
+          <button type="button" class="ff-icon-btn" data-act="quit-desktop" title="Quit to Desktop" aria-label="Quit to Desktop">
+            ${ICONS.close}
+          </button>` : ''}
         </div>
       </header>
 
@@ -2596,12 +2612,13 @@ export class Menu {
 
     m.querySelectorAll('[data-seg]').forEach((el) => el.addEventListener('click', () => {
       const key = el.dataset.seg;
-      s[key] = key === 'quality' ? parseInt(el.dataset.v, 10) : el.dataset.v;
+      s[key] = (key === 'quality' || key === 'fxQuality') ? parseInt(el.dataset.v, 10) : el.dataset.v;
       if (key === 'quality') {
         s.qualityAuto = false; s.adaptiveLevel = 0;
         if (s.upscalingAuto !== false) s.upscaling = ['performance', 'balanced', 'quality', 'off'][s.quality];
       }
       if (key === 'upscaling') s.upscalingAuto = false;
+      if (key === 'fxQuality') s.fxQualityAuto = false;
       if (key === 'cursorMode') {
         g.input.setCursorMode(s.cursorMode);
         g.input.dismissCursor();

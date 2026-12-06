@@ -5,4 +5,5 @@ contextBridge.exposeInMainWorld('atomicDesktop', {
   platform: process.platform,
   getServerInfo: () => ipcRenderer.invoke('atomic:get-server-info'),
   toggleFullscreen: () => ipcRenderer.invoke('atomic:toggle-fullscreen'),
+  quitApp: () => ipcRenderer.invoke('atomic:quit'),
 });

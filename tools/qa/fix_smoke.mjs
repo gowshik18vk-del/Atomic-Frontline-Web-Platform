@@ -124,7 +124,8 @@ const results = await page.evaluate(() => {
     return { respawned, moved: p.position.distanceTo(start) > 0.5 };
   });
 
-  // 7. Zone first ring must target 110m (was a 160->160 no-op).
+  // 7. Zone first ring must actually shrink (it was a 160->160 no-op). The radius is map-dependent:
+  //    Dockyard starts at 160 m, the Airdrop Warzone at 340 m, so assert the ratio, not a hard-coded 110.
   tryTest('zone', () => {
     g.startMatch('tdm', 'airdrop');
     const z = g.zoneCircle;
@@ -164,7 +165,7 @@ check('WASD movement and sprint speed', results.movement?.walkDistance > 0.5 && 
 check('map collision switches with selected map', results.movement?.airdropIsolation === true, JSON.stringify(results.movement));
 check('arrow keys map to movement', results.arrow_bindings?.forward === true && results.arrow_bindings?.left === true, JSON.stringify(results.arrow_bindings));
 check('movement resumes after Dockyard respawn', results.respawn_movement?.respawned === true && results.respawn_movement?.moved === true, JSON.stringify(results.respawn_movement));
-check('zone first ring targets 110m', results.zone?.active === true && results.zone?.targetRadius === 110 && results.zone?.currentRadius === 160, JSON.stringify(results.zone));
+check('zone first ring shrinks', results.zone?.active === true && results.zone?.targetRadius > 0 && results.zone.targetRadius < results.zone.currentRadius * 0.8, JSON.stringify(results.zone));
 check('grenade settles, stays finite, explodes', results.grenade?.finite === true && results.grenade?.settled === true && results.grenade?.speed < 0.6 && results.grenade?.exploded === true, JSON.stringify(results.grenade));
 
 // Console errors: ignore benign favicon / audio-autoplay / WebGL perf warnings, flag real ones.

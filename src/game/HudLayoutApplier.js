@@ -11,7 +11,8 @@
 // `left`, `top`) are neutralised so nothing fights the layout.
 // -------------------------------------------------------------------------------------------------
 
-import { HUD_ELEMENTS, resolveAnchor } from './HudLayout.js';
+import { HUD_ELEMENTS, resolveAnchor, isFactoryPlacement, mobileElementPlacement } from './HudLayout.js';
+import { detectDevice } from '../core/Device.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -93,7 +94,6 @@ export class HudLayoutApplier {
     this._onResize = () => this.schedule();
     window.addEventListener('resize', this._onResize);
   }
-
   /**
    * Attach to the HUD root and resolve all element nodes.
    *
@@ -135,6 +135,8 @@ export class HudLayoutApplier {
     const vw = window.innerWidth;
     const vh = window.innerHeight;
     const globalScale = clamp(Number(this.layout.scale) || 1, 0.5, 1.6);
+    // Cached: the device never changes at runtime, and this runs on every resize.
+    this._mobile ??= detectDevice().mobile;
 
     for (const def of HUD_ELEMENTS) {
       const node = this._nodes.get(def.id);
@@ -165,7 +167,12 @@ export class HudLayoutApplier {
         delete node.dataset.hudHidden;
       }
 
-      let { x, y } = resolveAnchor(el.anchor, el.x, el.y, vw, vh);
+      // Touch devices move factory-default elements out of the joystick / FIRE / pause strips.
+      const mobilePlacement = this._mobile && isFactoryPlacement(def.id, el) ? mobileElementPlacement(def.id, vw, vh) : null;
+      const anchor = mobilePlacement?.anchor || el.anchor;
+      const nx = mobilePlacement ? mobilePlacement.x : el.x;
+      const ny = mobilePlacement ? mobilePlacement.y : el.y;
+      let { x, y } = resolveAnchor(anchor, nx, ny, vw, vh);
 
       // The element's own size is needed to clamp it inside the viewport.
       // `offsetWidth/Height` are the *untransformed* layout size, which is what the clamp maths needs
@@ -185,7 +192,7 @@ export class HudLayoutApplier {
       const scale = clamp(Number(el.scale) || 1, 0.2, 4) * globalScale;
       const scaledW = w * scale;
       const scaledH = h * scale;
-      const { transform, origin } = hudTransform(el.anchor, align, scale);
+      const { transform, origin } = hudTransform(anchor, align, scale);
       // How far the element extends from the anchor point, per axis.
       const leftExt = align === 'center' ? scaledW / 2 : origin.startsWith('left') ? 0 : origin.startsWith('right') ? scaledW : scaledW / 2;
       const topExt = align === 'center' ? scaledH / 2 : origin.endsWith('top') ? 0 : origin.endsWith('bottom') ? scaledH : scaledH / 2;

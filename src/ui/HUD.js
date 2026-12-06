@@ -973,11 +973,32 @@ export class HUD {
     const shop = this.el.clashShop;
     if (!shop) return;
     shop.hidden = !active;
+    // Desktop: summon the in-match cursor so the shop is clickable without Alt. Mobile: the touch layer
+    // must stand down or its joystick zone sits over the panel and eats every tap.
+    this._syncModalInput();
     if (!active) return;
     shop.querySelector('[data-clash-credits]').textContent = String(Math.max(0, Math.floor(credits)));
     shop.querySelector('[data-clash-timer]').textContent = String(Math.max(0, Math.ceil(seconds)));
     shop.querySelector('[data-clash-round]').textContent = String(round);
     shop.querySelector('[data-clash-score]').textContent = `${score[0] || 0} — ${score[1] || 0}`;
+  }
+
+  /** True while a full-screen HUD panel owns the pointer (Clash shop, loot drawer, tactical map). */
+  modalOpen() {
+    const loot = this.el.lootDrawer;
+    const map = this.el.tacticalMapModal;
+    return !!(
+      (this.el.clashShop && !this.el.clashShop.hidden)
+      || (loot && loot.style.display === 'flex')
+      || (map && map.style.display === 'flex')
+    );
+  }
+
+  /** Route input to the panel: show the desktop cursor, hide the mobile touch layer. */
+  _syncModalInput() {
+    const open = this.modalOpen();
+    this.game.input?.setUICursor?.(open, 'hud-modal');
+    this.game.touchControls?.setSuppressed?.(open);
   }
 
   setZoneState(zoneData) {
@@ -1006,6 +1027,7 @@ export class HUD {
     this._onLootAction = onAction;
     this.el.lootDrawer.style.display = 'flex';
     this.updateLootDrawer(contents);
+    this._syncModalInput();
   }
 
   updateLootDrawer(contents = {}) {
@@ -1047,6 +1069,7 @@ export class HUD {
   closeLootDrawer() {
     if (this.el.lootDrawer) this.el.lootDrawer.style.display = 'none';
     this._onLootAction = null;
+    this._syncModalInput();
   }
 
   toggleTacticalMap(force) {
@@ -1057,6 +1080,7 @@ export class HUD {
     if (next) {
       this.drawTacticalMap();
     }
+    this._syncModalInput();
   }
 
   _tacticalMapFrame() {

@@ -939,27 +939,89 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
 .gs{display:grid;grid-template-columns:minmax(245px,.9fr) minmax(360px,1.25fr);gap:12px;align-items:start}.gs>.card:nth-child(3){grid-column:1/-1}.gs>.card{min-width:0}.gun-preview{height:clamp(220px,30vh,330px);min-height:220px}.gun-preview canvas{width:100%;height:100%;display:block}.gun-preview small{z-index:1}
 @media(max-width:850px){.gs{grid-template-columns:1fr}.gs>.card:nth-child(3){grid-column:auto}.gun-preview{height:240px}}
 
-/* Mobile Touch Controls */
+/* Mobile Touch Controls — a single anchored action grid on the right. Positions are grid cells, so
+   buttons can never overlap each other at any screen size (the old absolute right/bottom offsets
+   stacked FIRE on top of CROUCH on narrow phones and swallowed taps). */
 #touchControls { position: fixed; inset: 0; z-index: 15; pointer-events: none; display: none; user-select: none; -webkit-user-select: none; touch-action: none; }
-.touch-zone-left { position: absolute; left: 0; top: 0; bottom: 0; width: 48vw; pointer-events: auto; touch-action: none; }
-.touch-zone-right { position: absolute; right: 0; top: 0; bottom: 0; width: 52vw; pointer-events: auto; touch-action: none; }
-.touch-joy-base { position: absolute; left: 14vw; bottom: 16vh; width: 120px; height: 120px; border-radius: 50%; background: radial-gradient(circle, rgba(255,200,61,0.06), rgba(12,18,22,0.45)); border: 2px solid rgba(255,200,61,0.3); transform: translate(-50%, -50%); pointer-events: none; opacity: 0.55; transition: opacity 0.2s, border-color 0.2s; }
+.touch-zone-left { position: absolute; left: 0; top: 0; bottom: 0; width: 46vw; pointer-events: auto; touch-action: none; }
+.touch-zone-right { position: absolute; right: 0; top: 0; bottom: 0; width: 54vw; pointer-events: auto; touch-action: none; }
+.touch-joy-base { position: absolute; left: 30%; top: 68%; width: clamp(96px, 26vmin, 132px); height: clamp(96px, 26vmin, 132px); border-radius: 50%; background: radial-gradient(circle, rgba(255,200,61,0.06), rgba(12,18,22,0.45)); border: 2px solid rgba(255,200,61,0.3); transform: translate(-50%, -50%); pointer-events: none; opacity: 0.55; transition: opacity 0.2s, border-color 0.2s; }
 .touch-joy-base.active { opacity: 0.95; border-color: rgba(255,200,61,0.7); box-shadow: 0 0 15px rgba(255,200,61,0.25); }
-.touch-joy-knob { position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; border-radius: 50%; background: radial-gradient(circle, #ffc83d, #ab7c1c); border: 1px solid rgba(255,255,255,0.4); box-shadow: 0 0 10px rgba(255,200,61,0.5); transform: translate(-50%, -50%); pointer-events: none; }
+.touch-joy-knob { position: absolute; left: 50%; top: 50%; width: 44%; height: 44%; border-radius: 50%; background: radial-gradient(circle, #ffc83d, #ab7c1c); border: 1px solid rgba(255,255,255,0.4); box-shadow: 0 0 10px rgba(255,200,61,0.5); transform: translate(-50%, -50%); pointer-events: none; }
 .touch-btns { position: absolute; inset: 0; pointer-events: none; }
-.touch-btn { position: absolute; pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(10, 14, 18, 0.72); border: 1.5px solid rgba(255, 200, 61, 0.45); color: #f0e6d2; font: 700 12px Rajdhani, sans-serif; letter-spacing: 0.12em; box-shadow: 0 4px 12px rgba(0,0,0,0.5); transition: transform 0.08s, background 0.08s, border-color 0.08s; user-select: none; -webkit-user-select: none; }
+.touch-actions {
+  --tb: clamp(46px, 12vmin, 60px);
+  --tb-fire: calc(var(--tb) * 1.45);
+  position: absolute;
+  right: max(8px, env(safe-area-inset-right));
+  bottom: max(8px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: var(--tb) var(--tb) var(--tb-fire);
+  grid-template-rows: repeat(4, var(--tb));
+  gap: 6px;
+  pointer-events: none;
+}
+.touch-btn { position: relative; width: var(--tb); height: var(--tb); pointer-events: auto; touch-action: none; display: flex; align-items: center; justify-content: center; border-radius: 50%; background: rgba(10, 14, 18, 0.72); border: 1.5px solid rgba(255, 200, 61, 0.45); color: #f0e6d2; font: 700 clamp(8px, 2.2vmin, 11px) Rajdhani, sans-serif; letter-spacing: 0.08em; text-align: center; line-height: 1; box-shadow: 0 4px 12px rgba(0,0,0,0.5); transition: transform 0.08s, background 0.08s, border-color 0.08s; user-select: none; -webkit-user-select: none; }
 .touch-btn:active, .touch-btn.pressed { transform: scale(0.92); background: rgba(255, 200, 61, 0.35); border-color: #ffc83d; color: #fff; box-shadow: 0 0 16px rgba(255, 200, 61, 0.5); }
 .touch-btn.active { background: rgba(255, 200, 61, 0.45); border-color: #ffc83d; color: #fff; }
-.touch-btn.fire { right: 5vw; bottom: 8vh; width: 78px; height: 78px; background: rgba(180, 50, 40, 0.65); border-color: rgba(255, 120, 100, 0.7); font-size: 14px; }
+.touch-btn.fire { grid-column: 3; grid-row: 2 / span 3; width: var(--tb-fire); height: auto; min-height: calc(var(--tb) * 3 + 12px); border-radius: calc(var(--tb-fire) / 2); background: rgba(180, 50, 40, 0.65); border-color: rgba(255, 120, 100, 0.7); font-size: clamp(11px, 3vmin, 15px); }
 .touch-btn.fire:active, .touch-btn.fire.pressed { background: rgba(230, 60, 40, 0.9); border-color: #fff; }
-.touch-btn.aim { right: 17vw; bottom: 19vh; width: 58px; height: 58px; }
-.touch-btn.jump { right: 5vw; bottom: 23vh; width: 56px; height: 56px; }
-.touch-btn.crouch { right: 18vw; bottom: 8vh; width: 54px; height: 54px; }
-.touch-btn.reload { right: 12vw; bottom: 30vh; width: 50px; height: 50px; font-size: 10px; }
-.touch-btn.swap { right: 23vw; bottom: 30vh; width: 50px; height: 50px; font-size: 10px; }
-.touch-btn.pause { left: 20px; top: 18px; width: 38px; height: 38px; font-size: 14px; border-radius: 8px; }
-.touch-btn.mic-toggle { left: 122px; top: 18px; width: 44px; height: 38px; font-size: 11px; border-radius: 8px; }
+.touch-btn.map { grid-column: 1; grid-row: 1; }
+.touch-btn.swap { grid-column: 2; grid-row: 1; }
+.touch-btn.jump { grid-column: 3; grid-row: 1; }
+.touch-btn.grenade { grid-column: 1; grid-row: 2; }
+.touch-btn.aim { grid-column: 2; grid-row: 2; }
+.touch-btn.medkit { grid-column: 1; grid-row: 3; }
+.touch-btn.reload { grid-column: 2; grid-row: 3; }
+.touch-btn.interact { grid-column: 1; grid-row: 4; }
+.touch-btn.crouch { grid-column: 2; grid-row: 4; }
+.touch-btn.pause { position: absolute; left: max(12px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); width: 40px; height: 40px; border-radius: 8px; font-size: 14px; }
+.touch-btn.mic-toggle { position: absolute; left: calc(max(12px, env(safe-area-inset-left)) + 48px); top: max(12px, env(safe-area-inset-top)); width: 46px; height: 40px; border-radius: 8px; font-size: 11px; }
 .touch-btn.mic-toggle.active { background: rgba(50, 180, 80, 0.5); border-color: #5aff88; color: #fff; box-shadow: 0 0 12px rgba(80, 255, 120, 0.5); }
+/* Landscape phones have ~360 px of height; keep the whole cluster clear of the top HUD. */
+@media (orientation: landscape) and (max-height: 440px) {
+  .touch-actions { --tb: clamp(38px, 10.5vmin, 50px); gap: 5px; }
+}
+
+/* ---------- Touch HUD: compact readouts, placed in the strips the controls leave free -------------
+   Where the elements *go* is decided in HudLayout.mobileElementPlacement() (the layout applier owns
+   positioning); this block only owns what CSS owns: sizes, typography and the quick-slot stacking.
+   `is-mobile` comes from Device.detectDevice(), so a touch-screen laptop keeps the desktop HUD. */
+.is-mobile #minimap { width: 108px; height: 108px; }
+.is-mobile #minimap .north::after { top: -51px; font-size: 9px; }
+.is-mobile #minimap .uav { bottom: 6px; font-size: 8px; }
+
+.is-mobile #killfeed { right: 10px; }
+.is-mobile #killfeed .row { font-size: 11px; padding: 2px 8px; }
+
+/* Health: narrower than the desktop bar so it fits the left thumb column, with a backdrop so the
+   joystick hint cannot wash it out. */
+.is-mobile #health { width: min(46vw, 240px); padding: 4px 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(6, 8, 11, 0.62), rgba(6, 8, 11, 0)); }
+.is-mobile #health .hp { font-size: 28px; min-width: 40px; }
+.is-mobile #health .bar { height: 7px; }
+.is-mobile #health .streak { display: none; }
+
+/* Ammo compact: weapon name, magazine and reserve only (the bullet pips and key hints are noise). */
+.is-mobile #ammo { min-width: 0; padding: 3px 6px; background: linear-gradient(270deg, rgba(6, 8, 11, 0.55), rgba(6, 8, 11, 0)); }
+.is-mobile #ammo .mag { font-size: 36px; }
+.is-mobile #ammo .weapon { font-size: 10px; letter-spacing: 0.08em; }
+.is-mobile #ammo .reserve { font-size: 15px; }
+.is-mobile #ammo .bullets, .is-mobile #ammo .equip { display: none; }
+
+.is-mobile #compass { width: min(70vw, 340px); }
+.is-mobile #top { top: 10px; }
+
+/* Quick slots stack into two rows so the bar fits the left column instead of stretching across the
+   look zone. They sit above the touch layer (z-index 15) so the items are still tappable — the layer
+   is pointer-events:none except its zones, and the zones would otherwise swallow every tap. */
+.is-mobile #quickSlots { display: grid; grid-template-columns: repeat(2, auto); gap: 5px; z-index: 16 !important; }
+.is-mobile #quickSlots .qs-item { padding: 4px 7px; font-size: 11px; }
+
+/* Short landscape screens get the compact minimap (matches the tightened FIRE cluster). */
+@media (orientation: landscape) and (max-height: 440px) {
+  .is-mobile #minimap { width: 96px; height: 96px; }
+  .is-mobile #minimap .north::after { top: -45px; }
+}
 
 /* =====================================================================================
    COOL TACTICAL LOADING SCREEN
@@ -2472,6 +2534,16 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   background: linear-gradient(145deg, rgba(18, 24, 29, .98), rgba(7, 10, 13, .98));
   border: 1px solid rgba(220, 174, 79, .58); border-radius: 7px; box-shadow: 0 22px 70px #000b;
   font-family: var(--font2, 'Rajdhani', sans-serif); pointer-events: auto;
+  /* Never taller than the viewport: landscape phones are ~360 px tall and the old centred panel clipped
+     its first/last rows, so the top and bottom guns could not be tapped at all. */
+  box-sizing: border-box;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding-top: max(20px, env(safe-area-inset-top));
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
 }
 .clash-buy-panel[hidden] { display: none; }
 .clash-buy-panel header, .clash-buy-panel footer { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
@@ -2493,6 +2565,17 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   .clash-buy-panel { padding: 14px; }
   .clash-buy-grid { gap: 6px; }
   .clash-buy-grid button { font-size: 10px; }
+}
+/* Landscape phones: 4 columns × 2 rows keeps the whole shop visible without scrolling. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .clash-buy-panel { padding: 10px 12px; max-height: calc(100vh - 12px); max-height: calc(100dvh - 12px); }
+  .clash-buy-panel header h2 { margin: 2px 0 8px; font-size: 18px; }
+  .clash-buy-panel header small, .clash-credits span { font-size: 8px; }
+  .clash-credits b { font-size: 18px; }
+  .clash-buy-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .clash-buy-grid button { min-height: 34px; padding: 5px 7px; font-size: 9px; letter-spacing: .03em; }
+  .clash-buy-panel footer { margin-top: 8px; font-size: 9px; }
+  .clash-buy-panel footer button { padding: 8px 10px; }
 }
 @media(max-width:900px) { .operations-grid { grid-template-columns:1fr; } }
 @media(max-width:620px) { .operations-head { align-items:flex-start; flex-direction:column; } .operations-balance { min-width:0; width:100%; box-sizing:border-box; text-align:left; } .login-reward-track { grid-template-columns:repeat(7,88px); } .operation-skins { grid-template-columns:1fr; } .operation-title { align-items:flex-start; flex-direction:column; gap:5px; } .home-ruby { font-size:10px!important; } }
@@ -3278,6 +3361,11 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-sizing: border-box;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.8), 0 0 20px rgba(214, 164, 61, 0.2);
 }
 
@@ -3365,6 +3453,11 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  box-sizing: border-box;
+  max-height: calc(100vh - 20px);
+  max-height: calc(100dvh - 20px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.9), 0 0 24px rgba(214, 164, 61, 0.25);
 }
 
@@ -6629,4 +6722,114 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   .pass-hero { grid-template-columns: 1fr; }
   .pass-premium { justify-items: start; }
   .pass-earn-grid { grid-template-columns: 1fr; }
+}
+
+/* ========================================================================
+   Device Selection Modal — shown once before first load
+   ======================================================================== */
+.device-select-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.92);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--font);
+}
+.device-select-backdrop {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 40%, #000 100%);
+}
+.device-select-card {
+  position: relative;
+  z-index: 1;
+  width: min(92vw, 420px);
+  padding: 32px 28px 28px;
+  background: linear-gradient(160deg, rgba(18, 22, 26, 0.98), rgba(6, 8, 11, 0.98));
+  border: 1px solid rgba(255, 200, 61, 0.35);
+  border-radius: 12px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 200, 61, 0.1) inset;
+  text-align: center;
+  color: var(--fg);
+  animation: deviceSelectIn 0.35s var(--ease) both;
+}
+@keyframes deviceSelectIn {
+  from { opacity: 0; transform: translateY(20px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.device-select-icon {
+  font-size: 48px;
+  line-height: 1;
+  margin-bottom: 16px;
+  filter: drop-shadow(0 0 16px rgba(255, 200, 61, 0.4));
+}
+.device-select-card h1 {
+  margin: 0 0 8px;
+  font: 700 28px/1.1 var(--font2);
+  letter-spacing: 0.02em;
+  color: var(--fg);
+}
+.device-select-subtitle {
+  margin: 0 0 28px;
+  font: 500 14px/1.5 var(--font);
+  color: var(--dim);
+}
+.device-select-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.device-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 20px 16px;
+  background: rgba(10, 14, 18, 0.85);
+  border: 2px solid rgba(255, 200, 61, 0.25);
+  border-radius: 10px;
+  color: var(--fg);
+  font-family: var(--font);
+  cursor: pointer;
+  transition: all 0.15s var(--ease);
+}
+.device-option:hover,
+.device-option:focus-visible {
+  border-color: var(--gold);
+  background: rgba(26, 32, 36, 0.95);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(255, 200, 61, 0.18);
+}
+.device-option:active {
+  transform: translateY(0) scale(0.98);
+}
+.device-option-icon {
+  font-size: 36px;
+  line-height: 1;
+}
+.device-option-label {
+  font: 700 15px var(--font2);
+  letter-spacing: 0.04em;
+}
+.device-option-desc {
+  font: 500 11px var(--font);
+  color: var(--dim);
+}
+.device-option-pc:focus-visible { outline: 2px solid #4cb5ff; outline-offset: 2px; }
+.device-option-mobile:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.device-select-note {
+  margin: 0;
+  font: 500 11px var(--font);
+  color: var(--faint);
+}
+@media (max-width: 480px) {
+  .device-select-options { grid-template-columns: 1fr; }
+  .device-select-card { padding: 24px 20px 20px; }
+  .device-option { padding: 18px 14px; }
 }

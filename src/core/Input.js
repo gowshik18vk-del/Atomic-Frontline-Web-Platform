@@ -47,6 +47,8 @@ export class Input {
     this.locked = false;
     this.enabled = true;
     this.touchActive = false;
+    /** Analogue stick vector from TouchControls: x = strafe (right +), y = forward (+). */
+    this.touchMove = { x: 0, y: 0 };
     this.onLockChange = null;
 
     // ---------------------------------------------------------------- cursor summon
@@ -60,6 +62,8 @@ export class Input {
     this._cursorToggled = false;
     /** Set while the summon key is physically held down (hold mode). */
     this._cursorHeld = false;
+    /** Forced by an in-match modal (Clash shop, loot drawer, tactical map). */
+    this._cursorForced = false;
     /** Fired when the cursor visibility changes: (active, reason). */
     this.onCursorChange = null;
     /** Fired when the summon key is pressed in toggle mode (for UI feedback). */
@@ -154,16 +158,33 @@ export class Input {
 
   /** Recompute the effective cursor state from the current mode + key state. */
   _applyCursorState(reason) {
-    const active = this.cursorMode === 'toggle' ? this._cursorToggled : this._cursorHeld;
+    const active = this.cursorMode === 'toggle'
+      ? (this._cursorToggled || this._cursorForced)
+      : (this._cursorHeld || this._cursorForced);
     if (active === this.cursorActive) return;
     this.cursorActive = active;
     this.onCursorChange?.(active, reason);
+  }
+
+  /**
+   * Force the in-match cursor on/off while a HUD modal is open. Unlike the Alt binding this works
+   * in both cursor modes, so a desktop player can always click the Clash shop / loot drawer / map
+   * without the camera swinging around. Touch devices are ignored: their real touch input is used.
+   */
+  setUICursor(on, reason = 'hud-modal') {
+    // Touch devices use real touch input; a synthetic mouse cursor would only cover the panel.
+    if (this.touchActive) return;
+    const next = !!on;
+    if (this._cursorForced === next) return;
+    this._cursorForced = next;
+    this._applyCursorState(reason);
   }
 
   /** Force the cursor off (match ended, menu opened, editor closed…). */
   dismissCursor() {
     this._cursorHeld = false;
     this._cursorToggled = false;
+    this._cursorForced = false;
     this._applyCursorState('dismiss');
   }
 
@@ -201,6 +222,8 @@ export class Input {
   clear() {
     for (const c of this.down) this.released.add(c);
     this.down.clear();
+    this.touchMove.x = 0;
+    this.touchMove.y = 0;
   }
 
   is(action) { return this.bindings[action]?.some((c) => this.down.has(c)) ?? false; }

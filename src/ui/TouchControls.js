@@ -1,15 +1,21 @@
+import { detectDevice, isTouchPrimary } from '../core/Device.js';
+
 /**
  * Mobile touch controls for phones & tablets in browser:
- * - Left thumbstick: dynamic/fixed virtual joystick for movement (WASD) + sprint threshold
+ * - Left thumbstick: dynamic/fixed virtual joystick for movement (analogue) + sprint threshold
  * - Right screen swipe: responsive camera look / aim (yaw & pitch)
- * - Touch action buttons: Fire, Aim (ADS), Jump/Vault, Crouch/Slide, Reload, Weapon Swap, Pause
+ * - Touch action buttons: Fire, Aim (ADS), Jump/Vault, Crouch/Slide, Reload, Weapon Swap,
+ *   Interact/Loot, Map, Medkit, Grenade, Pause
  */
 export class TouchControls {
   constructor(game) {
     this.game = game;
     this.input = game.input;
     this.active = false;
-    this.isTouchDevice = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || window.matchMedia('(pointer: coarse)').matches;
+    this.device = detectDevice();
+    this.isTouchDevice = isTouchPrimary(this.device);
+    /** Set by the HUD while a modal (Clash shop / loot drawer / map) owns the screen. */
+    this.suppressed = false;
     this.lookTouchId = null;
     this.lastLookX = 0;
     this.lastLookY = 0;
@@ -44,12 +50,18 @@ export class TouchControls {
       <div class="touch-btns">
         <button class="touch-btn pause" id="touchPause" aria-label="Pause Menu"><span>II</span></button>
         <button class="touch-btn mic-toggle" id="touchMic" aria-label="Toggle Voice Mic"><span>MIC</span></button>
-        <button class="touch-btn reload" id="touchReload" aria-label="Reload"><span>RELOAD</span></button>
-        <button class="touch-btn swap" id="touchSwap" aria-label="Switch Weapon"><span>SWAP</span></button>
-        <button class="touch-btn aim" id="touchAim" aria-label="Aim Down Sights"><span>AIM</span></button>
-        <button class="touch-btn jump" id="touchJump" aria-label="Jump / Vault"><span>JUMP</span></button>
-        <button class="touch-btn crouch" id="touchCrouch" aria-label="Crouch / Slide"><span>CROUCH</span></button>
-        <button class="touch-btn fire" id="touchFire" aria-label="Fire Weapon"><span>FIRE</span></button>
+        <div class="touch-actions" role="group" aria-label="Combat controls">
+          <button class="touch-btn map" id="touchMap" aria-label="Tactical Map"><span>MAP</span></button>
+          <button class="touch-btn swap" id="touchSwap" aria-label="Switch Weapon"><span>SWAP</span></button>
+          <button class="touch-btn jump" id="touchJump" aria-label="Jump / Vault"><span>JUMP</span></button>
+          <button class="touch-btn grenade" id="touchGrenade" aria-label="Cook Grenade"><span>FRAG</span></button>
+          <button class="touch-btn aim" id="touchAim" aria-label="Aim Down Sights"><span>AIM</span></button>
+          <button class="touch-btn fire" id="touchFire" aria-label="Fire Weapon"><span>FIRE</span></button>
+          <button class="touch-btn medkit" id="touchMedkit" aria-label="Use Medkit"><span>MED</span></button>
+          <button class="touch-btn reload" id="touchReload" aria-label="Reload"><span>RELOAD</span></button>
+          <button class="touch-btn interact" id="touchInteract" aria-label="Interact / Loot"><span>LOOT</span></button>
+          <button class="touch-btn crouch" id="touchCrouch" aria-label="Crouch / Slide"><span>CROUCH</span></button>
+        </div>
       </div>
     `;
     document.body.appendChild(wrap);
@@ -107,7 +119,18 @@ export class TouchControls {
           const normX = dx / this.stickMaxDist;
           const normY = dy / this.stickMaxDist;
 
-          // Virtual keys mapping
+          // Analogue vector for the player controller (forward = -dy).
+          const mag = Math.min(1, Math.hypot(normX, normY));
+          const dead = mag < 0.12 ? 0 : mag;
+          if (dead > 0) {
+            this.input.touchMove.x = (normX / mag) * dead;
+            this.input.touchMove.y = (-normY / mag) * dead;
+          } else {
+            this.input.touchMove.x = 0;
+            this.input.touchMove.y = 0;
+          }
+
+          // Virtual keys kept for sprint + anything that still reads digital movement.
           this._setKey('KeyW', normY < -0.28);
           this._setKey('KeyS', normY > 0.28);
           this._setKey('KeyA', normX < -0.28);
@@ -131,6 +154,8 @@ export class TouchControls {
           this._setKey('KeyA', false);
           this._setKey('KeyD', false);
           this._setKey('ShiftLeft', false);
+          this.input.touchMove.x = 0;
+          this.input.touchMove.y = 0;
           break;
         }
       }
@@ -291,6 +316,22 @@ export class TouchControls {
       }
     });
 
+    // Interact / loot (F). Without this a phone player could not pick up weapons, ammo or open crates.
+    bindBtn('#touchInteract', () => this._tap('KeyF'));
+
+    // Field medkit (H)
+    bindBtn('#touchMedkit', () => this._tap('KeyH'));
+
+    // Tactical map (M) — call the HUD directly so it opens even between frames.
+    bindBtn('#touchMap', () => game.hud?.toggleTacticalMap?.());
+
+    // Frag grenade: press cooks, release throws (matches the keyboard binding).
+    bindBtn('#touchGrenade', () => {
+      input._press('KeyG');
+    }, () => {
+      input._release('KeyG');
+    });
+
     // Pause menu button
     bindBtn('#touchPause', () => {
       if (game.started && !game.menu?.isOpen) {
@@ -309,6 +350,36 @@ export class TouchControls {
     });
   }
 
+  /** Press + release in one frame: `justPressed` still sees the edge, `is` does not stay stuck. */
+  _tap(code) {
+    this.input._press(code);
+    this.input._release(code);
+  }
+
+  /** Called by the HUD when a modal owns the screen (shop / loot / map). Hides and releases touches. */
+  setSuppressed(on) {
+    const next = !!on;
+    if (this.suppressed === next) return;
+    this.suppressed = next;
+    if (next) this._resetTouches();
+    this.update();
+  }
+
+  _resetTouches() {
+    this.stickTouchId = null;
+    this.lookTouchId = null;
+    this.joyBase?.classList.remove('active');
+    if (this.joyKnob) this.joyKnob.style.transform = 'translate(-50%, -50%)';
+    this._setKey('KeyW', false);
+    this._setKey('KeyS', false);
+    this._setKey('KeyA', false);
+    this._setKey('KeyD', false);
+    this._setKey('ShiftLeft', false);
+    this._setKey('Mouse0', false);
+    this._setKey('Mouse2', false);
+    if (this.input.touchMove) { this.input.touchMove.x = 0; this.input.touchMove.y = 0; }
+  }
+
   _setKey(code, active) {
     if (active) {
       if (!this.input.down.has(code)) this.input._press(code);
@@ -318,24 +389,13 @@ export class TouchControls {
   }
 
   update() {
-    const shouldShow = this.isTouchDevice && this.game.started && !this.game.paused && !this.game.menu?.isOpen;
+    const modal = !!this.game.hud?.modalOpen?.();
+    const shouldShow = this.isTouchDevice && this.game.started && !this.game.paused
+      && !this.game.menu?.isOpen && !this.suppressed && !modal;
     if (this.active !== shouldShow) {
       this.active = shouldShow;
       this.el.style.display = shouldShow ? 'block' : 'none';
-      if (!shouldShow) {
-        // Reset touches when hidden
-        this.stickTouchId = null;
-        this.lookTouchId = null;
-        this.joyBase.classList.remove('active');
-        this.joyKnob.style.transform = 'translate(-50%, -50%)';
-        this._setKey('KeyW', false);
-        this._setKey('KeyS', false);
-        this._setKey('KeyA', false);
-        this._setKey('KeyD', false);
-        this._setKey('ShiftLeft', false);
-        this._setKey('Mouse0', false);
-        this._setKey('Mouse2', false);
-      }
+      if (!shouldShow) this._resetTouches();
     }
   }
 }

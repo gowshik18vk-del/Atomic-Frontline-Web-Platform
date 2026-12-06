@@ -10,6 +10,7 @@ import { FriendsService, PresenceService, RoomService, SquadService } from '../s
 import { HudLayoutService } from '../services/hudLayoutService.js';
 import { LOBBY_CONFIG, WEEKLY_EVENT, isBattleRoyaleMap } from '../config/lobby.js';
 import { ICONS } from './Icons.js';
+import { detectDevice } from '../core/Device.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -44,6 +45,9 @@ export const CURSOR_KEYS = [
 ];
 
 export function loadSettings() {
+  // Phones default the always-on FPS readout off: it is a developer/benchmark readout that sits over
+  // the quick-slot bar and the touch thumb zones. The setting still works if the player turns it on.
+  const mobileDefault = detectDevice().mobile;
   try {
     const raw = localStorage.getItem('atomicfrontline.settings');
     if (raw) {
@@ -54,6 +58,7 @@ export function loadSettings() {
         career: { score: 0, gold: 25000, ...DEFAULT_SETTINGS.career, ...(s.career || {}) },
       };
       delete merged.perspective;
+      if (s.fpsCounter === undefined && mobileDefault) merged.fpsCounter = false;
       if (s.botCountAuto === undefined) merged.botCountAuto = true;
       if (!WEAPONS[merged.loadout.primary]) merged.loadout.primary = 'm4';
       if (!WEAPONS[merged.loadout.secondary]) merged.loadout.secondary = 'p226';
@@ -64,7 +69,9 @@ export function loadSettings() {
       return merged;
     }
   } catch { /* ignore */ }
-  return structuredClone(DEFAULT_SETTINGS);
+  const fresh = structuredClone(DEFAULT_SETTINGS);
+  if (mobileDefault) fresh.fpsCounter = false;
+  return fresh;
 }
 
 export function saveSettings(s) {

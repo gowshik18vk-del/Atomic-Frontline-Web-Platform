@@ -8,6 +8,7 @@ import { N8AOPostPass } from 'n8ao';
 import { FsrPass } from './Fsr.js';
 import { GpuTimer } from './GpuTimer.js';
 import { uploadRing } from './UploadRing.js';
+import { detectDevice, getEffectiveDevice } from '../core/Device.js';
 
 /* ------------------------------------------------------------------------------------------------
  * Custom effects
@@ -180,6 +181,22 @@ export const QUALITY_PRESETS = [
 /** Pixel-ratio cap per quality. With FSR on it caps the *internal* ratio (the expensive part); the output is native. */
 const PR_CAP = [0.75, 1, 1.5, 2];
 
+/**
+ * Mobile overrides. A phone does not need a 1600 m draw distance, a bloom chain, sun shadows and
+ * ambient occlusion to be readable; it needs a stable frame. These are merged over whatever quality
+ * preset the player picked, so the "Low" preset stays a desktop low while phones get a genuinely
+ * cheap profile (no post stack, no shadow pass, a fraction of the actors/foliage).
+ */
+const MOBILE_FEATURES = {
+  ao: null, godRays: 0, bloom: false, bloomLevels: 2, lens: false, shadow: 512, pcfLite: true,
+  probe: 0, vmShadow: 0, lights: 2, unify: 'lite', pip: 192, pipEvery: 3, smaa: false,
+  particles: true, fog: true, viewDist: 1100, terrainLodScale: 0.55, foliageDensity: 0.25,
+  waterQuality: 0, cloudQuality: 0,
+};
+const PHONE_FEATURES = {
+  shadow: 0, viewDist: 850, terrainLodScale: 0.4, foliageDensity: 0.16, lights: 2, pip: 192, pipEvery: 4,
+};
+
 /** Adaptive quality: cumulative step-downs, in order (src/render/Adaptive.js). */
 export const ADAPTIVE_STEPS = [
   { label: 'ambient occlusion off', apply: () => ({ ao: null }) },
@@ -317,6 +334,7 @@ export class Renderer {
     this._v = new THREE.Vector3();
     this.bench = {};          // benchmark overrides (render/Benchmark.js)
     this.dynScale = 1;
+    this.device = detectDevice();
     this.autoQuality();
     this.applySettings();
     addEventListener('resize', () => this.resize());
@@ -356,26 +374,29 @@ export class Renderer {
     const s = this.settings, gl = this.renderer.getContext();
     let name = '';
     try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch { /* ignore */ }
-    const touch = (navigator.maxTouchPoints > 0) || ('ontouchstart' in window);
+    const dev = this.device ?? getEffectiveDevice(detectDevice());
     const software = /swiftshader|llvmpipe|softpipe|microsoft basic render/i.test(name);
-    const isMobileDevice = /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent)
-      || (touch && Math.min(window.screen?.width || 1200, window.screen?.height || 1200) <= 900);
-    // Chrome/ANGLE: "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, …)"; Safari masks it as "Apple GPU" (Mac and iOS).
-    const apple = !isMobileDevice && /apple m\d|apple gpu/i.test(name) && !/mac/i.test(navigator.platform || '');
-    const mobile = isMobileDevice || (!apple && /mali|adreno|powervr|apple gpu/i.test(name));
+    const isMobileDevice = dev.mobile;
+    // Chrome/ANGLE: "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, …)"; Safari masks it as "Apple GPU" on both
+    // macOS and iOS. iOS is already `dev.mobile`; on a Mac it is integrated Apple Silicon, never a phone.
+    const appleSilicon = !isMobileDevice && /apple m\d|apple gpu/i.test(name);
+    const mobile = isMobileDevice || (!appleSilicon && /mali|adreno|powervr/i.test(name));
     // AMD iGPUs report as "AMD Radeon (TM) Graphics" — with a space before "(TM)" on some drivers — while
     // discrete cards report a model ("Radeon RX 7900 XTX"). Match the iGPU family explicitly and require a
     // model number for discrete Radeon, so an APU is never handed the High + FSR Quality preset it cannot run.
     const amdIgpu = /radeon\s*\(tm\)\s*graphics|radeon graphics|vega \d+ graphics/i.test(name);
     // Intel Arc is a discrete GPU even though its name contains "Intel(R) Arc(TM)".
     const intelDiscrete = /arc\(tm\)/i.test(name);
-    const integrated = apple || amdIgpu || (/intel|uhd graphics|iris/i.test(name) && !intelDiscrete);
+    const integrated = appleSilicon || amdIgpu || (/intel|uhd graphics|iris/i.test(name) && !intelDiscrete);
     const tier = software || mobile ? 0 : integrated ? 1 : 2;
-    this.gpuInfo = { name, tier, software, mobile, integrated, apple };
+    this.gpuInfo = { name, tier, software, mobile, integrated, apple: appleSilicon, phone: !!dev.phone, tablet: !!dev.tablet };
     if (window.__qaFixedDt || navigator.webdriver) return;
     if (s.botCountAuto !== false) s.botCount = tier === 0 ? 2 : tier === 1 ? 3 : 4;
     if (s.qualityAuto !== false) s.quality = tier;
-    if (s.upscalingAuto !== false) s.upscaling = ['performance', 'balanced', 'quality'][tier];
+    // Phones: the mobile profile already removed the heavy passes, so use balanced FSR rather than
+    // performance — 0.67 internal keeps distant players readable on a 6" screen while still halving
+    // the pixel count. Software renderers keep performance (they need every pixel they can save).
+    if (s.upscalingAuto !== false) s.upscaling = dev.mobile ? 'balanced' : ['performance', 'balanced', 'quality'][tier];
   }
 
   /** Called by the level once the sun is known. dir = unit vector toward the sun. */
@@ -398,6 +419,13 @@ export class Renderer {
     if ((this.gpuInfo?.integrated || this.gpuInfo?.software) && (s.qualityAuto !== false || q <= 1)) { f.ao = null; f.probe = 0; f.vmShadow = 0; }
     const lvl = s.qualityAuto !== false && s.adaptiveQuality !== false ? Math.min(ADAPTIVE_STEPS.length, s.adaptiveLevel | 0) : 0;
     for (let i = 0; i < lvl; i++) Object.assign(f, ADAPTIVE_STEPS[i].apply(f, s));
+    // Phones/tablets always run the mobile profile: adaptive steps are applied first so a step can never
+    // re-enable (or enlarge) a pass the mobile profile removed, e.g. the shadow step raising 0 to 1024.
+    const dev = this.device ?? getEffectiveDevice(detectDevice());
+    if (dev.mobile) {
+      Object.assign(f, MOBILE_FEATURES);
+      if (dev.phone) Object.assign(f, PHONE_FEATURES);
+    }
     return Object.assign(f, this.bench);
   }
 
@@ -422,8 +450,7 @@ export class Renderer {
     this._setEffectActive(this.lens, this.lensOn || bloomOn);
     this.caOn = on('fxCA');
     this.noise.blendMode.opacity.value = on('fxGrain') ? 0.02 : 0;
-    const isMobile = this.gpuInfo?.mobile || /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent)
-      || (navigator.maxTouchPoints > 0 && Math.min(window.screen?.width || 1200, window.screen?.height || 1200) <= 900);
+    const isMobile = this.device?.mobile ?? this.gpuInfo?.mobile ?? false;
     this.aaPass.enabled = !isMobile && f.smaa !== false;
     if (isMobile && this.bloom.mipmapBlurPass.levels > 3) this.bloom.mipmapBlurPass.levels = 3;
     uploadRing.enabled = f.uploadRing === true; // opt-in until verified on Metal (benchmark A/B step turns it on)
@@ -471,10 +498,12 @@ export class Renderer {
     const w = innerWidth, h = innerHeight, s = this.settings;
     const q = THREE.MathUtils.clamp(s.quality | 0, 0, 3), fsrOn = this.upscaling !== 'off';
     const dpr = devicePixelRatio || 1;
-    const isMobile = this.gpuInfo?.mobile || /android|iphone|ipad|ipod|mobile/i.test(navigator.userAgent)
-      || (navigator.maxTouchPoints > 0 && Math.min(window.screen?.width || 1200, window.screen?.height || 1200) <= 900);
-    // Output (canvas) ratio: clamp to prevent GPU explosion on Retina and mobile screens while preserving sharpness
-    const maxAllowedPR = isMobile ? 1.0 : (q === 0 ? 1.0 : (q === 1 ? 1.15 : (q === 2 ? 1.25 : 1.5)));
+    const isMobile = this.device?.mobile ?? this.gpuInfo?.mobile ?? false;
+    // Output (canvas) ratio: clamp to prevent GPU explosion on Retina and mobile screens while preserving sharpness.
+    // Phones render slightly below CSS resolution (0.9x) — the single biggest mobile win after removing
+    // shadows — and the FSR pass upscales to the panel; tablets sit at native because they have more headroom.
+    const mobileCap = this.device?.phone ? 0.9 : 1.0;
+    const maxAllowedPR = isMobile ? mobileCap : (q === 0 ? 1.0 : (q === 1 ? 1.15 : (q === 2 ? 1.25 : 1.5)));
     const outPR = Math.min(dpr, maxAllowedPR) * (s.renderScale ?? 1);
     const r = this.renderer;
     if (r.getPixelRatio() !== outPR) r.setPixelRatio(outPR);
@@ -624,3 +653,5 @@ export class Renderer {
     this.gpuTimer.endFrame();
   }
 }
+
+

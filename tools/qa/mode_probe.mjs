@@ -65,15 +65,18 @@ try {
     for (const a of g.actors) teams[a.team] = (teams[a.team] || 0) + 1;
     return {
       actors: g.actors.length, bots: g.bots.length,
+      players: g.mode.players,
       teams: Object.keys(teams).length,
       teamSizes: Object.values(teams),
       playerTeam: g.player.team,
       mode: g.mode.key,
     };
   });
-  br.actors === 30 && br.teams === 30
-    ? pass('BR solo fills 30 combatants in 30 solo teams', JSON.stringify(br))
-    : fail('BR solo fills 30 combatants in 30 solo teams', JSON.stringify(br));
+  // Derive from the mode definition: Battle Royale was expanded from 30 to 51 operators, and a
+  // hard-coded 30 here made the probe red on a healthy build.
+  br.actors === br.players && br.teams === br.players
+    ? pass(`BR solo fills ${br.players} combatants in ${br.players} solo teams`, JSON.stringify(br))
+    : fail(`BR solo fills ${br.players} combatants in ${br.players} solo teams`, JSON.stringify(br));
   await page.screenshot({ path: `${SHOTS}/br-solo.png` });
 
   // ---------------------------------------------------------------- BR squad team arithmetic
@@ -83,11 +86,12 @@ try {
     await new Promise((r) => setTimeout(r, 3500));
     const teams = {};
     for (const a of g.actors) teams[a.team] = (teams[a.team] || 0) + 1;
-    return { actors: g.actors.length, bots: g.bots.length, teamSizes: Object.values(teams), teams: Object.keys(teams).length };
+    return { actors: g.actors.length, bots: g.bots.length, players: g.mode.players, teamSizes: Object.values(teams), teams: Object.keys(teams).length };
   });
-  brs.actors === 30
-    ? pass('BR squad fills exactly 30 combatants', JSON.stringify(brs))
-    : fail('BR squad fills exactly 30 combatants', JSON.stringify(brs));
+  const squadTeams = Math.ceil(brs.players / 4);
+  brs.actors === brs.players && brs.teams === squadTeams
+    ? pass(`BR squad fills exactly ${brs.players} combatants in ${squadTeams} squads`, JSON.stringify(brs))
+    : fail(`BR squad fills exactly ${brs.players} combatants in ${squadTeams} squads`, JSON.stringify(brs));
   await page.screenshot({ path: `${SHOTS}/br-squad.png` });
 
   // ---------------------------------------------------------------- Clash Squad: rounds + bots

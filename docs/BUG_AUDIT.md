@@ -1206,3 +1206,104 @@ as selected, the nested Dockyard button still works, and there are zero console 
 The full button sweep stays **12/12** across 107 controls and the clean-load audit stays at
 **0 console errors**.
 
+## Seventh pass — the phone build (December 2026)
+
+### #42 — Clash Squad's buy panel could not be used on a phone
+
+**Symptom.** During the buy phase the shop was visible but every tap on a weapon did nothing;
+the round then started with the default loadout. On a landscape phone the top and bottom rows of
+the shop were also clipped.
+
+**Root cause (two defects).**
+1. `#hud` is `position: fixed` with `z-index: auto`, so it forms its own stacking context *below*
+   `#touchControls` (`z-index: 15`). The full-height `.touch-zone-left` / `.touch-zone-right`
+   therefore sat over the shop and swallowed every tap before it reached a `[data-clash-buy]`
+   button. The desktop build was unaffected because the touch layer is hidden there.
+2. `.clash-buy-panel` was centred with `translate(-50%, -50%)` and had no height cap or scroll.
+   At 844×390 the 4-row grid was 359 px tall inside a 390 px viewport, so the first and last rows
+   sat outside the screen.
+
+**Fix.** A HUD modal now owns input explicitly: `HUD.modalOpen()` reports the shop / loot drawer /
+tactical map, and `_syncModalInput()` hides the touch layer (`TouchControls.setSuppressed`) and
+summons the desktop virtual cursor (`Input.setUICursor`, which works in both hold and toggle modes
+and is ignored on touch devices). The buy panel, loot panel and map container now cap themselves to
+`100dvh`, scroll internally and use safe-area padding; a landscape media query switches the shop to
+4 columns × 2 rows (196 px tall at 844×390).
+
+**Verified.** `tools/qa/mobile_test.mjs` — phone portrait 390×844 and landscape 740×360: shop fits
+the viewport, the weapon button is the top-most element at its centre, a real touch tap buys the
+MP-5 (credits 500→300, weapon `mp5`), the touch layer is hidden during buy and returns when the
+round starts, MAP and the loot drawer suppress/restore touch, and all 12 action buttons are inside
+the viewport with zero pairwise overlaps. Desktop: the cursor is summoned automatically in the buy
+phase and a virtual-cursor click buys the gun; both paths stay free of console errors.
+
+### #43 — the phone render profile was still a desktop profile
+
+**Symptom.** Even after the earlier "Low" preset, phones remained "super laggy" and hot.
+
+**Root cause.** `Low` still enabled bloom, transparent particles, fog, a 512 px sun shadow and a
+1600 m draw distance, and the Battle Royale branch of `Match.start()` spawned `def.players`
+(30–51) skinned bots regardless of `settings.botCount`. Skinned actors, AO/bloom and the shadow
+pass are the three dominant costs on a phone GPU.
+
+**Fix.**
+- `src/core/Device.js` is now the single phone/tablet/desktop detector (mobile UA, coarse pointer
+  and screen size; a 1080p touch laptop stays desktop). `Renderer.gpuInfo` exposes `phone`/`tablet`.
+- `Renderer.computeFeatures()` merges `MOBILE_FEATURES` (no AO, bloom, god rays, lens or SMAA; no
+  viewmodel probe/shadow; 2 lights; lite materials; 1100 m view distance; 0.55 terrain LOD; 0.25
+  foliage; no water/cloud detail) and `PHONE_FEATURES` (no sun shadows, 850 m, 0.4 LOD, 0.16
+  foliage). The canvas is capped at 0.9× CSS resolution and auto-upscaling uses balanced FSR, so
+  the internal buffer is roughly 0.6× native.
+- `Game.actorBudget()` caps BR actors at 12 (phone) / 16 (tablet); humans are never trimmed and
+  TDM/Clash squad sizes are unchanged.
+
+**Verified.** `mobile_test.mjs` asserts the phone profile (no AO/bloom/shadow/SMAA, viewDist 850,
+foliage 0.16), a 12-actor BR budget and a sub-CSS-resolution canvas, while desktop keeps bloom and
+shadows. Existing `mode_probe`, `lobby_mode_probe`, `airdrop_test`, `cursor_test`, `fix_smoke` and
+`hud_editor_test` were re-run (three stale assertions in them were corrected — see the note below).
+
+### #44 — touch controls were missing core actions and overlapped
+
+**Symptom.** Phone players could not loot or pick up weapons (no INTERACT button), could not open
+the map or heal, and on narrow screens FIRE sat on top of CROUCH so taps hit the wrong control.
+Movement was 8-way digital even though the stick is analogue.
+
+**Fix.** The action buttons are now one anchored CSS grid (3 columns × 4 rows, FIRE spans three
+rows), so overlap is impossible by construction at any size; a landscape media query shrinks the
+grid. New buttons: LOOT (F), MED (H), FRAG (G, press-to-cook/release-to-throw) and MAP (M). The
+stick writes an analogue `Input.touchMove` vector (dead zone 0.12, normalised) that `Game.update`
+feeds straight into the player controller, while still pressing Shift past 70% for sprint.
+
+**Freefall.** `Airdrop._readSteer()` read `input.moveVector`, which never existed, so the parachute
+steered with the digital key fallback. It now reads `Input.touchMove` (and the sign was inverted
+against the stick convention). `mobile_test.mjs` asserts a stick push of (0.6, -0.8) produces
+steer (0.6, -0.8).
+
+### #45 — the in-match HUD sat under the thumb controls on a phone
+
+**Symptom.** On a 740×360 landscape phone the magazine count was behind FIRE/RELOAD, health was
+under the joystick and the quick-slot bar, the minimap sat under the pause/MIC buttons, and the
+"HOLD ALT FOR CURSOR" hint (keyboard-only) covered the screen. The always-on FPS readout ran across
+the bottom edge on top of the quick slots.
+
+**Fix.** `detectDevice()` now also stamps `is-mobile` on `<html>` (the same answer the renderer and
+touch layer use, so a touch-screen laptop keeps the desktop HUD), and a phone-only block shrinks the
+minimap to 108 px and moves it clear of the pause buttons, moves health above the quick-slot bar
+with a dark backdrop and hides its streak pips, compacts ammo to name + magazine + reserve and puts
+it left of the action grid (landscape) or above it (portrait), drops the bullet pips and key hints,
+and narrows the compass. The cursor hint is skipped on touch devices, and the FPS readout now
+defaults off on phones (the setting still works if the player turns it on).
+
+**Verified.** `mobile_test.mjs` measures health / ammo / minimap / quickSlots against every visible
+touch button and against each other at 390×844 and 740×360: zero overlaps, everything inside the
+viewport, FPS readout hidden.
+
+**Probe drift.** Three assertions had gone stale against earlier feature work and were failing on a
+healthy build, which is why they are corrected here rather than "worked around": `mode_probe` still
+expected the pre-expansion 30-operator Battle Royale (now 51, and it derives the count from
+`mode.players` so it cannot drift again), `lobby_mode_probe` still looked for the old
+`[data-party-mode="tdm"]` "STRIKE SQUAD" pill (renamed to `strike-squad` / "CLASH SQUAD"), and
+`fix_smoke` still expected the Dockyard 160→110 m first ring after the Airdrop Warzone
+(340→234 m) became the map that probe starts; it now asserts the first ring actually shrinks.
+
+

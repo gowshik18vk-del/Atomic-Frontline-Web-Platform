@@ -647,6 +647,10 @@ export class Game {
     // ends up riding an aircraft at 200 m in a mode that never asked for one and cannot move.
     this.airdrop?.cancel?.();
     this.input.clear();
+    // A HUD modal from the previous match (Clash shop, loot drawer, tactical map) must not survive.
+    this.hud?.closeLootDrawer?.();
+    this.hud?.toggleTacticalMap?.(false);
+    this.hud?.setClashShop?.(false);
     if (mapKey) this.selectedMap = mapKey;
     this.level.setMap(this.selectedMap);
     // Ensure rigs are streaming in background without stalling synchronous startup
@@ -676,8 +680,23 @@ export class Game {
     this._maybeShowCursorHint();
   }
 
+  /**
+   * Maximum number of live actors a mode may spawn. Phones/tablets get a lower BR budget because the
+   * 30-51 skinned characters (plus their AI, animation mixers and draw calls) are the single largest
+   * CPU/GPU cost in a match. Humans are never cut: the budget only trims bots.
+   */
+  actorBudget(def, humanCount = 1) {
+    if (!def?.battleRoyale) return def?.players ?? 0;
+    const info = this.renderer?.gpuInfo;
+    if (!info?.mobile) return def.players;
+    const cap = info.phone ? 12 : 16;
+    return Math.max(humanCount, Math.min(def.players, cap));
+  }
+
   /** Show the "hold ALT for cursor" hint during the first few matches only. */
   _maybeShowCursorHint() {
+    // Touch players have no keyboard cursor to summon; the hint only covered the screen.
+    if (this.input?.touchActive) return;
     try {
       const count = Number(localStorage.getItem('atomicfrontline.cursorHintCount') || 0);
       if (count >= 3) return;
@@ -1144,10 +1163,12 @@ export class Game {
           p.yaw += Math.cos(this.time * 0.9) * amp * dt * 2.2;
           p.pitch += Math.sin(this.time * 1.7) * amp * dt * 2.2;
         }
-        // Movement command.
+        // Movement command. A touch stick is analogue: use its vector directly so diagonals are
+        // normalised and the player can walk at partial speed instead of the 8-way digital WASD steps.
+        const stick = inp.touchActive ? inp.touchMove : null;
         const cmd = {
-          moveX: (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0),
-          moveY: (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0),
+          moveX: stick && (stick.x || stick.y) ? stick.x : (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0),
+          moveY: stick && (stick.x || stick.y) ? stick.y : (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0),
           sprint: inp.is('sprint') && !(w.stats.overlay && w.adsT > 0.5),
           sprintPressed: inp.justPressed('sprint'),
           crouchPressed: inp.justPressed('crouch'),

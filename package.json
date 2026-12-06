@@ -2,6 +2,9 @@
   "name": "atomic-frontline",
   "version": "1.0.0",
   "description": "3D tactical FPS with LAN multiplayer and WebRTC voice",
+  "main": "electron/main.cjs",
+  "author": "Atomic Frontline",
+  "homepage": "./",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
@@ -10,7 +13,10 @@
     "check:markers": "node tools/qa/check_conflict_markers.mjs",
     "check:rules": "node tools/qa/firestore_rules_test.mjs",
     "check:refs": "node tools/qa/undefined_refs_test.mjs",
-    "check": "npm run check:markers && npm run check:refs && npm run build"
+    "check": "npm run check:markers && npm run check:refs && npm run build",
+    "app:dev": "npm run build && electron .",
+    "app:pack": "npm run build && electron-builder --win --dir",
+    "app:build": "npm run build && electron-builder --win"
   },
   "repository": {
     "type": "git",
@@ -52,5 +58,51 @@
     "playwright": "^1.64.0",
     "vite": "^8.3.4"
   },
-  "type": "module"
+  "type": "module",
+  "build": {
+    "appId": "com.atomicfrontline.game",
+    "productName": "Atomic Frontline",
+    "asar": false,
+    "directories": {
+      "buildResources": "build",
+      "output": "dist-electron"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "server/**/*",
+      "build/icon.*",
+      "package.json",
+      "!node_modules/{three,firebase,@dimforge,@recast-navigation,@fontsource,n8ao,postprocessing,three.terrain.js}/**/*"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Atomic Frontline",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "portable": {
+      "artifactName": "Atomic Frontline-${version}-Portable.exe"
+    }
+  }
 }

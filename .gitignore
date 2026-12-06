@@ -4,6 +4,7 @@ data/operator-profiles.jsondata/operator-profiles.json.tmp
 .env.*
 !.env.example
 dist
+dist-electron
 .DS_Store
 tools/shots
 tools/qa/requests

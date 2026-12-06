@@ -44,6 +44,7 @@ export class Multiplayer {
     this.activeMpTab = 'private';
     this.isQuickMatch = false;
     this._activeMatchRoom = '';
+    this._autoOpenPrivateRoom = false;
     this.currentPrivateRoom = null;
     this.activeCustomSettings = null;
     this.roomChat = [];
@@ -297,6 +298,8 @@ export class Multiplayer {
     };
     window.addEventListener('keydown', this.onKeyDown);
     this.refreshFriends();
+    // Pre-warm the WebSocket connection immediately so room creation & login respond in milliseconds
+    setTimeout(() => this.ensureSocialConnection(), 50);
   }
 
   status(t) {
@@ -748,9 +751,34 @@ export class Multiplayer {
     }
     if (m.type === 'private-created' || m.type === 'private-updated') {
       this.currentPrivateRoom = m.room;
+      if (m.room?.mode) {
+        this.selectedMode = m.room.mode;
+        this.panel.querySelectorAll('[data-set-mode]').forEach((b) => b.classList.toggle('on', b.dataset.setMode === this.selectedMode));
+      }
       this._syncPanelParty();
+      const podiumMembers = (m.room?.members || []).map((mem) => ({
+        id: mem.id,
+        name: mem.name || 'OPERATOR',
+        level: mem.level || 50,
+        avatar: 'recon',
+        weapon: 'm4',
+        ready: true,
+        isHost: !!mem.isHost,
+      }));
+      if (podiumMembers.length && (this._autoOpenPrivateRoom || this.g.menu?.page === 'private-room')) {
+        this.g.lobby?.setPartyMembers?.(podiumMembers);
+      }
       this.status(`Private Room ${m.room?.code || ''} active (${m.room?.members?.length || 1} operators).`);
       this.g.menu?.onPrivateRoomUpdated?.(m.room);
+      if (this._autoOpenPrivateRoom) {
+        this._autoOpenPrivateRoom = false;
+        if (!this.g.started && this.g.menu) {
+          this.close();
+          this.g.menu.open(false, 'private-room');
+        } else {
+          this.open('private');
+        }
+      }
     }
     if (m.type === 'private-error') {
       this.status(m.message);
@@ -803,11 +831,13 @@ export class Multiplayer {
   }
 
   createPrivateRoom(opts = {}) {
+    this._autoOpenPrivateRoom = true;
     this.ensureSocialConnection();
     this.send({ type: 'private-create', ...opts });
   }
 
   joinPrivateRoom(code, password = '') {
+    this._autoOpenPrivateRoom = true;
     this.ensureSocialConnection();
     this.send({ type: 'private-join', code: String(code || '').trim().toUpperCase(), password: String(password || '') });
   }

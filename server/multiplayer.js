@@ -402,7 +402,7 @@ export function attachMultiplayer(server) {
         const party = createOrGetParty(ws, m.mode || 'br', m.mapKey || 'ashfall');
         const mem = party.members.get(ws);
         if (mem) { mem.name = name; mem.level = ws.playerLevel; mem.weapon = ws.equippedWeapon; }
-        const privRoom = createOrGetPrivateRoom(ws, m.mode || 'strike-squad', m.mapKey || 'dockyard');
+        const privRoom = createOrGetPrivateRoom(ws, m.mode || 'br', m.mapKey || 'ashfall');
         broadcastParty(party);
         send(ws, { type: 'private-created', room: sanitizePrivateRoom(privRoom) });
         broadcastOnline();

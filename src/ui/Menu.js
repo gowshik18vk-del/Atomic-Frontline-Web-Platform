@@ -116,6 +116,7 @@ export class Menu {
     this._squadUnsubscribe = null;
     this.socialNotice = '';
     this.activeDrawer = null; // 'squad' | 'friends' | 'mode' | null
+    this.pendingPrivateRoomCode = new URLSearchParams(location.search).get('room')?.trim() || '';
     this.eventsTab = 'draw';
     this.armoryTab = 'primary'; // 'primary' | 'secondary'
 
@@ -324,7 +325,14 @@ export class Menu {
     this.game.lobby?.setProfile(guestProfile);
     this.game.lobby?.setOutfit(this.progression.data.equippedOutfit);
     this.game.multiplayer?.setIdentity('guest-token', guestProfile, 'guest');
-    this.page = 'home';
+    if (this.pendingPrivateRoomCode) {
+      const code = this.pendingPrivateRoomCode;
+      this.pendingPrivateRoomCode = '';
+      this.page = 'private-room';
+      this.game.multiplayer?.joinPrivateRoom(code);
+    } else {
+      this.page = 'home';
+    }
     this.renderPage();
     if (!this.paused) {
       this.game.lobby?.show(true);
@@ -403,7 +411,12 @@ export class Menu {
       });
       saveLoginTime(user.uid).catch((error) => console.warn('Could not update player login time:', error));
     }
-    this.page = this.pendingSquadCode ? 'social' : 'home';
+    this.page = this.pendingPrivateRoomCode ? 'private-room' : this.pendingSquadCode ? 'social' : 'home';
+    if (this.pendingPrivateRoomCode) {
+      const code = this.pendingPrivateRoomCode;
+      this.pendingPrivateRoomCode = '';
+      this.game.multiplayer?.joinPrivateRoom(code);
+    }
     this.renderPage();
     if (!this.paused) {
       this.game.lobby?.show(true);
@@ -504,9 +517,18 @@ export class Menu {
       this.close();
       g.startMatch(mode, g.selectedMap);
       if (!g.input.touchActive) g.input.lock();
-    } else if (act === 'multiplayer' || act === 'mp-private') {
+    } else if (act === 'multiplayer') {
       this.close();
       g.multiplayer?.open('private');
+    } else if (act === 'mp-private') {
+      this.page = 'private-room';
+      const pr = g.multiplayer?.currentPrivateRoom;
+      if (pr?.members?.length) {
+        g.lobby?.setPartyMembers?.(pr.members.map((mem) => ({ ...mem, ready: true, level: mem.level || 50 })));
+      } else {
+        g.multiplayer?.createPrivateRoom({ mode: g.multiplayer?.selectedMode || 'br', mapKey: g.selectedMap || 'ashfall' });
+      }
+      this.renderPage();
     } else if (act === 'mp-random') {
       this.close();
       g.multiplayer?.open('random');
@@ -553,7 +575,7 @@ export class Menu {
     const m = this.main;
     clearInterval(this._eventCountdownTimer);
     this._eventCountdownTimer = null;
-    const isHomeLobby = this.page === 'home' && !this.paused;
+    const isHomeLobby = (this.page === 'home' || this.page === 'private-room') && !this.paused;
     this.el.classList.toggle('is-home-lobby', isHomeLobby);
     this.el.classList.toggle('is-armory-screen', this.page === 'gunsmith');
     this.el.classList.toggle('is-auth-screen', this.page === 'login' || this.page === 'create-profile');
@@ -578,6 +600,7 @@ export class Menu {
     } else {
       const pages = {
         home: this.homeHtml,
+        'private-room': this.privateRoomHtml,
         gunsmith: this.gunsmithHtml,
         settings: this.settingsHtml,
         controls: this.controlsHtml,
@@ -722,7 +745,7 @@ export class Menu {
 
   onPrivateRoomUpdated(room) {
     this.createdRoomCode = room?.code || '';
-    if (this.page === 'social' || this.page === 'home') {
+    if (this.page === 'social' || this.page === 'home' || this.page === 'private-room') {
       this.renderPage();
     }
   }
@@ -741,10 +764,12 @@ export class Menu {
   }
 
   onPrivateChatUpdated() {
-    const log = this.main?.querySelector('#socialRoomChatLog');
-    if (log && this.game.multiplayer?.roomChat) {
-      log.innerHTML = this.game.multiplayer.roomChat.map((c) => `<div><b style="color:#dcae4f;">${esc(c.from)}:</b> ${esc(c.text)}</div>`).join('');
-      log.scrollTop = log.scrollHeight;
+    for (const sel of ['#socialRoomChatLog', '#prRoomChatLog']) {
+      const log = this.main?.querySelector(sel);
+      if (log && this.game.multiplayer?.roomChat) {
+        log.innerHTML = this.game.multiplayer.roomChat.map((c) => `<div><b style="color:#dcae4f;">${esc(c.from)}:</b> ${esc(c.text)}</div>`).join('');
+        log.scrollTop = log.scrollHeight;
+      }
     }
   }
 
@@ -1110,6 +1135,114 @@ export class Menu {
           </div>
         </div>
       </div>
+    </section>`;
+  }
+
+  privateRoomHtml() {
+    const g = this.game;
+    const mp = g.multiplayer;
+    const pr = mp?.currentPrivateRoom || {
+      code: this.createdRoomCode || '------',
+      hostId: mp?.id || 'LOCAL',
+      mode: mp?.selectedMode || 'br',
+      mapKey: g.selectedMap || 'ashfall',
+      members: [{ id: mp?.id || 'LOCAL', name: this.operatorProfile?.name || g.lobby?.operatorName || 'OPERATOR', isHost: true }],
+      maxPlayers: 16,
+    };
+    const members = pr.members || [];
+    const isHost = !pr.hostId || pr.hostId === mp?.id || pr.hostId === 'LOCAL';
+    const curMode = mp?.selectedMode || pr.mode || 'br';
+    const playerAvatar = AVATARS.find((avatar) => avatar.id === this.operatorProfile?.avatar)?.symbol || 'AF';
+    const chatHtml = (mp?.roomChat || []).map((c) => `<div><b style="color:#dcae4f;">${esc(c.from)}:</b> ${esc(c.text)}</div>`).join('');
+
+    return `<section class="ff-lobby ff-private-room-view" aria-label="Private Room Waiting Lobby">
+      <header class="ff-topbar">
+        <div class="ff-profile-card" data-act="social" role="button" tabindex="0">
+          <div class="ff-avatar-frame"><span class="ff-avatar-glyph">${playerAvatar}</span></div>
+          <div class="ff-profile-meta">
+            <div class="ff-profile-topline"><strong class="ff-callsign">${esc(this.operatorProfile?.name || g.lobby?.operatorName || 'OPERATOR')}</strong></div>
+            <div class="ff-profile-subline"><span class="ff-uid-tag">UID ${esc(mp?.playerUid || 'LOCAL')}</span></div>
+          </div>
+        </div>
+        <div class="ff-pr-header-pill">
+          <b>PRIVATE ROOM</b>
+          <span>${members.length} / ${pr.maxPlayers || 16} IN ROOM · ${members.length > 1 ? 'READY TO LAUNCH' : 'WAITING FOR BUDDIES TO JOIN'}</span>
+        </div>
+        <div class="ff-top-actions">
+          <button type="button" class="ff-action-pill" data-act="home"><span>← LOBBY</span></button>
+        </div>
+      </header>
+
+      <div class="ff-center-viewport" data-lobby-drag title="Drag to rotate your 3D operator waiting in room">
+        <div class="ff-viewport-hint">${ICONS.rotate} <span>WAITING IN ROOM · ${members.length} OPERATOR${members.length === 1 ? '' : 'S'}</span></div>
+      </div>
+
+      <aside class="ff-pr-left-card" aria-label="Private Room Code and Chat">
+        <div class="ff-pr-code-block">
+          <small>ROOM CODE (ONLY NUMBERS · SHARE TO JOIN)</small>
+          <strong data-pr-code>${esc(pr.code || '------')}</strong>
+          <div class="ff-pr-share-row">
+            <button type="button" id="btnPrCopyCode">COPY CODE</button>
+            <button type="button" id="btnPrCopyLink">COPY INVITE LINK</button>
+          </div>
+        </div>
+
+        <div class="ff-pr-join-row">
+          <input id="prJoinInput" maxlength="12" placeholder="Paste buddy's 6-digit code…" autocomplete="off">
+          <button type="button" id="btnPrJoin">JOIN</button>
+        </div>
+
+        <div class="ff-pr-modes">
+          <button type="button" class="ff-dock-mode-pill ${curMode === 'br' || curMode.startsWith('br-') ? 'active' : ''}" data-pr-mode="br" ${!isHost ? 'disabled' : ''}>BATTLE ROYALE</button>
+          <button type="button" class="ff-dock-mode-pill ${['strike-squad', 'strike'].includes(curMode) ? 'active' : ''}" data-pr-mode="strike-squad" ${!isHost ? 'disabled' : ''}>CLASH SQUAD</button>
+          <button type="button" class="ff-dock-mode-pill ${curMode === 'tdm' ? 'active' : ''}" data-pr-mode="tdm" ${!isHost ? 'disabled' : ''}>TDM</button>
+          <button type="button" class="ff-dock-mode-pill ${curMode === 'duel' ? 'active' : ''}" data-pr-mode="duel" ${!isHost ? 'disabled' : ''}>1v1</button>
+        </div>
+
+        <div class="ff-pr-chat">
+          <small>ROOM CHAT</small>
+          <div id="prRoomChatLog">${chatHtml || '<span class="ff-pr-chat-empty">Room live — send a message or share your code above!</span>'}</div>
+          <div class="ff-pr-join-row">
+            <input id="prRoomChatInput" maxlength="200" placeholder="Chat with room buddies…">
+            <button type="button" id="btnPrRoomChatSend">SEND</button>
+          </div>
+        </div>
+      </aside>
+
+      <aside class="ff-right-squad-panel" aria-label="Room Operators">
+        <div class="ff-squad-header"><span>ROOM OPERATORS (${members.length})</span></div>
+        <div class="ff-squad-slots-stack">
+          ${Array.from({ length: Math.max(4, members.length) }, (_, i) => {
+            const mem = members[i];
+            if (mem) {
+              return `<div class="ff-squad-slot-card filled">
+                <div class="ff-slot-avatar">${playerAvatar}</div>
+                <div class="ff-slot-info">
+                  <div class="ff-slot-name-row"><strong class="ff-slot-name">${esc(mem.name || 'OPERATOR')}</strong></div>
+                  <div class="ff-slot-badge-row"><span class="ff-slot-ready-chip ready">${mem.isHost ? '★ HOST' : 'JOINED'}</span></div>
+                </div>
+              </div>`;
+            }
+            return `<div class="ff-squad-slot-card empty" id="btnPrCopySlot_${i}" title="Copy Invite Link to Share">
+              <span class="ff-slot-add-ico">${ICONS.plus}</span>
+            </div>`;
+          }).join('')}
+        </div>
+      </aside>
+
+      <footer class="ff-bottom-action-dock">
+        <div class="ff-dock-comms">
+          <button type="button" class="ff-action-pill ${mp?.mic ? 'active' : ''}" id="btnToggleLobbyMic">
+            <span>🎙️</span><span>${mp?.mic ? 'MIC ON' : 'VOICE MIC'}</span>
+          </button>
+          <button type="button" class="ff-action-pill" id="btnPrCreateFresh"><span>+ NEW CODE</span></button>
+        </div>
+        <div class="ff-dock-right-action">
+          <button type="button" class="ff-start-btn-radiant ${isHost ? 'ready' : ''}" id="btnPrStartMatch" ${!isHost ? 'disabled' : ''}>
+            <strong class="ff-start-label">${isHost ? `START MATCH (${members.length})` : 'WAITING FOR HOST'}</strong>
+          </button>
+        </div>
+      </footer>
     </section>`;
   }
 
@@ -2336,6 +2469,75 @@ export class Menu {
       if (code) g.multiplayer?.startPrivateRoom(code);
       g.audio?.ui('click');
     });
+
+    // Dedicated Private Room Waiting View ('private-room') handlers
+    if (this.page === 'private-room') {
+      const getCode = () => g.multiplayer?.currentPrivateRoom?.code || this.createdRoomCode || '';
+      m.querySelector('#btnPrCopyCode')?.addEventListener('click', () => {
+        const code = getCode();
+        if (code && navigator.clipboard?.writeText) navigator.clipboard.writeText(code).catch(() => {});
+        this.showRubyToast(0, `COPIED CODE: ${code}`);
+        g.audio?.ui('click');
+      });
+      const copyShareLink = () => {
+        const code = getCode();
+        const shareUrl = `${location.origin}${location.pathname}?room=${encodeURIComponent(code)}`;
+        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(shareUrl).catch(() => {});
+        this.showRubyToast(0, `INVITE LINK COPIED (${code})`);
+        g.audio?.ui('click');
+      };
+      m.querySelector('#btnPrCopyLink')?.addEventListener('click', copyShareLink);
+      m.querySelectorAll('[id^="btnPrCopySlot_"]').forEach((el) => el.addEventListener('click', copyShareLink));
+
+      const joinCodeEl = m.querySelector('#prJoinInput');
+      const doPrJoin = () => {
+        const code = joinCodeEl?.value?.trim();
+        if (!code) return this.showRubyToast(0, 'PASTE NUMERIC ROOM CODE FIRST');
+        g.multiplayer?.joinPrivateRoom(code);
+        g.audio?.ui('click');
+      };
+      m.querySelector('#btnPrJoin')?.addEventListener('click', doPrJoin);
+      joinCodeEl?.addEventListener('keydown', (e) => { if (e.key === 'Enter') doPrJoin(); });
+
+      m.querySelectorAll('[data-pr-mode]').forEach((btn) => btn.addEventListener('click', () => {
+        const mode = btn.dataset.prMode;
+        const mapKey = ['tdm', 'strike-squad', 'duel', 'ffa', 'gungame'].includes(mode) ? 'dockyard' : (isBattleRoyaleMap(g.selectedMap) ? g.selectedMap : 'ashfall');
+        if (g.multiplayer) {
+          g.multiplayer.selectedMode = mode;
+          if (g.multiplayer.currentPrivateRoom) {
+            g.multiplayer.currentPrivateRoom.mode = mode;
+            g.multiplayer.currentPrivateRoom.mapKey = mapKey;
+          }
+        }
+        g.selectedMap = mapKey;
+        this.renderPage();
+        g.audio?.ui('click');
+      }));
+
+      const chatInput = m.querySelector('#prRoomChatInput');
+      const doChat = () => {
+        const txt = chatInput?.value?.trim();
+        if (!txt) return;
+        g.multiplayer?.sendRoomChat(txt);
+        chatInput.value = '';
+        g.audio?.ui('click');
+      };
+      m.querySelector('#btnPrRoomChatSend')?.addEventListener('click', doChat);
+      chatInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') doChat(); });
+
+      m.querySelector('#btnPrCreateFresh')?.addEventListener('click', () => {
+        g.multiplayer?.createPrivateRoom({ mode: g.multiplayer?.selectedMode || 'br', mapKey: g.selectedMap || 'ashfall' });
+        g.audio?.ui('click');
+      });
+
+      m.querySelector('#btnPrStartMatch')?.addEventListener('click', () => {
+        const code = getCode();
+        const mode = g.multiplayer?.selectedMode || 'br';
+        const mapKey = ['tdm', 'strike-squad', 'duel', 'ffa', 'gungame'].includes(mode) ? 'dockyard' : (g.selectedMap || 'ashfall');
+        if (code) g.multiplayer?.send({ type: 'private-start', code, mode, mapKey });
+        g.audio?.ui('click');
+      });
+    }
 
 
 

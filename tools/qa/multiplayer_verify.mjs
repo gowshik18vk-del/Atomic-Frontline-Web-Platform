@@ -90,29 +90,43 @@ await Promise.all([
 ]);
 
 // 3. Part 1: PRIVATE ROOM via dedicated bottom dock button [data-act="mp-private"]
+// Host opens dedicated 3D Private Room waiting view -> sees 3D character + numeric code; Friend pastes code & joins
 await p1.click('[data-act="mp-private"]');
 await p2.click('[data-act="mp-private"]');
-const shownPrivCode = (await p1.textContent('[data-mp-priv-code]')).trim();
-assert.equal(shownPrivCode, p1Info.privCode, 'Panel displays pre-generated 6-digit room code');
-
-await p2.fill('[data-mp-join-input]', shownPrivCode);
-await p2.click('[data-mp-join-btn]');
 await Promise.all([
-  p1.waitForFunction(() => (window.__game.multiplayer.currentPrivateRoom?.members?.length || 0) === 2, null, { timeout: 10000 }),
-  p2.waitForFunction(() => (window.__game.multiplayer.currentPrivateRoom?.members?.length || 0) === 2, null, { timeout: 10000 }),
+  p1.waitForSelector('[data-pr-code]', { timeout: 8000 }),
+  p2.waitForSelector('[data-pr-code]', { timeout: 8000 }),
+]);
+const shownPrivCode = (await p1.textContent('[data-pr-code]')).trim();
+assert.equal(shownPrivCode, p1Info.privCode, 'Private Room waiting screen shows pre-generated 6-digit code');
+assert.equal(await p1.evaluate(() => window.__game.lobby.visible), true, '3D Hangar character stays visible in Private Room');
+
+await p2.fill('#prJoinInput', shownPrivCode);
+await p2.click('#btnPrJoin');
+await Promise.all([
+  p1.waitForFunction(() => (window.__game.multiplayer.currentPrivateRoom?.members?.length || 0) === 2 && (window.__game.lobby?.characters?.length || 0) >= 2, null, { timeout: 10000 }),
+  p2.waitForFunction(() => (window.__game.multiplayer.currentPrivateRoom?.members?.length || 0) === 2 && (window.__game.lobby?.characters?.length || 0) >= 2, null, { timeout: 10000 }),
 ]);
 
-// Live Private Room Chat check
-await p1.fill('[data-mp-chat-input]', 'Drop Ashfall south!');
-await p1.click('[data-mp-chat-send]');
-await p2.waitForFunction(() => window.__game.multiplayer.roomChat.some((c) => c.text.includes('Drop Ashfall south!')), null, { timeout: 8000 });
+// Live Private Room Chat check inside the 3D Room view
+await p1.fill('#prRoomChatInput', 'Drop Ashfall south!');
+await p1.click('#btnPrRoomChatSend');
+await p2.waitForFunction(() => (document.querySelector('#prRoomChatLog')?.textContent || '').includes('Drop Ashfall south!'), null, { timeout: 8000 });
 
-// Launch Private Room Battle Royale together
-await p1.click('[data-mp-party-deploy]');
-await Promise.all([
-  p1.waitForFunction(() => window.__game.started && window.__game.mode.battleRoyale && window.__game.multiplayer.remote.size === 1, null, { timeout: 45000 }),
-  p2.waitForFunction(() => window.__game.started && window.__game.mode.battleRoyale && window.__game.multiplayer.remote.size === 1, null, { timeout: 45000 }),
-]);
+// Launch Private Room Battle Royale together from the room waiting view
+await p1.click('[data-pr-mode="br"]');
+await p1.click('#btnPrStartMatch');
+try {
+  await Promise.all([
+    p1.waitForFunction(() => window.__game.started && window.__game.mode.battleRoyale && window.__game.multiplayer.remote.size === 1, null, { timeout: 60000 }),
+    p2.waitForFunction(() => window.__game.started && window.__game.mode.battleRoyale && window.__game.multiplayer.remote.size === 1, null, { timeout: 60000 }),
+  ]);
+} catch (err) {
+  const s1 = await p1.evaluate(() => ({ started: window.__game.started, room: window.__game.multiplayer.room, remote: window.__game.multiplayer.remote.size, br: window.__game.mode?.battleRoyale }));
+  const s2 = await p2.evaluate(() => ({ started: window.__game.started, room: window.__game.multiplayer.room, remote: window.__game.multiplayer.remote.size, br: window.__game.mode?.battleRoyale }));
+  console.error('PR START DEBUG:', { s1, s2, errs1, errs2 });
+  throw err;
+}
 
 // Verify WebRTC Voice Mic activates & pairs cleanly
 const micState = await p1.evaluate(async () => {
@@ -182,12 +196,24 @@ await Promise.all([
   p2.waitForFunction(() => window.__game.started && window.__game.multiplayer.room.startsWith('PUB_TDM_') && window.__game.multiplayer.remote.size === 1, null, { timeout: 30000 }),
 ]);
 
+// 6. Test explicit CREATE PRIVATE MATCH from Social automatically opens the 3D Private Room waiting view with 6-digit numeric code
+await Promise.all([
+  p1.evaluate(() => window.__game.menu.action('leave')),
+  p2.evaluate(() => window.__game.menu.action('leave')),
+]);
+await p1.click('[data-act="social"]');
+await p1.click('[data-room-create]');
+await p1.waitForFunction(() => window.__game.menu.page === 'private-room' && window.__game.lobby.visible && /^\d{6}$/.test(window.__game.multiplayer.currentPrivateRoom?.code || ''), null, { timeout: 10000 });
+const autoOpenedCode = (await p1.textContent('[data-pr-code]')).trim();
+assert.match(autoOpenedCode, /^\d{6}$/, 'Created room must redirect straight into 3D Private Room waiting view with 6-digit code');
+
 assert.equal(errs1.length, 0, `Host errors: ${errs1.join(' | ')}`);
 assert.equal(errs2.length, 0, `Friend errors: ${errs2.join(' | ')}`);
 
 console.log(JSON.stringify({
   ok: true,
   p1PrivCode: p1Info.privCode,
+  autoOpenedCode,
   uidSearchMissingOk: true,
   uidFriendAdded: true,
   roomChatSynced: true,

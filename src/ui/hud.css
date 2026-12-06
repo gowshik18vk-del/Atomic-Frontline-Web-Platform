@@ -5247,6 +5247,83 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   border-color: #facc15;
   color: #ffffff;
 }
+.ff-pr-header-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 18px;
+  background: rgba(11, 16, 22, 0.9);
+  border: 1px solid rgba(220, 174, 79, 0.45);
+  border-radius: 6px;
+}
+.ff-pr-header-pill b { font: 900 14px/1 var(--font2, 'Rajdhani', sans-serif); letter-spacing: 0.18em; color: #facc15; }
+.ff-pr-header-pill span { font: 700 10px/1 var(--font, sans-serif); letter-spacing: 0.12em; color: #cbd5e1; }
+.ff-pr-left-card {
+  position: fixed;
+  top: clamp(86px, 12vh, 108px);
+  left: clamp(16px, 2vw, 28px);
+  width: min(320px, 34vw);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  background: rgba(11, 16, 22, 0.9);
+  border: 1px solid rgba(220, 174, 79, 0.38);
+  border-radius: 6px;
+  backdrop-filter: blur(12px);
+  pointer-events: auto;
+  z-index: var(--z-hud, 10);
+}
+.ff-pr-code-block {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  border-radius: 4px;
+  text-align: center;
+}
+.ff-pr-code-block small { font: 700 9px/1 var(--font, sans-serif); letter-spacing: 0.12em; color: #94a3b8; }
+.ff-pr-code-block strong { font: 900 26px/1.1 monospace; letter-spacing: 0.2em; color: #facc15; }
+.ff-pr-share-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ff-pr-share-row button, .ff-pr-join-row button {
+  padding: 7px 8px;
+  background: rgba(220, 174, 79, 0.16);
+  border: 1px solid rgba(220, 174, 79, 0.5);
+  border-radius: 4px;
+  color: #fde68a;
+  font: 800 10px/1 var(--font2, 'Rajdhani', sans-serif);
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+.ff-pr-join-row { display: flex; gap: 6px; }
+.ff-pr-join-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 10px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 4px;
+  color: #fff;
+  font: 600 12px/1 var(--font, sans-serif);
+}
+.ff-pr-modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: rgba(0, 0, 0, 0.35); padding: 3px; border-radius: 4px; }
+.ff-pr-modes .ff-dock-mode-pill { padding: 7px 4px; font-size: 10px; }
+.ff-pr-chat { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 8px; }
+.ff-pr-chat small { font: 700 9px/1 var(--font, sans-serif); letter-spacing: 0.14em; color: #94a3b8; }
+#prRoomChatLog {
+  height: 110px;
+  overflow-y: auto;
+  padding: 6px 8px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  font: 500 12px/1.4 var(--font, sans-serif);
+  color: #e2e8f0;
+}
+.ff-pr-chat-empty { color: #64748b; font-size: 11px; }
 .ff-start-diamond-accent {
   position: absolute;
   top: 6px;

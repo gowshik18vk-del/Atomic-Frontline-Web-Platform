@@ -89,8 +89,14 @@ await Promise.all([
   p2.evaluate(() => { window.__qaSkipRender = true; }),
 ]);
 
+// 2b. Verify opening RANDOM MATCH and closing (×) returns straight to Home Lobby (never a blank screen!)
+await p1.click('[data-act="mp-random"]');
+await p1.waitForFunction(() => window.__game.multiplayer.panel.classList.contains('open') && !window.__game.menu.isOpen, null, { timeout: 5000 });
+await p1.click('.mp-panel [data-close]');
+await p1.waitForFunction(() => !window.__game.multiplayer.panel.classList.contains('open') && window.__game.menu.isOpen && window.__game.menu.page === 'home', null, { timeout: 5000 });
+
 // 3. Part 1: PRIVATE ROOM via dedicated bottom dock button [data-act="mp-private"]
-// Host opens dedicated 3D Private Room waiting view -> sees 3D character + numeric code; Friend pastes code & joins
+// Host opens dedicated 3D Private Room waiting view -> sees 3D character + numeric code; copies code & Friend pastes code & joins
 await p1.click('[data-act="mp-private"]');
 await p2.click('[data-act="mp-private"]');
 await Promise.all([
@@ -100,6 +106,8 @@ await Promise.all([
 const shownPrivCode = (await p1.textContent('[data-pr-code]')).trim();
 assert.equal(shownPrivCode, p1Info.privCode, 'Private Room waiting screen shows pre-generated 6-digit code');
 assert.equal(await p1.evaluate(() => window.__game.lobby.visible), true, '3D Hangar character stays visible in Private Room');
+await p1.click('#btnPrCopyCode');
+await p1.waitForFunction(() => document.querySelector('#btnPrCopyCode')?.textContent?.includes('COPIED'), null, { timeout: 4000 });
 
 await p2.fill('#prJoinInput', shownPrivCode);
 await p2.click('#btnPrJoin');

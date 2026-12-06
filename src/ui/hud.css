@@ -5286,7 +5286,8 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   text-align: center;
 }
 .ff-pr-code-block small { font: 700 9px/1 var(--font, sans-serif); letter-spacing: 0.12em; color: #94a3b8; }
-.ff-pr-code-block strong { font: 900 26px/1.1 monospace; letter-spacing: 0.2em; color: #facc15; }
+.ff-pr-code-block strong { font: 900 26px/1.1 monospace; letter-spacing: 0.2em; color: #facc15; user-select: text !important; -webkit-user-select: text !important; cursor: text; }
+[data-pr-code], [data-mp-priv-code], [data-own-uid], .ff-party-code-display { user-select: text !important; -webkit-user-select: text !important; cursor: text; }
 .ff-pr-share-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .ff-pr-share-row button, .ff-pr-join-row button {
   padding: 7px 8px;

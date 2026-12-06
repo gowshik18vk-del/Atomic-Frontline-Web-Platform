@@ -414,16 +414,35 @@ export function attachMultiplayer(server) {
         return;
       }
       if (m.type === 'party-join-code') {
-        const targetCode = String(m.code || '').trim().toUpperCase().replace(/\s+/g, '');
+        const raw = String(m.code || '').trim();
+        const urlMatch = raw.match(/[?&](?:room|squad)=([A-Za-z0-9-]+)/i);
+        const extracted = (urlMatch ? urlMatch[1] : raw).toUpperCase().replace(/\s+/g, '');
+        const cleanDigits = extracted.replace(/[-_\s]/g, '');
         let foundParty = null;
         for (const p of parties.values()) {
-          if (p.code.toUpperCase().replace(/[-_\s]/g, '') === targetCode.replace(/[-_\s]/g, '')) {
+          if (p.code.toUpperCase().replace(/[-_\s]/g, '') === cleanDigits) {
             foundParty = p;
             break;
           }
         }
         if (!foundParty) {
-          return send(ws, { type: 'party-error', message: `Squad code "${targetCode}" not found or expired.` });
+          // Cross-match private numeric rooms if player pasted a 6-digit private room code here
+          let foundPriv = null;
+          for (const r of privateRooms.values()) {
+            if (r.code.toUpperCase().replace(/[-_\s]/g, '') === cleanDigits) { foundPriv = r; break; }
+          }
+          if (foundPriv) {
+            const prev = getPrivateRoomOf(ws);
+            if (prev && prev !== foundPriv) {
+              prev.members.delete(ws);
+              if (prev.members.size === 0) privateRooms.delete(prev.code);
+            }
+            foundPriv.members.add(ws);
+            const summary = sanitizePrivateRoom(foundPriv);
+            for (const memberWs of foundPriv.members) send(memberWs, { type: 'private-updated', room: summary });
+            return;
+          }
+          return send(ws, { type: 'party-error', message: `Room code "${extracted}" not found or expired.` });
         }
         if (foundParty.members.size >= 4) {
           return send(ws, { type: 'party-error', message: 'Squad party is full (maximum 4 players).' });
@@ -544,6 +563,11 @@ export function attachMultiplayer(server) {
         broadcastOnline();
         return;
       }
+      if (m.type === 'private-get') {
+        const privRoom = createOrGetPrivateRoom(ws, m.mode || 'br', m.mapKey || 'ashfall');
+        send(ws, { type: 'private-created', room: sanitizePrivateRoom(privRoom) });
+        return;
+      }
       if (m.type === 'private-create') {
         const old = getPrivateRoomOf(ws);
         if (old && old.hostId === ws.id) privateRooms.delete(old.code);
@@ -598,12 +622,34 @@ export function attachMultiplayer(server) {
         return;
       }
       if (m.type === 'private-join') {
-        const code = String(m.code || '').trim().toUpperCase().replace(/\s+/g, '');
+        const raw = String(m.code || '').trim();
+        const urlMatch = raw.match(/[?&](?:room|squad)=([A-Za-z0-9-]+)/i);
+        const code = (urlMatch ? urlMatch[1] : raw).toUpperCase().replace(/\s+/g, '');
+        const cleanDigits = code.replace(/[-_\s]/g, '');
         let found = null;
         for (const r of privateRooms.values()) {
-          if (r.code.toUpperCase().replace(/[-_\s]/g, '') === code.replace(/[-_\s]/g, '')) { found = r; break; }
+          if (r.code.toUpperCase().replace(/[-_\s]/g, '') === cleanDigits) { found = r; break; }
         }
-        if (!found) return send(ws, { type: 'private-error', message: `Private Room "${code}" not available / not found.` });
+        if (!found) {
+          // Cross-match Squad party codes too in case user entered AF-XXXX
+          for (const p of parties.values()) {
+            if (p.code.toUpperCase().replace(/[-_\s]/g, '') === cleanDigits) {
+              const oldParty = getPartyOf(ws);
+              if (oldParty && oldParty !== p) {
+                oldParty.members.delete(ws);
+                if (oldParty.hostId === ws.id) {
+                  const nh = oldParty.members.keys().next().value;
+                  if (nh) oldParty.hostId = nh.id; else parties.delete(oldParty.id);
+                }
+                broadcastParty(oldParty);
+              }
+              p.members.set(ws, { name: ws.playerName || 'OPERATOR', level: ws.playerLevel || 1, avatar: 'recon', weapon: ws.equippedWeapon || 'm4', ready: true });
+              broadcastParty(p);
+              return;
+            }
+          }
+          return send(ws, { type: 'private-error', message: `Private Room "${code}" not available / not found.` });
+        }
         if (found.password && found.password !== String(m.password || '').trim()) {
           return send(ws, { type: 'private-error', message: 'Incorrect room password.' });
         }

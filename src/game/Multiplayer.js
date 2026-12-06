@@ -45,6 +45,7 @@ export class Multiplayer {
     this.isQuickMatch = false;
     this._activeMatchRoom = '';
     this._autoOpenPrivateRoom = false;
+    this._identified = false;
     this.currentPrivateRoom = null;
     this.activeCustomSettings = null;
     this.roomChat = [];
@@ -237,7 +238,7 @@ export class Multiplayer {
         this.sendFriendRequest(a.dataset.mpAddUid);
       } else if (a.hasAttribute('data-mp-copy-code')) {
         const code = this.currentPrivateRoom?.code || this.currentParty?.code || '';
-        if (code && navigator.clipboard?.writeText) navigator.clipboard.writeText(code).catch(() => {});
+        this.copyText(code, a, 'COPIED ✓');
         this.status(`Copied Room Code ${code}. Share it with your friend!`);
       } else if (a.hasAttribute('data-mp-join-btn')) {
         const val = this.panel.querySelector('[data-mp-join-input]')?.value?.trim().toUpperCase();
@@ -474,10 +475,45 @@ export class Multiplayer {
     this._syncPanelParty();
   }
 
+  copyText(text, btnEl = null, flashLabel = 'COPIED ✓') {
+    const val = String(text || '');
+    if (!val) return false;
+    let copied = false;
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = val;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, val.length);
+      copied = document.execCommand('copy');
+      ta.remove();
+    } catch {}
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(val).catch(() => {});
+    }
+    if (btnEl) {
+      const prev = btnEl.dataset.prevLabel || btnEl.textContent;
+      btnEl.dataset.prevLabel = prev;
+      btnEl.textContent = flashLabel;
+      clearTimeout(btnEl._copyTimer);
+      btnEl._copyTimer = setTimeout(() => { btnEl.textContent = prev; }, 1600);
+    }
+    return copied;
+  }
+
+  ensurePrivateRoom(mode = 'br', mapKey = 'ashfall') {
+    this.ensureSocialConnection();
+    if (this.currentPrivateRoom?.code) return this.currentPrivateRoom;
+    this.send({ type: 'private-get', mode, mapKey });
+    return null;
+  }
+
   _syncPanelParty() {
     const party = this.currentPrivateRoom || this.currentParty;
     const privCodeEl = this.panel.querySelector('[data-mp-priv-code]');
-    if (privCodeEl) privCodeEl.textContent = this.currentPrivateRoom?.code || this.currentParty?.code || 'PRV-WAIT';
+    if (privCodeEl) privCodeEl.textContent = this.currentPrivateRoom?.code || '------';
     const membersEl = this.panel.querySelector('[data-mp-party-members]');
     if (membersEl && party) {
       const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -507,6 +543,9 @@ export class Multiplayer {
   close() {
     this.panel.classList.remove('open');
     this.launchButton?.setAttribute('aria-expanded', 'false');
+    if (!this.g.started && this.g.menu && !this.g.menu.isOpen) {
+      this.g.menu.open(false, 'home');
+    }
   }
 
   toggle() {
@@ -533,16 +572,17 @@ export class Multiplayer {
     const socket = new WebSocket(relayUrl);
     this.ws = socket;
     socket.onopen = () => {
+      this._identified = false;
       this.setPlayerName(this.panel.querySelector('[data-name]')?.value || this.playerName, false);
-      socket.send(JSON.stringify({ type: 'identify', name: this.playerName, uid: this.playerUid, level: this.playerLevel, credential: this.googleCredential, provider: this.identityProvider }));
+      socket.send(JSON.stringify({ type: 'identify', name: this.playerName, uid: this.playerUid, level: this.playerLevel, mode: this.selectedMode || 'br', mapKey: this.g.selectedMap || 'ashfall', credential: this.googleCredential, provider: this.identityProvider }));
       onOpen?.();
-      for (const action of this.pendingSocketActions.splice(0)) action();
     };
     socket.onmessage = (e) => { try { this.message(JSON.parse(e.data)); } catch (error) { console.warn('Invalid multiplayer message', error); } };
     socket.onerror = () => this.status('Game service is unreachable. Start the game server or ask the party host to reopen it.');
     socket.onclose = () => {
       if (this.ws !== socket) return;
       this.ws = null;
+      this._identified = false;
       if (this.room) this.status('Disconnected from match. Reopen multiplayer to reconnect.');
       else this.status('Offline. Reopen multiplayer to reconnect.');
     };
@@ -718,6 +758,8 @@ export class Multiplayer {
     }
     if (m.type === 'signal') this.signal(m.from, m.signal);
     if (m.type === 'party-update') {
+      this._identified = true;
+      for (const action of this.pendingSocketActions.splice(0)) action();
       this.currentParty = m.party;
       if (m.party.mode) {
         this.selectedMode = m.party.mode;
@@ -750,6 +792,8 @@ export class Multiplayer {
       this.g.hud?.banner('SQUAD DEPLOYED', 'ALL OPERATORS DROPPING INTO THE WARZONE', 3.5, 'ally');
     }
     if (m.type === 'private-created' || m.type === 'private-updated') {
+      this._identified = true;
+      for (const action of this.pendingSocketActions.splice(0)) action();
       this.currentPrivateRoom = m.room;
       if (m.room?.mode) {
         this.selectedMode = m.room.mode;
@@ -1105,7 +1149,7 @@ export class Multiplayer {
   }
 
   send(m) {
-    if (this.ws?.readyState === WebSocket.OPEN) {
+    if (this.ws?.readyState === WebSocket.OPEN && (this._identified || m?.type === 'identify')) {
       this.ws.send(JSON.stringify(m));
     } else if (m?.type !== 'state') {
       this.pendingSocketActions.push(() => {

@@ -522,11 +522,10 @@ export class Menu {
       g.multiplayer?.open('private');
     } else if (act === 'mp-private') {
       this.page = 'private-room';
-      const pr = g.multiplayer?.currentPrivateRoom;
+      const pr = g.multiplayer?.ensurePrivateRoom?.(g.multiplayer?.selectedMode || 'br', g.selectedMap || 'ashfall')
+        || g.multiplayer?.currentPrivateRoom;
       if (pr?.members?.length) {
         g.lobby?.setPartyMembers?.(pr.members.map((mem) => ({ ...mem, ready: true, level: mem.level || 50 })));
-      } else {
-        g.multiplayer?.createPrivateRoom({ mode: g.multiplayer?.selectedMode || 'br', mapKey: g.selectedMap || 'ashfall' });
       }
       this.renderPage();
     } else if (act === 'mp-random') {
@@ -573,6 +572,9 @@ export class Menu {
 
   renderPage() {
     const m = this.main;
+    const activeElId = document.activeElement?.id || '';
+    const savedJoinVal = m?.querySelector('#prJoinInput')?.value ?? '';
+    const savedChatVal = m?.querySelector('#prRoomChatInput')?.value ?? '';
     clearInterval(this._eventCountdownTimer);
     this._eventCountdownTimer = null;
     const isHomeLobby = (this.page === 'home' || this.page === 'private-room') && !this.paused;
@@ -615,6 +617,14 @@ export class Menu {
       m.innerHTML = fn.call(this);
     }
     this.bindPage();
+    if (this.page === 'private-room') {
+      const joinEl = m.querySelector('#prJoinInput');
+      const chatEl = m.querySelector('#prRoomChatInput');
+      if (joinEl && savedJoinVal) joinEl.value = savedJoinVal;
+      if (chatEl && savedChatVal) chatEl.value = savedChatVal;
+      if (activeElId === 'prJoinInput' && joinEl) joinEl.focus();
+      else if (activeElId === 'prRoomChatInput' && chatEl) chatEl.focus();
+    }
     if (this.page === 'events' || this.page === 'pass') this._startEventCountdowns();
     if (this.page === 'events' && this.eventsFocus === 'draw') {
       this.eventsFocus = null;
@@ -2173,14 +2183,9 @@ export class Menu {
     const copyPartyBtn = m.querySelector('#btnCopyPartyCode');
     if (copyPartyBtn) {
       copyPartyBtn.addEventListener('click', () => {
-        const code = g.multiplayer?.currentParty?.code || 'AF-7492';
-        const copied = () => this.showRubyToast(0, `CODE ${code} COPIED TO CLIPBOARD!`);
-        const fallback = () => this.showRubyToast(0, `SQUAD CODE: ${code}`);
-        // writeText() is ASYNC: the old try/catch never saw its rejection, so a denied clipboard
-        // permission surfaced as an unhandled "Write permission denied" console error while the
-        // toast claimed success. Catch the promise and show the code inline as the fallback.
-        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(copied, fallback);
-        else fallback();
+        const code = g.multiplayer?.currentPrivateRoom?.code || g.multiplayer?.currentParty?.code || '------';
+        g.multiplayer?.copyText(code, copyPartyBtn, 'COPIED ✓');
+        this.showRubyToast(0, `CODE ${code} COPIED`);
         g.audio?.ui('click');
       });
     }
@@ -2400,9 +2405,9 @@ export class Menu {
     });
 
     // Real UID Copy & Search Friend handlers
-    m.querySelector('#btnCopyOwnUid')?.addEventListener('click', () => {
+    m.querySelector('#btnCopyOwnUid')?.addEventListener('click', (e) => {
       const uid = g.multiplayer?.playerUid || '';
-      if (uid && navigator.clipboard?.writeText) navigator.clipboard.writeText(uid).catch(() => {});
+      g.multiplayer?.copyText(uid, e.currentTarget, 'COPIED ✓');
       this.showRubyToast(0, `COPIED UID: ${uid}`);
       g.audio?.ui('click');
     });
@@ -2451,9 +2456,9 @@ export class Menu {
       this.showRubyToast(0, 'CREATING PRIVATE ROOM…');
       g.audio?.ui('click');
     });
-    m.querySelector('[data-share-room]')?.addEventListener('click', () => {
+    m.querySelector('[data-share-room]')?.addEventListener('click', (e) => {
       const code = g.multiplayer?.currentPrivateRoom?.code || this.createdRoomCode || '';
-      if (code && navigator.clipboard?.writeText) navigator.clipboard.writeText(code).catch(() => {});
+      g.multiplayer?.copyText(code, e.currentTarget, 'COPIED ✓');
       this.showRubyToast(0, `PRIVATE ROOM CODE: ${code}`);
     });
     m.querySelector('[data-room-join]')?.addEventListener('click', () => {
@@ -2473,16 +2478,16 @@ export class Menu {
     // Dedicated Private Room Waiting View ('private-room') handlers
     if (this.page === 'private-room') {
       const getCode = () => g.multiplayer?.currentPrivateRoom?.code || this.createdRoomCode || '';
-      m.querySelector('#btnPrCopyCode')?.addEventListener('click', () => {
+      m.querySelector('#btnPrCopyCode')?.addEventListener('click', (e) => {
         const code = getCode();
-        if (code && navigator.clipboard?.writeText) navigator.clipboard.writeText(code).catch(() => {});
-        this.showRubyToast(0, `COPIED CODE: ${code}`);
+        g.multiplayer?.copyText(code, e.currentTarget, 'COPIED ✓');
+        this.showRubyToast(0, code ? `COPIED CODE: ${code}` : 'CONNECTING FOR CODE…');
         g.audio?.ui('click');
       });
-      const copyShareLink = () => {
+      const copyShareLink = (e) => {
         const code = getCode();
         const shareUrl = `${location.origin}${location.pathname}?room=${encodeURIComponent(code)}`;
-        if (navigator.clipboard?.writeText) navigator.clipboard.writeText(shareUrl).catch(() => {});
+        g.multiplayer?.copyText(shareUrl, e?.currentTarget, 'LINK COPIED ✓');
         this.showRubyToast(0, `INVITE LINK COPIED (${code})`);
         g.audio?.ui('click');
       };

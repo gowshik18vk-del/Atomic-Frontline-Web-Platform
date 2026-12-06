@@ -25,6 +25,13 @@ function showDeviceSelection() {
   return new Promise((resolve) => {
     const modal = document.getElementById('deviceSelectModal');
     const saved = localStorage.getItem('atomicfrontline.deviceChoice');
+    // Inside the native desktop executable, boot straight into the PC profile without prompting
+    if (window.atomicDesktop?.isDesktop && saved !== 'mobile') {
+      localStorage.setItem('atomicfrontline.deviceChoice', 'pc');
+      modal?.remove();
+      resolve('pc');
+      return;
+    }
     // If already chosen, skip modal and use saved choice (or auto-detect if cleared)
     if (saved === 'pc' || saved === 'mobile') {
       modal.remove();

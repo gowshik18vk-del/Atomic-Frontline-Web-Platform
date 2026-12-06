@@ -50,25 +50,27 @@ try {
   await page.waitForTimeout(600);
 
   // ---------------------------------------------------------------- dock pill
-  const dockHit = await hitTest('[data-party-mode="tdm"]', 'STRIKE SQUAD');
+  // The dock pill was renamed from the old TDM key to the real mode key (`strike-squad`) and its label
+  // from "STRIKE SQUAD" to "CLASH SQUAD"; the probe still pointed at the pre-rename selector.
+  const dockHit = await hitTest('[data-party-mode="strike-squad"]', 'CLASH SQUAD');
   dockHit.found && dockHit.hitInside && !dockHit.disabled
-    ? pass('lobby STRIKE SQUAD pill is clickable (top-most at centre)', JSON.stringify(dockHit))
-    : fail('lobby STRIKE SQUAD pill hit test', JSON.stringify(dockHit));
+    ? pass('lobby CLASH SQUAD pill is clickable (top-most at centre)', JSON.stringify(dockHit))
+    : fail('lobby CLASH SQUAD pill hit test', JSON.stringify(dockHit));
 
   if (dockHit.found && dockHit.hitInside) {
-    await page.locator('[data-party-mode="tdm"]').click();
+    await page.locator('[data-party-mode="strike-squad"]').click();
     await page.waitForTimeout(400);
     const after = await page.evaluate(() => ({ map: window.__game.selectedMap, party: window.__game.multiplayer?.currentParty?.mode }));
-    after.map === 'dockyard' && after.party === 'tdm'
-      ? pass('clicking the STRIKE SQUAD pill selects Dockyard + TDM', JSON.stringify(after))
-      : fail('STRIKE SQUAD pill selection', JSON.stringify(after));
+    after.map === 'dockyard' && after.party === 'strike-squad'
+      ? pass('clicking the CLASH SQUAD pill selects Dockyard + Clash Squad', JSON.stringify(after))
+      : fail('CLASH SQUAD pill selection', JSON.stringify(after));
     const active = await page.evaluate(() => ({
-      tdm: document.querySelector('[data-party-mode="tdm"]')?.classList.contains('active') === true,
+      clash: document.querySelector('[data-party-mode="strike-squad"]')?.classList.contains('active') === true,
       br: document.querySelector('[data-party-mode="br"]')?.classList.contains('active') === true,
     }));
-    active.tdm && !active.br
-      ? pass('the STRIKE SQUAD pill highlight actually moves', JSON.stringify(active))
-      : fail('STRIKE SQUAD pill active state', JSON.stringify(active));
+    active.clash && !active.br
+      ? pass('the CLASH SQUAD pill highlight actually moves', JSON.stringify(active))
+      : fail('CLASH SQUAD pill active state', JSON.stringify(active));
   }
   await page.screenshot({ path: `${SHOTS}/lobby-dock.png` });
 

@@ -970,9 +970,11 @@ export class Airdrop {
     const inp = this.game.input;
     let steerX = (inp.is('right') ? 1 : 0) - (inp.is('left') ? 1 : 0);
     let steerZ = (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0);
-    if (inp.touchActive && inp.moveVector) {
-      steerX = inp.moveVector.x;
-      steerZ = -inp.moveVector.y;
+    // The touch stick writes `touchMove` (forward +); this used to read `moveVector`, which never existed,
+    // so phones steered the parachute with the digital fallback instead of the analogue stick.
+    if (inp.touchActive && inp.touchMove) {
+      steerX = inp.touchMove.x;
+      steerZ = inp.touchMove.y;
     }
     return { x: steerX, z: steerZ };
   }

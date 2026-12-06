@@ -32,6 +32,23 @@ The stored profile includes the Firebase UID, nickname, selected insignia, optio
 - R: reload; 1 / 2: weapon slots; G: grenade; V: melee
 - Esc: pause; T: gunsmith while dead
 
+### Touch controls (phones and tablets)
+
+A phone or tablet is detected automatically (mobile browser + coarse primary pointer) and gets the
+optimised render profile plus the touch layer; a touch-screen laptop keeps the desktop layout.
+
+- Left thumb: analogue move stick (push past 70% to sprint)
+- Right side of the screen: swipe to look / aim
+- FIRE: hold to fire, drag to aim while firing; AIM toggles ADS
+- JUMP / CROUCH / RELOAD / SWAP: as labelled
+- LOOT: interact, pick up weapons and open crates
+- MED: field medkit; FRAG: press to cook, release to throw
+- MAP: tactical map (tap the map to set a Battle Royale drop point)
+- II: pause menu; MIC: voice chat
+
+In Clash Squad the buy menu takes over the screen: the touch layer stands down so taps reach the
+weapons, and on desktop the in-match cursor is summoned automatically.
+
 Use **Gunsmith** from the title menu to choose weapons and customize attachments. Settings, graphics, bot count, and difficulty are available in-game. The game needs a WebGL2-capable browser and hardware acceleration.
 
 ## Project and asset notes

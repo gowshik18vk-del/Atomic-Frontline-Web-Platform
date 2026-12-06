@@ -112,14 +112,18 @@ export class Match {
       }
     } else if (def.battleRoyale) {
       // Battle Royale (Solo OR Co-op Squad vs Bots): always drop rival BR NPCs from the C-130!
+      // Phones/tablets get a smaller actor budget (Game.actorBudget); humans are never trimmed.
+      const humanRemote = online ? g.multiplayer.remote.size : 0;
+      const totalPlayers = g.actorBudget(def, 1 + humanRemote);
+      mode.players = totalPlayers;
       const teamSize = Math.max(def.teamSize, 1 + onlineAllies);
       const assignments = [];
       if (teamSize === 1) {
-        for (let i = 1; i < def.players; i++) assignments.push(i);
+        for (let i = 1; i < totalPlayers; i++) assignments.push(i);
       } else {
         let team = 0, inTeam = 1 + onlineAllies;
         if (inTeam >= teamSize) { team = 1; inTeam = 0; }
-        while (assignments.length < Math.max(2, def.players - (1 + onlineAllies))) {
+        while (assignments.length < Math.max(2, totalPlayers - (1 + onlineAllies))) {
           assignments.push(team);
           inTeam++;
           if (inTeam >= teamSize) { team++; inTeam = 0; }
@@ -156,7 +160,11 @@ export class Match {
       this.clashCoins = def.startingCoins;
       this.clashPhase = 'buy';
       this.clashTimer = def.buyPhaseSeconds;
-    } else this.clashPhase = 'idle';
+    } else {
+      this.clashPhase = 'idle';
+      // A Clash shop left open from the previous match must not appear over TDM/BR.
+      g.hud.setClashShop?.(false);
+    }
     this.streak = 0;
     this.firstBlood = false;
     this._warned = false;
@@ -432,14 +440,17 @@ export class Match {
       g._wireWeapon(weapon);
       weapon.refill();
       g.inventory[0] = weapon;
-      if (g.slot === 0) {
-        g.currentWeapon = weapon;
-        g.player.weapon = weapon;
-        g.viewmodel.setWeapon(weapon);
-        weapon.equip();
-      }
+      // Buying must always show the gun in the player's hands. Previously it only equipped when the
+      // player happened to be on slot 0, so buying from the secondary slot looked like a no-op.
+      g.slot = 0;
+      g.currentWeapon = weapon;
+      g.player.weapon = weapon;
+      g.viewmodel.setWeapon(weapon);
+      weapon.equip();
     }
     g.hud.setClashShop(true, this.clashCoins, this.clashTimer, this.clashRound, mode.score);
+    const label = item === 'armor' ? 'ARMOR +50' : item === 'medkit' ? 'FIELD MEDKIT' : (WEAPONS[item]?.name || item).toUpperCase();
+    g.hud.prompt(`PURCHASED · ${label}`, 1400);
     return true;
   }
 

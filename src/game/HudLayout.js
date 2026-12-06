@@ -516,6 +516,57 @@ export function resolveAnchor(anchor, nx, ny, vw, vh) {
   return { x, y };
 }
 
+/** True when an element still sits exactly where the factory layout puts it. */
+export function isFactoryPlacement(id, el) {
+  const def = ELEMENT_BY_ID[id]?.default;
+  if (!def || !el) return false;
+  return el.anchor === def.anchor && Math.abs(el.x - def.x) < 1e-4 && Math.abs(el.y - def.y) < 1e-4;
+}
+
+/**
+ * Factory placement for a managed element on a touch device.
+ *
+ * The desktop factory layout puts health, ammo, the quick-slot bar and the minimap in the four
+ * corners — exactly where the virtual joystick, the FIRE cluster and the pause buttons sit. On a
+ * phone the ammo count ends up behind FIRE, health behind the joystick, and the quick-slot items are
+ * under the look zone (so they look tappable but are not). This returns the same anchor/normalised
+ * offset schema, moved into the strips the touch layer leaves free.
+ *
+ * Only applied while the element is still at its factory placement (`isFactoryPlacement`), so a
+ * player's custom layout always wins, and it is evaluated per resize, so rotating the phone works.
+ *
+ * The button size maths mirrors the touch-grid CSS in hud.css (`--tb` / `--tb-fire`); the mobile QA
+ * suite asserts the result never intersects a button at both orientations.
+ */
+export function mobileElementPlacement(id, vw, vh) {
+  if (!(vw > 0 && vh > 0)) return null;
+  const landscape = vw > vh;
+  // `--tb: clamp(38px, 10.5vmin, 50px)` for short landscape screens, otherwise 46..60 px.
+  const compact = landscape && vh <= 440;
+  const vmin = Math.min(vw, vh);
+  const tb = Math.min(compact ? 50 : 60, Math.max(compact ? 38 : 46, (compact ? 0.105 : 0.12) * vmin));
+  const gap = compact ? 5 : 6;
+  const minimapW = compact ? 96 : 108;
+  switch (id) {
+    case 'minimap':
+      return { anchor: 'top-left', x: 10 / vw, y: (landscape ? 60 : 120) / vh };
+    case 'quickSlots':
+      // Landscape: beside the minimap, clear of the joystick hint below it. Portrait: under it.
+      return landscape
+        ? { anchor: 'top-left', x: (10 + minimapW + 12) / vw, y: 90 / vh }
+        : { anchor: 'top-left', x: 10 / vw, y: (120 + minimapW + 6) / vh };
+    case 'health':
+      return { anchor: 'bottom-left', x: 10 / vw, y: -8 / vh };
+    case 'ammo':
+      // Left of the action grid in landscape, above it in portrait.
+      return landscape
+        ? { anchor: 'bottom-right', x: -(8 + 3.45 * tb + 2 * gap + 12) / vw, y: -8 / vh }
+        : { anchor: 'bottom-right', x: -10 / vw, y: -(16 + 4 * tb + 3 * gap) / vh };
+    default:
+      return null;
+  }
+}
+
 /** The transform that places an element at its anchor + normalised offset. */
 export function elementTransform(el, vw, vh, scale = 1) {
   const { x, y } = resolveAnchor(el.anchor, el.x, el.y, vw, vh);

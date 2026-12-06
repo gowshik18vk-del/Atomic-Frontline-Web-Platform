@@ -11,8 +11,10 @@
 
 import {
   HUD_ELEMENTS, ELEMENT_BY_ID, HUD_PRESETS, resolveAnchor, createDefaultLayout,
+  isFactoryPlacement, mobileElementPlacement,
 } from '../game/HudLayout.js';
 import { HUD_ALIGN, hudTransform } from '../game/HudLayoutApplier.js';
+import { detectDevice } from '../core/Device.js';
 
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 // Escape text before it is interpolated into markup. Profile names and imported strings reach the DOM
@@ -308,15 +310,22 @@ export class HudEditor {
     this.preview.style.height = `${vh}px`;
     this.preview.style.setProperty('--he-scale', String(layout.scale));
 
+    const mobile = detectDevice().mobile;
     for (const def of HUD_ELEMENTS) {
       const el = layout.elements[def.id] || def.default;
       const node = h(`<div class="he-el he-el-${def.id} ${el.visible === false ? 'hidden-el' : ''}" data-he-el="${def.id}"></div>`);
       node.innerHTML = this.previewMarkup(def.id);
-      const { x, y } = resolveAnchor(el.anchor, el.x, el.y, vw, vh);
+      // Touch devices place factory-default elements in the free strips (see mobileElementPlacement),
+      // so the preview must do the same or the editor lies about where the HUD is.
+      const factory = mobile && isFactoryPlacement(def.id, el) ? mobileElementPlacement(def.id, vw, vh) : null;
+      const anchor = factory?.anchor || el.anchor;
+      const nx = factory ? factory.x : el.x;
+      const ny = factory ? factory.y : el.y;
+      const { x, y } = resolveAnchor(anchor, nx, ny, vw, vh);
       // Mirror the runtime geometry exactly (see HudLayoutApplier) so the preview matches the game.
       const align = HUD_ALIGN[def.id] || 'corner';
       const scale = (Number(el.scale) || 1) * (Number(layout.scale) || 1);
-      const { transform, origin } = hudTransform(el.anchor, align, scale);
+      const { transform, origin } = hudTransform(anchor, align, scale);
       node.style.left = `${x}px`;
       node.style.top = `${y}px`;
       node.style.transform = transform;

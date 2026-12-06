@@ -15,8 +15,8 @@
     "check:refs": "node tools/qa/undefined_refs_test.mjs",
     "check": "npm run check:markers && npm run check:refs && npm run build",
     "app:dev": "npm run build && electron .",
-    "app:pack": "npm run build && electron-builder --win --dir",
-    "app:build": "npm run build && electron-builder --win"
+    "app:pack": "npm run build && node scripts/bundle-desktop-server.mjs && electron-builder --win --dir",
+    "app:build": "npm run build && node scripts/bundle-desktop-server.mjs && electron-builder --win"
   },
   "repository": {
     "type": "git",
@@ -62,7 +62,12 @@
   "build": {
     "appId": "com.atomicfrontline.game",
     "productName": "Atomic Frontline",
-    "asar": false,
+    "asar": true,
+    "asarUnpack": [
+      "electron/server-bundle.mjs",
+      "dist/assets/*.mp4",
+      "dist/assets/*.webm"
+    ],
     "directories": {
       "buildResources": "build",
       "output": "dist-electron"
@@ -70,10 +75,9 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
-      "server/**/*",
       "build/icon.*",
       "package.json",
-      "!node_modules/{three,firebase,@dimforge,@recast-navigation,@fontsource,n8ao,postprocessing,three.terrain.js}/**/*"
+      "!node_modules/**/*"
     ],
     "win": {
       "icon": "build/icon.ico",
@@ -93,8 +97,10 @@
       ]
     },
     "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
+      "oneClick": true,
+      "perMachine": false,
+      "allowElevation": false,
+      "runAfterFinish": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Atomic Frontline",

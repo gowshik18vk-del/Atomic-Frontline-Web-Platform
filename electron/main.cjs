@@ -65,6 +65,14 @@ function getAppRoot() {
   return app.getAppPath();
 }
 
+function resolveUnpackedPath(targetPath) {
+  if (targetPath.includes(`${path.sep}app.asar${path.sep}`)) {
+    const unpacked = targetPath.replace(`${path.sep}app.asar${path.sep}`, `${path.sep}app.asar.unpacked${path.sep}`);
+    if (fs.existsSync(unpacked)) return unpacked;
+  }
+  return targetPath;
+}
+
 function safeResolveDistFile(distDir, urlPathname) {
   let cleanPath = '/';
   try {
@@ -75,17 +83,17 @@ function safeResolveDistFile(distDir, urlPathname) {
   if (cleanPath === '/' || cleanPath === '') cleanPath = '/index.html';
   const rel = cleanPath.replace(/^\/+/, '');
   const resolvedDist = path.resolve(distDir);
-  let target = path.resolve(resolvedDist, rel);
+  const target = path.resolve(resolvedDist, rel);
   if (target !== resolvedDist && !target.startsWith(resolvedDist + path.sep)) {
     return null;
   }
   if (fs.existsSync(target) && fs.statSync(target).isFile()) {
-    return target;
+    return resolveUnpackedPath(target);
   }
   // SPA / query route fallback only when no file extension was requested
   if (!path.extname(rel)) {
     const indexFallback = path.join(resolvedDist, 'index.html');
-    if (fs.existsSync(indexFallback)) return indexFallback;
+    if (fs.existsSync(indexFallback)) return resolveUnpackedPath(indexFallback);
   }
   return null;
 }
@@ -145,7 +153,17 @@ async function startDesktopServer() {
     process.env.ATOMIC_PROFILE_STORE = path.join(userDataDir, 'operator-profiles.json');
   }
 
-  const mpModuleUrl = pathToFileURL(path.join(appRoot, 'server', 'multiplayer.js')).href;
+  const serverCandidates = [
+    resolveUnpackedPath(path.join(appRoot, 'electron', 'server-bundle.mjs')),
+    path.join(appRoot, 'electron', 'server-bundle.mjs'),
+    resolveUnpackedPath(path.join(appRoot, 'server', 'multiplayer.js')),
+    path.join(appRoot, 'server', 'multiplayer.js'),
+  ];
+  const mpEntry = serverCandidates.find((p) => fs.existsSync(p));
+  if (!mpEntry) {
+    throw new Error('Multiplayer server module not found in desktop bundle.');
+  }
+  const mpModuleUrl = pathToFileURL(mpEntry).href;
   const serverMod = await import(mpModuleUrl);
 
   const server = http.createServer(async (req, res) => {
@@ -334,6 +352,12 @@ if (!allowMultiple && !app.requestSingleInstanceLock()) {
 } else {
   app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+  app.commandLine.appendSwitch('disable-renderer-backgrounding');
+  app.commandLine.appendSwitch('disable-background-timer-throttling');
+  app.commandLine.appendSwitch('force_high_performance_gpu');
+  app.commandLine.appendSwitch('ignore-gpu-blocklist');
+  app.commandLine.appendSwitch('enable-gpu-rasterization');
+  app.commandLine.appendSwitch('enable-zero-copy');
 
   app.on('second-instance', () => {
     if (!mainWindow) return;

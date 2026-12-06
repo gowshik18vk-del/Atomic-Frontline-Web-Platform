@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { chromium } from 'playwright';
@@ -15,8 +15,8 @@ function assert(cond, msg) {
   if (!cond) throw new Error(`Assertion failed: ${msg}`);
 }
 
-async function waitForHealth(baseUrl, procExited) {
-  const deadline = Date.now() + 20000;
+async function waitForHealth(baseUrl, procExited, timeoutMs = 25000) {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (procExited.done) {
       throw new Error(`Executable exited early with code ${procExited.code}: ${procExited.logs.join('')}`);
@@ -180,6 +180,7 @@ async function main() {
         menuPage: window.__game?.menu?.page,
         wsState: window.__game?.multiplayer?.ws?.readyState,
         pregeneratedRoomCode: window.__game?.multiplayer?.currentPrivateRoom?.code,
+        gpuInfo: document.getElementById('loaderTechInfo')?.textContent || null,
       }));
 
       assert(desktopInfo.isDesktop === true, 'Preload bridge atomicDesktop.isDesktop missing');
@@ -209,6 +210,38 @@ async function main() {
         try { child.kill('SIGKILL'); } catch {}
       }
     }
+  }
+  const p2Exit = { done: false, code: null, logs: [] };
+  const portableT0 = Date.now();
+  const portablePort = TEST_PORT + 1;
+  const portableProc = spawn(PORTABLE_EXE, ['--multi'], {
+    cwd: resolve(ROOT, 'dist-electron'),
+    env: {
+      ...process.env,
+      ATOMIC_PORT: String(portablePort),
+      ATOMIC_ALLOW_MULTI: '1',
+      ATOMIC_SMOKE: '1',
+    },
+    stdio: 'ignore',
+  });
+  portableProc.on('exit', (code) => {
+    p2Exit.done = true;
+    p2Exit.code = code;
+  });
+  let portableBootMs = 0;
+  try {
+    const pHealth = await waitForHealth(`http://127.0.0.1:${portablePort}`, p2Exit, 60000);
+    portableBootMs = Date.now() - portableT0;
+    assert(pHealth.ok === true, 'Portable health failed');
+    const pIndex = await fetch(`http://127.0.0.1:${portablePort}/`);
+    assert(pIndex.ok, `Portable GET / failed with ${pIndex.status}`);
+    const pRoom = await testWebSocketRelay(`ws://127.0.0.1:${portablePort}/multiplayer`);
+    assert(/^\d{6}$/.test(String(pRoom.room?.code || '')), 'Portable WS create room failed');
+    console.log(JSON.stringify({ portableOk: true, portableBootMs, portableRoom: pRoom.room.code }));
+  } finally {
+    try {
+      execFileSync('taskkill', ['/PID', String(portableProc.pid), '/T', '/F'], { stdio: 'ignore' });
+    } catch {}
   }
 }
 

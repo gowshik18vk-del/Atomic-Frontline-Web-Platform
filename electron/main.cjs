@@ -1,4 +1,5 @@
 const http = require('node:http');
+const net = require('node:net');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -193,28 +194,43 @@ async function startDesktopServer() {
     serverMod.attachMultiplayer(server);
   }
 
-  const listenWithFallback = (preferredPort) => new Promise((resolve, reject) => {
-    const onError = (err) => {
-      if (err && err.code === 'EADDRINUSE' && preferredPort !== 0) {
-        server.removeListener('error', onError);
-        server.listen(0, '0.0.0.0', () => {
-          const addr = server.address();
-          resolve(typeof addr === 'object' && addr ? addr.port : 0);
-        });
-        return;
-      }
-      reject(err);
+  const isPortReachable = (port) => new Promise((resolve) => {
+    const sock = net.createConnection({ port, host: '127.0.0.1' });
+    const done = (inUse) => {
+      sock.removeAllListeners();
+      sock.destroy();
+      resolve(inUse);
     };
-    server.once('error', onError);
-    server.listen(preferredPort, '0.0.0.0', () => {
-      server.removeListener('error', onError);
-      const addr = server.address();
-      resolve(typeof addr === 'object' && addr ? addr.port : preferredPort);
-    });
+    sock.setTimeout(300, () => done(false));
+    sock.once('connect', () => done(true));
+    sock.once('error', () => done(false));
   });
 
-  const requestedPort = Number.parseInt(process.env.ATOMIC_PORT || '5173', 10);
-  activePort = await listenWithFallback(Number.isFinite(requestedPort) ? requestedPort : 5173);
+  const listenWithFallback = async (preferredPort) => {
+    const portToTry = (preferredPort && !(await isPortReachable(preferredPort))) ? preferredPort : 0;
+    return new Promise((resolve, reject) => {
+      const onError = (err) => {
+        if (err && err.code === 'EADDRINUSE' && portToTry !== 0) {
+          server.removeListener('error', onError);
+          server.listen({ port: 0, host: '0.0.0.0', exclusive: true }, () => {
+            const addr = server.address();
+            resolve(typeof addr === 'object' && addr ? addr.port : 0);
+          });
+          return;
+        }
+        reject(err);
+      };
+      server.once('error', onError);
+      server.listen({ port: portToTry, host: '0.0.0.0', exclusive: true }, () => {
+        server.removeListener('error', onError);
+        const addr = server.address();
+        resolve(typeof addr === 'object' && addr ? addr.port : portToTry);
+      });
+    });
+  };
+
+  const requestedPort = Number.parseInt(process.env.ATOMIC_PORT || '45173', 10);
+  activePort = await listenWithFallback(Number.isFinite(requestedPort) ? requestedPort : 45173);
   desktopServer = server;
   return activePort;
 }

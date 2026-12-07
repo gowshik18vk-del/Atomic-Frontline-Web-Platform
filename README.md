@@ -39,11 +39,11 @@ optimised render profile plus the touch layer; a touch-screen laptop keeps the d
 
 - Left thumb: analogue move stick (push past 70% to sprint)
 - Right side of the screen: swipe to look / aim
-- FIRE: hold to fire, drag to aim while firing; AIM toggles ADS
-- JUMP / CROUCH / RELOAD / SWAP: as labelled
-- LOOT: interact, pick up weapons and open crates
-- MED: field medkit; FRAG: press to cook, release to throw
-- MAP: tactical map (tap the map to set a Battle Royale drop point)
+- FIRE: the big red crosshair disc — hold to fire, drag to aim while firing; AIM (scope icon) toggles ADS
+- CROUCH (crouching-operator icon), JUMP, RELOAD (circular arrow), SWAP (two arrows)
+- LOOT (hand icon): interact, pick up weapons and open crates
+- MED (cross case): field medkit; FRAG (grenade icon): press to cook, release to throw
+- MAP (folded-map icon): tactical map (tap the map to set a Battle Royale drop point)
 - II: pause menu; MIC: voice chat
 
 In Clash Squad the buy menu takes over the screen: the touch layer stands down so taps reach the

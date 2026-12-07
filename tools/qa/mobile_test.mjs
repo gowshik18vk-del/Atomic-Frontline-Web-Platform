@@ -2,7 +2,8 @@
  * Mobile + Clash Squad QA.
  *
  * Guards the three regressions that made the phone build unplayable:
- *  1. the mobile render profile is actually applied (no AO/bloom/shadows, short draw distance);
+ *  1. the mobile render profile is actually applied (tuned quality: Low half-res AO, bloom, 512
+ *     shadow map, SMAA, short draw distance — not the stripped "cheap" look, not desktop either);
  *  2. Battle Royale actor count is capped on phones;
  *  3. the Clash buy panel is reachable and tappable on a phone (touch layer must stand down) and the
  *     touch action grid has no overlapping buttons at portrait/landscape sizes.
@@ -140,12 +141,13 @@ async function hudLayout(page, label) {
   });
   check('phone detected', profile.device?.phone === true && profile.gpu?.mobile === true,
     `phone=${profile.device?.phone} mobile=${profile.gpu?.mobile}`);
-  check('mobile profile: no AO / bloom / shadows / SMAA',
-    !profile.features.ao && profile.features.bloom === false && profile.features.shadow === 0 && profile.features.smaa === false,
-    JSON.stringify({ ao: profile.features.ao, bloom: profile.features.bloom, shadow: profile.features.shadow, smaa: profile.features.smaa }));
-  check('mobile profile: short draw distance + low foliage',
-    profile.features.viewDist <= 900 && profile.features.foliageDensity <= 0.2,
-    `viewDist=${profile.features.viewDist} foliage=${profile.features.foliageDensity}`);
+  check('mobile profile: tuned quality (Low AO half-res, bloom, 512 shadow, SMAA) — never the stripped look',
+    profile.features.ao === 'Low' && profile.features.aoHalf === true && profile.features.bloom === true
+      && profile.features.shadow === 512 && profile.features.smaa === true && profile.features.probe === 0,
+    JSON.stringify({ ao: profile.features.ao, aoHalf: profile.features.aoHalf, bloom: profile.features.bloom, shadow: profile.features.shadow, smaa: profile.features.smaa, probe: profile.features.probe }));
+  check('mobile profile: phone draw distance / foliage inside budget',
+    profile.features.viewDist <= 1100 && profile.features.foliageDensity <= 0.35 && profile.features.terrainLodScale <= 0.6,
+    `viewDist=${profile.features.viewDist} foliage=${profile.features.foliageDensity} lod=${profile.features.terrainLodScale}`);
   check('phone canvas capped below CSS resolution', profile.canvas.w < profile.canvas.cssW,
     `${profile.canvas.w}x${profile.canvas.h} for ${profile.canvas.cssW}x${profile.canvas.cssH}`);
   check('BR actor budget capped on phone', profile.actorCap <= 13, `actors=${profile.actorCap}`);

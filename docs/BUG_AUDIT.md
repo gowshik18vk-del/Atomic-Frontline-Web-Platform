@@ -1267,7 +1267,16 @@ round starts, MAP and the loot drawer suppress/restore touch, and all 12 action 
 the viewport with zero pairwise overlaps. Desktop: the cursor is summoned automatically in the buy
 phase and a virtual-cursor click buys the gun; both paths stay free of console errors.
 
-### #43 — the phone render profile was still a desktop profile
+### #43 - the phone render profile was still a desktop profile
+
+> **Update (this pass).** The first cut of the phone profile stripped *everything* (AO, bloom, SMAA
+> and sun shadows were all removed), which made mobile look "very very basic and cheap". The profile
+> is now tuned instead of gutted: **half-res Low AO, a bloom chain, SMAA and a real 512 px sun-shadow
+> map are back on phones** (only the genuinely expensive passes stay off: the viewmodel light probe,
+> the viewmodel sun shadow, full-res AO), with a 1000 m draw distance, 0.55 terrain LOD and 0.28
+> foliage. All of it rides on the static shadow cache, so the shadow pass only redraws dynamic
+> casters. Desktop keeps every pass at full quality — verified side by side in `mobile_test.mjs`
+> (phone: `ao Low / bloom / shadow 512 / smaa`; desktop: `bloom / shadow 2048`).
 
 **Symptom.** Even after the earlier "Low" preset, phones remained "super laggy" and hot.
 

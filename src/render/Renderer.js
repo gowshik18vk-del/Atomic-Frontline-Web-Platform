@@ -182,19 +182,23 @@ export const QUALITY_PRESETS = [
 const PR_CAP = [0.75, 1, 1.5, 2];
 
 /**
- * Mobile overrides. A phone does not need a 1600 m draw distance, a bloom chain, sun shadows and
- * ambient occlusion to be readable; it needs a stable frame. These are merged over whatever quality
- * preset the player picked, so the "Low" preset stays a desktop low while phones get a genuinely
- * cheap profile (no post stack, no shadow pass, a fraction of the actors/foliage).
+ * Mobile overrides. Merged over whatever quality preset the player picked, so the "Low" preset stays a
+ * desktop low while touch devices get a profile tuned for a small screen: the expensive passes that a
+ * 6" panel cannot afford are still gone (viewmodel probe, sun shadows on the *viewmodel*, full-res AO),
+ * but the cheap ones that give the image depth stay ON — half-res Low AO, a bloom chain, SMAA, god
+ * rays, a real sun-shadow map (only dynamic casters redraw per frame thanks to the static cache), and
+ * a decent draw distance. Adaptive step-downs still apply on top when the frame budget slips.
  */
 const MOBILE_FEATURES = {
-  ao: null, godRays: 0, bloom: false, bloomLevels: 2, lens: false, shadow: 512, pcfLite: true,
-  probe: 0, vmShadow: 0, lights: 2, unify: 'lite', pip: 192, pipEvery: 3, smaa: false,
-  particles: true, fog: true, viewDist: 1100, terrainLodScale: 0.55, foliageDensity: 0.25,
-  waterQuality: 0, cloudQuality: 0,
+  ao: 'Low', aoHalf: true, godRays: 16, bloom: true, bloomLevels: 3, lens: true, shadow: 1024, pcfLite: true,
+  probe: 0, vmShadow: 0, lights: 3, unify: 'lite', pip: 256, pipEvery: 2, smaa: true,
+  particles: true, fog: true, viewDist: 1300, terrainLodScale: 0.7, foliageDensity: 0.4,
+  waterQuality: 1, cloudQuality: 1,
 };
+/** Phones take one notch further than tablets; every value here stays inside a mid-range phone budget. */
 const PHONE_FEATURES = {
-  shadow: 0, viewDist: 850, terrainLodScale: 0.4, foliageDensity: 0.16, lights: 2, pip: 192, pipEvery: 4,
+  shadow: 512, viewDist: 1000, terrainLodScale: 0.55, foliageDensity: 0.28, lights: 3,
+  pip: 256, pipEvery: 3, godRays: 12, bloomLevels: 2,
 };
 
 /** Adaptive quality: cumulative step-downs, in order (src/render/Adaptive.js). */

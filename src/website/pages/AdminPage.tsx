@@ -470,7 +470,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           <div>
             <div className="flex items-center gap-2 font-tactical text-xs tracking-[0.22em] uppercase text-[#D6A34A]">
               <Shield className="w-4 h-4" />
-              AUTHORIZED ADMINISTRATOR // {adminAuth.via === 'firebase' ? 'FIREBASE CLOUD STORAGE' : 'LOCAL SERVER MODE'}
+              AUTHORIZED ADMINISTRATOR // {adminAuth.via === 'firebase' ? 'FIREBASE CLOUD STORAGE' : 'SERVER-VERIFIED SESSION'}
             </div>
             <h1 className="font-display text-4xl sm:text-5xl font-extrabold uppercase tracking-wider mt-1">
               COMMAND &amp; DISTRIBUTION CONSOLE
@@ -492,6 +492,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </button>
           </div>
         </header>
+
+        {adminAuth.via !== 'firebase' && (
+          <div className="p-4 bg-[#181A1E] border border-[#D6A34A]/40 text-xs text-[#A0A3A8] space-y-1">
+            <p className="font-tactical font-bold tracking-[0.16em] uppercase text-[#D6A34A]">
+              CLOUD PERSISTENCE SETUP REQUIRED FOR FIRESTORE WRITES
+            </p>
+            <p>
+              Admin access unlocked cleanly via server verification. To publish cloud edits, gallery items, or build metadata directly from Vercel into Firestore/Storage, deploy Firebase rules &amp; functions (<code className="text-[#F3F3F3]">firebase deploy --only firestore:rules,storage,functions</code>) or add document <code className="text-[#F3F3F3]">admins/{user.uid}</code> in Firestore after deploying rules.
+            </p>
+          </div>
+        )}
 
         {notice && (
           <div

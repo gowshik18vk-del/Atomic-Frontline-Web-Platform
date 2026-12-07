@@ -302,7 +302,7 @@ export async function unlockAdminWithCode(user: User, code: string): Promise<Adm
   let localSessionToken: string | null = null;
   let lastError = '';
 
-  // Try Firebase Cloud Function first (authoritative production path)
+  // Try Firebase Cloud Function first (authoritative production path when Cloud Functions are deployed)
   try {
     const res = await callClaimAdminAccess(cleanCode);
     if (res?.authorized) {
@@ -311,24 +311,37 @@ export async function unlockAdminWithCode(user: User, code: string): Promise<Adm
     }
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err || '');
-    if (msg.toLowerCase().includes('invalid admin access code') || msg.toLowerCase().includes('permission-denied')) {
+    const lower = msg.toLowerCase();
+    if (lower.includes('invalid admin access code') || lower.includes('permission-denied')) {
       throw new Error('Invalid admin access code.');
     }
-    lastError = msg;
+    if (lower.includes('unauthenticated')) {
+      throw new Error('Sign in with Google or email before verifying the admin access code.');
+    }
+    if (msg && lower !== 'internal' && !lower.includes('not-found') && !lower.includes('unavailable')) {
+      lastError = msg;
+    }
   }
 
-  // Also check local dev Node verification endpoint (for local server builds when Functions are not deployed yet)
+  // Verify via Vercel Serverless API (/api/admin/verify-code) or local Node server
   try {
-    const idToken = await user.getIdToken();
-    const res = await fetch('/api/admin/verify-code', {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify({ code: cleanCode }),
-    });
-    if (res.ok) {
+    const requestApiVerify = async (forceRefresh: boolean): Promise<Response> => {
+      const idToken = await user.getIdToken(forceRefresh);
+      const res = await fetch('/api/admin/verify-code', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ code: cleanCode }),
+      });
+      if (res.status === 401 && !forceRefresh) return requestApiVerify(true);
+      return res;
+    };
+
+    const res = await requestApiVerify(false);
+    const ct = res.headers.get('content-type') || '';
+    if (res.ok && ct.includes('application/json')) {
       const data = (await res.json()) as { authorized?: boolean; sessionToken?: string };
       if (data.authorized && data.sessionToken) {
         localSessionToken = data.sessionToken;
@@ -336,6 +349,9 @@ export async function unlockAdminWithCode(user: User, code: string): Promise<Adm
       }
     } else if (res.status === 403) {
       throw new Error('Invalid admin access code.');
+    } else if (ct.includes('application/json')) {
+      const errBody = (await res.json().catch(() => ({}))) as { error?: string };
+      if (errBody.error) lastError = errBody.error;
     }
   } catch (err) {
     if (err instanceof Error && err.message === 'Invalid admin access code.') throw err;
@@ -350,7 +366,7 @@ export async function unlockAdminWithCode(user: User, code: string): Promise<Adm
 
   throw new Error(
     lastError ||
-      'Unable to verify admin access on the server. Ensure Cloud Functions (claimAdminAccess) or the local server are running.',
+      'Unable to verify admin access on the server right now. Check your sign-in session and ensure Cloud Functions (claimAdminAccess) or /api/admin/verify-code are reachable.',
   );
 }
 

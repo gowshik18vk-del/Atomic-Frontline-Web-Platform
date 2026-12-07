@@ -4,6 +4,7 @@ import { PROMO_SHOWCASE_MEDIA } from '../defaultContent';
 import type { BuildsState, GalleryItem, RoutePath, SiteContent, UpdatePost } from '../types';
 import { HelmetNarrativeStage } from '../motion/HelmetNarrativeStage';
 import { Reveal } from '../motion/Reveal';
+import { ScrollTelemetryBar } from '../motion/ScrollTelemetryBar';
 
 interface HomePageProps {
   content: SiteContent;
@@ -97,7 +98,8 @@ export const HomePage: React.FC<HomePageProps> = ({
 
   return (
     <div className="bg-[#101114] text-[#F3F3F3]">
-      {/* SCROLL-PINNED SIGNATURE HELMET CHARACTER EXPERIENCE */}
+      <ScrollTelemetryBar />
+      {/* KINETIC TACTICAL HERO STAGE */}
       <HelmetNarrativeStage
         content={content}
         builds={builds}
@@ -120,14 +122,14 @@ export const HomePage: React.FC<HomePageProps> = ({
             aria-hidden="true"
           />
 
-          <Reveal className="relative z-10 mx-auto max-w-7xl px-5 sm:px-8 grid lg:grid-cols-12 gap-12 items-start">
-            <div className="lg:col-span-5">
+          <div className="mx-auto max-w-7xl px-5 sm:px-8 grid lg:grid-cols-12 gap-12 items-start relative z-10">
+            <Reveal variant="wipe" className="lg:col-span-5">
               <h2 className="font-display font-bold uppercase leading-[0.88] text-5xl sm:text-7xl">
                 THE GAME
               </h2>
-            </div>
+            </Reveal>
 
-            <div className="lg:col-span-6 lg:col-start-7 space-y-6">
+            <Reveal variant="slide-left" delayMs={90} className="lg:col-span-6 lg:col-start-7 space-y-6">
               <p className="text-lg sm:text-xl leading-relaxed text-[#F3F3F3]/90">
                 {content.introBody}
               </p>
@@ -158,8 +160,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                 READ THE FULL OVERVIEW
                 <ArrowRight className="w-4 h-4" />
               </a>
-            </div>
-          </Reveal>
+            </Reveal>
+          </div>
         </div>
       </section>
 
@@ -204,16 +206,16 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
 
           <div className="grid lg:grid-cols-12 gap-10 items-center">
-            <div className="lg:col-span-7 bg-[#181A1E] overflow-hidden">
+            <div className="lg:col-span-7 bg-[#181A1E] overflow-hidden af-target-frame">
               <img
                 key={currentDossier.image}
                 src={currentDossier.image}
                 alt={currentDossier.caption}
-                className="w-full aspect-video object-cover transition-transform duration-500 hover:scale-[1.02]"
+                className="w-full aspect-video object-cover af-frame-in transition-transform duration-500 hover:scale-[1.02]"
               />
             </div>
 
-            <div className="lg:col-span-5 space-y-6">
+            <div key={currentDossier.id} className="lg:col-span-5 space-y-6 af-wipe-in">
               <h3 className="font-display text-3xl sm:text-4xl font-bold uppercase leading-[0.95] text-[#F3F3F3]">
                 {currentDossier.title}
               </h3>
@@ -258,7 +260,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 key={m.id}
                 type="button"
                 onClick={() => onOpenLightbox(mediaPreview, idx)}
-                className="group relative aspect-video bg-[#181A1E] overflow-hidden text-left focus-visible:outline-2 focus-visible:outline-[#D6A34A]"
+                className="group relative aspect-video bg-[#181A1E] overflow-hidden text-left af-target-frame focus-visible:outline-2 focus-visible:outline-[#D6A34A]"
               >
                 {m.type === 'video' ? (
                   <img

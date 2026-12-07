@@ -1,13 +1,21 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useMotionPreferences } from './useMotionPreferences';
 
+export type RevealVariant = 'rise' | 'wipe' | 'slide-left' | 'slide-right' | 'scale-in';
+
 interface RevealProps {
   children: React.ReactNode;
   className?: string;
   delayMs?: number;
+  variant?: RevealVariant;
 }
 
-export const Reveal: React.FC<RevealProps> = ({ children, className = '', delayMs = 0 }) => {
+export const Reveal: React.FC<RevealProps> = ({
+  children,
+  className = '',
+  delayMs = 0,
+  variant = 'rise',
+}) => {
   const ref = useRef<HTMLDivElement | null>(null);
   const { reducedMotion } = useMotionPreferences();
   const [visible, setVisible] = useState(reducedMotion);
@@ -33,12 +41,28 @@ export const Reveal: React.FC<RevealProps> = ({ children, className = '', delayM
           }
         }
       },
-      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' },
+      { threshold: 0.1, rootMargin: '0px 0px -36px 0px' },
     );
 
     observer.observe(el);
     return () => observer.disconnect();
   }, [reducedMotion]);
+
+  const hiddenStyles: Record<RevealVariant, React.CSSProperties> = {
+    rise: { transform: 'translate3d(0, 18px, 0)', opacity: 0 },
+    wipe: { transform: 'translate3d(-12px, 0, 0)', clipPath: 'inset(0 16% 0 0)', opacity: 0 },
+    'slide-left': { transform: 'translate3d(24px, 0, 0)', opacity: 0 },
+    'slide-right': { transform: 'translate3d(-24px, 0, 0)', opacity: 0 },
+    'scale-in': { transform: 'scale(0.975)', opacity: 0 },
+  };
+
+  const visibleStyles: Record<RevealVariant, React.CSSProperties> = {
+    rise: { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+    wipe: { transform: 'translate3d(0, 0, 0)', clipPath: 'inset(0 0 0 0)', opacity: 1 },
+    'slide-left': { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+    'slide-right': { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+    'scale-in': { transform: 'scale(1)', opacity: 1 },
+  };
 
   return (
     <div
@@ -47,12 +71,11 @@ export const Reveal: React.FC<RevealProps> = ({ children, className = '', delayM
         reducedMotion
           ? undefined
           : {
-              transitionProperty: 'transform, opacity',
-              transitionDuration: '560ms',
-              transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+              transitionProperty: 'transform, opacity, clip-path',
+              transitionDuration: '620ms',
+              transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
               transitionDelay: `${delayMs}ms`,
-              transform: visible ? 'translate3d(0, 0, 0)' : 'translate3d(0, 14px, 0)',
-              opacity: visible ? 1 : 0,
+              ...(visible ? visibleStyles[variant] : hiddenStyles[variant]),
             }
       }
       className={className}

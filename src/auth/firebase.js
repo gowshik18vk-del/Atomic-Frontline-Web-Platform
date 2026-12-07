@@ -36,6 +36,11 @@ const firebaseConfig = {
 
 const configuredValue = (value) => typeof value === 'string' && value.length > 0 && !/^your[-_]/i.test(value);
 export const firebaseConfigured = [firebaseConfig.apiKey, firebaseConfig.authDomain, firebaseConfig.projectId, firebaseConfig.appId].every(configuredValue);
+export const firebaseConfigMeta = {
+  projectId: firebaseConfig.projectId,
+  authDomain: firebaseConfig.authDomain,
+  usingEnvOverride: Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID),
+};
 const app = firebaseConfigured ? (getApps()[0] || initializeApp(firebaseConfig)) : null;
 export const auth = app ? getAuth(app) : null;
 export const db = app ? getFirestore(app) : null;
@@ -80,12 +85,7 @@ export async function startProviderSignIn(providerName) {
   } else {
     provider.setCustomParameters({ prompt: 'select_account' });
   }
-  const isMobileDevice = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) || (window.innerWidth <= 768 && window.matchMedia('(pointer: coarse)').matches);
   try {
-    if (isMobileDevice) {
-      await signInWithRedirect(auth, provider);
-      return null;
-    }
     return await signInWithPopup(auth, provider);
   } catch (error) {
     if (error.code === 'auth/popup-blocked' || error.code === 'auth/operation-not-supported-in-this-environment') {
@@ -100,6 +100,46 @@ export async function endSession() {
   if (auth) await signOut(auth);
 }
 
+export function isUnauthorizedDomainError(error) {
+  const code = String(error?.code || '').toLowerCase();
+  const msg = String(typeof error === 'string' ? error : (error?.message || '')).toLowerCase();
+  return code === 'auth/unauthorized-domain' || msg.includes('auth/unauthorized-domain');
+}
+
+export async function fetchAuthorizedDomainDiagnostic() {
+  const currentDomain = typeof window !== 'undefined' ? window.location.hostname : '';
+  const isLocalIp = currentDomain === '127.0.0.1' || currentDomain === '[::1]';
+  const result = {
+    currentDomain,
+    projectId: firebaseConfig.projectId,
+    authDomain: firebaseConfig.authDomain,
+    usingEnvOverride: firebaseConfigMeta.usingEnvOverride,
+    authorizedDomains: [],
+    isDomainListed: null,
+    isLocalIp,
+    firebaseConsoleUrl: `https://console.firebase.google.com/project/${encodeURIComponent(firebaseConfig.projectId)}/authentication/settings`,
+  };
+  if (!firebaseConfigured || !firebaseConfig.apiKey) return result;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(
+      `https://www.googleapis.com/identitytoolkit/v3/relyingparty/getProjectConfig?key=${encodeURIComponent(firebaseConfig.apiKey)}`,
+      { signal: controller.signal },
+    );
+    clearTimeout(timer);
+    if (res.ok) {
+      const json = await res.json();
+      const list = Array.isArray(json.authorizedDomains) ? json.authorizedDomains : [];
+      result.authorizedDomains = list;
+      result.isDomainListed = currentDomain ? list.includes(currentDomain) : null;
+    }
+  } catch {
+    // Non-fatal diagnostic lookup failure
+  }
+  return result;
+}
+
 export function firebaseCredentialError(error) {
   let code = error?.code || '';
   const rawMsg = typeof error === 'string' ? error : (error?.message || '');
@@ -110,15 +150,21 @@ export function firebaseCredentialError(error) {
     }
   }
 
+  const host = typeof window !== 'undefined' ? window.location.hostname : '';
+  const hostNote = host ? `Domain "${host}"` : 'This domain';
+  const localhostHint = host === '127.0.0.1' || host === '[::1]'
+    ? ' Switch to http://localhost or add this IP in Firebase Console.'
+    : '';
+
   const messages = {
-    'auth/configuration-not-found': 'Firebase Authentication configuration not found for this provider. Enable Google or Facebook in Firebase Console > Authentication > Sign-in method, or deploy instantly as Guest below.',
-    'auth/operation-not-allowed': 'This sign-in provider is currently disabled in your Firebase Console. Go to Firebase Console > Authentication > Sign-in method to enable Google or Facebook.',
-    'auth/unauthorized-domain': 'This domain is not in your Firebase authorized domains list. Add your domain/localhost in Firebase Console > Authentication > Settings > Authorized domains.',
+    'auth/configuration-not-found': `Firebase Authentication configuration not found for project "${firebaseConfig.projectId}". Enable Google in Firebase Console > Authentication > Sign-in method.`,
+    'auth/operation-not-allowed': `This sign-in provider is disabled in Firebase project "${firebaseConfig.projectId}". Enable it in Firebase Console > Authentication > Sign-in method.`,
+    'auth/unauthorized-domain': `${hostNote} is not in Authorized Domains for Firebase project "${firebaseConfig.projectId}" (authDomain: ${firebaseConfig.authDomain}). Add "${host || 'this domain'}" under Authentication > Settings > Authorized domains.${localhostHint}`,
     'auth/account-exists-with-different-credential': 'An account already exists with the same email using a different sign-in method. Sign in with your original provider first.',
     'auth/popup-closed-by-user': 'Sign-in popup was closed before completing authentication.',
     'auth/cancelled-popup-request': 'Another sign-in popup is already in progress.',
     'auth/network-request-failed': 'Network error occurred. Check your internet connection and try again.',
-    'auth/invalid-api-key': 'Invalid Firebase API Key. Check VITE_FIREBASE_API_KEY in your local environment.',
+    'auth/invalid-api-key': 'Invalid Firebase API Key. Check VITE_FIREBASE_API_KEY in your environment.',
   };
   return messages[code] || rawMsg || 'Authentication failed. Please try again.';
 }

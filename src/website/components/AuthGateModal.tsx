@@ -1,15 +1,18 @@
-import React, { useState } from 'react';
-import { X, Shield, LogOut, KeyRound, Mail, AlertCircle, CheckCircle2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Shield, LogOut, KeyRound, Mail, AlertCircle, CheckCircle2, Copy, ExternalLink, RefreshCw } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { AdminAuthState } from '../types';
 import {
   endSession,
+  fetchAuthorizedDomainDiagnostic,
   firebaseConfigured,
   firebaseCredentialError,
+  isUnauthorizedDomainError,
   registerWithEmail,
   signInWithEmail,
   signInWithGoogle,
 } from '../services/firebaseClient';
+import type { FirebaseDomainDiagnostic } from '../../auth/firebase';
 import { clearLocalAdminSession, unlockAdminWithCode } from '../services/siteService';
 
 interface AuthGateModalProps {
@@ -41,6 +44,15 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [adminCode, setAdminCode] = useState('');
+  const [domainDiag, setDomainDiag] = useState<FirebaseDomainDiagnostic | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
+
+  useEffect(() => {
+    if (!open) {
+      setDomainDiag(null);
+      setCopiedDomain(false);
+    }
+  }, [open]);
 
   if (!open) return null;
 
@@ -48,6 +60,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
     setBusy(true);
     setError(null);
     setStatusMsg(null);
+    setDomainDiag(null);
     try {
       const signedUser = await signInWithGoogle();
       if (signedUser) {
@@ -56,11 +69,34 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
           onPostSignInAction(signedUser);
         }
       }
-    } catch (err) {
-      setError(firebaseCredentialError(err));
-    } finally {
       setBusy(false);
+    } catch (err) {
+      setBusy(false);
+      setError(firebaseCredentialError(err));
+      if (isUnauthorizedDomainError(err)) {
+        setShowEmailForm(true);
+        const diag = await fetchAuthorizedDomainDiagnostic();
+        setDomainDiag(diag);
+      }
     }
+  };
+
+  const handleCopyDomain = async (domain: string) => {
+    try {
+      await navigator.clipboard.writeText(domain);
+      setCopiedDomain(true);
+      setTimeout(() => setCopiedDomain(false), 2000);
+    } catch {
+      /* clipboard blocked */
+    }
+  };
+
+  const switchToLocalhost = () => {
+    if (typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    url.hostname = 'localhost';
+    url.searchParams.set('auth', 'required');
+    window.location.href = url.toString();
   };
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
@@ -136,7 +172,7 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="w-full max-w-md bg-[#181A1E] border border-[#F3F3F3]/15 shadow-2xl">
+      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#181A1E] border border-[#F3F3F3]/15 shadow-2xl">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#F3F3F3]/10 bg-[#101114]">
           <div>
@@ -175,6 +211,68 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
             <div className="p-3 bg-red-950/60 border border-red-500/40 text-xs text-red-200 flex items-start gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{error}</span>
+            </div>
+          )}
+
+          {domainDiag && (
+            <div className="p-3.5 bg-[#101114] border border-[#D6A34A]/45 text-xs space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-tactical font-bold tracking-[0.16em] uppercase text-[#D6A34A]">
+                  FIREBASE DOMAIN DIAGNOSTIC
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleCopyDomain(domainDiag.currentDomain)}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#F3F3F3]/15 text-[11px] text-[#F3F3F3] hover:border-[#D6A34A]"
+                >
+                  <Copy className="w-3 h-3" />
+                  {copiedDomain ? 'COPIED' : `COPY ${domainDiag.currentDomain}`}
+                </button>
+              </div>
+              <dl className="space-y-1 text-[11px] text-[#A0A3A8]">
+                <div className="flex justify-between gap-2">
+                  <dt>Current Hostname:</dt>
+                  <dd className="text-[#F3F3F3] font-mono">{domainDiag.currentDomain || 'unknown'}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt>Active Project ID:</dt>
+                  <dd className="text-[#F3F3F3] font-mono">{domainDiag.projectId}</dd>
+                </div>
+                <div>
+                  <dt className="mb-0.5">Currently Authorized in Firebase:</dt>
+                  <dd className="text-[#F3F3F3]/85 font-mono break-all">
+                    {domainDiag.authorizedDomains.length > 0
+                      ? domainDiag.authorizedDomains.join(', ')
+                      : 'Could not query live list'}
+                  </dd>
+                </div>
+              </dl>
+              {!domainDiag.usingEnvOverride && (
+                <p className="text-[11px] text-[#D6A34A]/90">
+                  Using built-in project defaults ({domainDiag.projectId}). If you added this domain to a different Firebase project, set VITE_FIREBASE_* in Vercel and redeploy.
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2 pt-1">
+                {domainDiag.isLocalIp && (
+                  <button
+                    type="button"
+                    onClick={switchToLocalhost}
+                    className="af-btn-primary px-3 py-1.5 text-[11px] inline-flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    SWITCH TO LOCALHOST
+                  </button>
+                )}
+                <a
+                  href={domainDiag.firebaseConsoleUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="af-btn-secondary px-3 py-1.5 text-[11px] inline-flex items-center gap-1.5"
+                >
+                  OPEN FIREBASE SETTINGS
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
             </div>
           )}
 

@@ -9,11 +9,14 @@ import {
   auth,
   db,
   firebaseApp,
+  firebaseConfigMeta,
   firebaseConfigured,
   prepareAuth,
   watchAuth,
   startProviderSignIn,
   endSession,
+  isUnauthorizedDomainError,
+  fetchAuthorizedDomainDiagnostic,
   firebaseCredentialError,
 } from '../../auth/firebase.js';
 
@@ -34,11 +37,14 @@ export {
   auth,
   db,
   firebaseApp,
+  firebaseConfigMeta,
   firebaseConfigured,
   prepareAuth,
   watchAuth,
   startProviderSignIn,
   endSession,
+  isUnauthorizedDomainError,
+  fetchAuthorizedDomainDiagnostic,
   firebaseCredentialError,
 };
 

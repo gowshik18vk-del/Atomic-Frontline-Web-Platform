@@ -5,7 +5,15 @@ data/operator-profiles.jsondata/operator-profiles.json.tmp
 !.env.example
 dist
 dist-electron
+dist-android
 electron/server-bundle.mjs
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/app/release.keystore
+android/capacitor-cordova-android-plugins/build/
+*.apk
 .DS_Store
 tools/shots
 tools/qa/requests

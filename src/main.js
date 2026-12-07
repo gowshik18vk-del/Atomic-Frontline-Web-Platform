@@ -32,6 +32,13 @@ function showDeviceSelection() {
       resolve('pc');
       return;
     }
+    // Inside the native Android APK, boot straight into the Mobile profile without prompting
+    if (window.Capacitor?.isNativePlatform?.() && window.Capacitor?.getPlatform?.() === 'android' && saved !== 'pc') {
+      localStorage.setItem('atomicfrontline.deviceChoice', 'mobile');
+      modal?.remove();
+      resolve('mobile');
+      return;
+    }
     // If already chosen, skip modal and use saved choice (or auto-detect if cleared)
     if (saved === 'pc' || saved === 'mobile') {
       modal.remove();

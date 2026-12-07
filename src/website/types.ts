@@ -1,0 +1,141 @@
+export type RoutePath =
+  | '/'
+  | '/about'
+  | '/features'
+  | '/media'
+  | '/updates'
+  | '/download'
+  | '/admin';
+
+export type BuildSlot = 'android' | 'pc-installer' | 'pc-portable';
+
+export interface BuildArtifact {
+  slot: BuildSlot;
+  available: boolean;
+  comingSoon: boolean;
+  fileName: string;
+  version: string;
+  sizeBytes: number;
+  sizeLabel: string;
+  releaseDate: string;
+  minRequirement: string;
+  systemRequirements: {
+    minimum: string[];
+    recommended: string[];
+  };
+  releaseNotes: string[];
+  downloadUrl: string;
+  storagePath?: string;
+  source: 'firebase' | 'local' | 'none';
+  updatedAt?: string;
+}
+
+export interface BuildsState {
+  android: BuildArtifact;
+  pcInstaller: BuildArtifact;
+  pcPortable: BuildArtifact;
+}
+
+export interface ReleaseRecord {
+  id: string;
+  slot: BuildSlot;
+  platformLabel: string;
+  formatLabel: '.apk' | '.exe';
+  version: string;
+  fileName: string;
+  sizeBytes: number;
+  sizeLabel: string;
+  releaseDate: string;
+  releaseNotes: string[];
+  downloadUrl?: string;
+  storagePath?: string;
+  createdAt: number;
+}
+
+export interface GalleryItem {
+  id: string;
+  type: 'screenshot' | 'video';
+  title: string;
+  caption: string;
+  category: string;
+  url: string;
+  thumbnailUrl?: string;
+  storagePath?: string;
+  aspectRatio?: string;
+  createdAt: number;
+  isPromo?: boolean;
+}
+
+export interface UpdatePost {
+  id: string;
+  tag: string;
+  version: string;
+  date: string;
+  title: string;
+  summary: string;
+  body: string[];
+  author: string;
+  createdAt: number;
+}
+
+export interface FeatureItem {
+  id: string;
+  category:
+    | 'Combat'
+    | 'Maps and Environments'
+    | 'Weapons and Equipment'
+    | 'Multiplayer'
+    | 'Game Modes'
+    | 'Performance and Graphics';
+  title: string;
+  description: string;
+  specs: string[];
+  status: 'LIVE' | 'COMING SOON';
+}
+
+export interface SocialLink {
+  label: string;
+  url: string;
+}
+
+export interface SiteContent {
+  gameName: string;
+  tagline: string;
+  logoUrl: string;
+  heroImageUrl: string;
+  heroVideoUrl: string;
+  introLabel: string;
+  introTitle: string;
+  introBody: string;
+  aboutOverviewTitle: string;
+  aboutOverviewBody: string;
+  aboutConceptTitle: string;
+  aboutConceptBody: string;
+  aboutEnvironmentTitle: string;
+  aboutEnvironmentBody: string;
+  aboutModesTitle: string;
+  aboutModesBody: string;
+  aboutCombatTitle: string;
+  aboutCombatBody: string;
+  aboutPlatformsTitle: string;
+  aboutPlatformsBody: string;
+  features: FeatureItem[];
+  socialLinks: SocialLink[];
+  copyrightText: string;
+}
+
+export interface DownloadProgressState {
+  activeSlot: BuildSlot | null;
+  percent: number;
+  loadedBytes: number;
+  totalBytes: number;
+  statusText: string;
+  error: string | null;
+}
+
+export interface AdminAuthState {
+  checked: boolean;
+  isAdmin: boolean;
+  via: 'firebase' | 'local-session' | 'none';
+  localSessionToken: string | null;
+}

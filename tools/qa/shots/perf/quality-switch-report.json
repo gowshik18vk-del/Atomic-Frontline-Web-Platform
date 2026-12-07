@@ -1,0 +1,652 @@
+{
+  "stages": [
+    {
+      "label": "A: match before any change",
+      "stats": {
+        "frames": 437,
+        "fps": 54.6,
+        "avgMs": 18.32,
+        "p90": 32.5,
+        "worst": 34.3
+      },
+      "hot": [
+        {
+          "ms": 259,
+          "fn": "renderBufferDirect",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 202.1,
+          "fn": "Tt",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 200,
+          "fn": "upload",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 181.9,
+          "fn": "a",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 121.6,
+          "fn": "setValue",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 117.8,
+          "fn": "toArray",
+          "url": "three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 103.8,
+          "fn": "Xl",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 101.5,
+          "fn": "bufferSubData",
+          "url": "",
+          "line": 0
+        },
+        {
+          "ms": 97,
+          "fn": "Wl",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 89.1,
+          "fn": "bindVertexArray",
+          "url": "",
+          "line": 0
+        },
+        {
+          "ms": 85.9,
+          "fn": "texSubImage2D",
+          "url": "",
+          "line": 0
+        },
+        {
+          "ms": 81.5,
+          "fn": "xt",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 79,
+          "fn": "multiplyMatrices",
+          "url": "three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 78.5,
+          "fn": "setValue",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 75,
+          "fn": "h",
+          "url": "three-ViHhOPn_.js",
+          "line": 4169
+        },
+        {
+          "ms": 72.4,
+          "fn": "d",
+          "url": "three-ViHhOPn_.js",
+          "line": 3823
+        },
+        {
+          "ms": 60.6,
+          "fn": "wasm-function[476]",
+          "url": "00bc1dde",
+          "line": 1
+        },
+        {
+          "ms": 59.6,
+          "fn": "multiplyMatrices",
+          "url": "three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 51.7,
+          "fn": "Gl",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 49.8,
+          "fn": "uniform3f",
+          "url": "",
+          "line": 0
+        }
+      ],
+      "state": {
+        "quality": 1,
+        "upscaling": "balanced",
+        "adaptiveLevel": 0,
+        "qualityAuto": true,
+        "adaptiveQuality": true,
+        "dynamicRes": true,
+        "smAutoUpdate": false,
+        "smNeedsUpdate": false,
+        "shadowSize": 1024,
+        "programs": 148,
+        "drawCalls": 175,
+        "triangles": 361464,
+        "textures": 473,
+        "geometries": 437,
+        "internal": {
+          "w": 640,
+          "h": 400,
+          "scale": 0.5
+        },
+        "features": {
+          "ao": null,
+          "godRays": 20,
+          "shadow": 1024,
+          "unify": "full",
+          "viewDist": 2200,
+          "smaa": true
+        },
+        "bench": {}
+      }
+    },
+    {
+      "label": "B: match after switching to Low",
+      "stats": {
+        "frames": 480,
+        "fps": 48,
+        "avgMs": 20.85,
+        "p90": 16.8,
+        "worst": 1766.6
+      },
+      "hot": [
+        {
+          "ms": 1724.8,
+          "fn": "getProgramParameter",
+          "url": "",
+          "line": 0
+        },
+        {
+          "ms": 316.9,
+          "fn": "renderBufferDirect",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 205.4,
+          "fn": "upload",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 192.7,
+          "fn": "Tt",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 171.8,
+          "fn": "a",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 164.1,
+          "fn": "toArray",
+          "url": "three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 106.9,
+          "fn": "bufferSubData",
+          "url": "",
+          "line": 0
+        },
+        {
+          "ms": 103.3,
+          "fn": "h",
+          "url": "three-ViHhOPn_.js",
+          "line": 4169
+        },
+        {
+          "ms": 98.8,
+          "fn": "wasm-function[476]",
+          "url": "00bc1dde",
+          "line": 1
+        },
+        {
+          "ms": 98.2,
+          "fn": "bindVertexArray",
+          "url": "",
+          "line": 0
+        },
+        {
+          "ms": 85.7,
+          "fn": "multiplyMatrices",
+          "url": "three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 77.9,
+          "fn": "texSubImage2D",
+          "url": "",
+          "line": 0
+        },
+        {
+          "ms": 76.9,
+          "fn": "setValue",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 73.2,
+          "fn": "xt",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 72.9,
+          "fn": "setValue",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 68.2,
+          "fn": "Xl",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 66.6,
+          "fn": "updateMatrixWorld",
+          "url": "three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 63.9,
+          "fn": "Wl",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 63.5,
+          "fn": "d",
+          "url": "three-ViHhOPn_.js",
+          "line": 3823
+        },
+        {
+          "ms": 54.4,
+          "fn": "Gl",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        }
+      ],
+      "state": {
+        "quality": 0,
+        "upscaling": "performance",
+        "adaptiveLevel": 0,
+        "qualityAuto": true,
+        "adaptiveQuality": true,
+        "dynamicRes": true,
+        "smAutoUpdate": false,
+        "smNeedsUpdate": false,
+        "shadowSize": 512,
+        "programs": 201,
+        "drawCalls": 208,
+        "triangles": 411138,
+        "textures": 502,
+        "geometries": 484,
+        "internal": {
+          "w": 640,
+          "h": 400,
+          "scale": 0.5
+        },
+        "features": {
+          "ao": null,
+          "godRays": 0,
+          "shadow": 512,
+          "unify": "lite",
+          "viewDist": 1600,
+          "smaa": false
+        },
+        "bench": {}
+      }
+    },
+    {
+      "label": "C: Low, settled (10s later)",
+      "stats": {
+        "frames": 489,
+        "fps": 48.9,
+        "avgMs": 20.45,
+        "p90": 33.4,
+        "worst": 83.3
+      },
+      "hot": [
+        {
+          "ms": 392.8,
+          "fn": "renderBufferDirect",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 269.1,
+          "fn": "Tt",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 261.9,
+          "fn": "upload",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 247.7,
+          "fn": "toArray",
+          "url": "three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 213.8,
+          "fn": "a",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 137.2,
+          "fn": "h",
+          "url": "three-ViHhOPn_.js",
+          "line": 4169
+        },
+        {
+          "ms": 124.7,
+          "fn": "bindVertexArray",
+          "url": "",
+          "line": 0
+        },
+        {
+          "ms": 113.4,
+          "fn": "multiplyMatrices",
+          "url": "three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 107.7,
+          "fn": "setValue",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 104.8,
+          "fn": "bufferSubData",
+          "url": "",
+          "line": 0
+        },
+        {
+          "ms": 103.6,
+          "fn": "update",
+          "url": "index-B6X9Xpj1.js",
+          "line": 2238
+        },
+        {
+          "ms": 96.1,
+          "fn": "texSubImage2D",
+          "url": "",
+          "line": 0
+        },
+        {
+          "ms": 94.7,
+          "fn": "xt",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 94.1,
+          "fn": "Wl",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 92.7,
+          "fn": "wasm-function[476]",
+          "url": "00bc1dde",
+          "line": 1
+        },
+        {
+          "ms": 89.5,
+          "fn": "d",
+          "url": "three-ViHhOPn_.js",
+          "line": 3823
+        },
+        {
+          "ms": 89.5,
+          "fn": "Xl",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 77.4,
+          "fn": "setValue",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 75.5,
+          "fn": "p",
+          "url": "three-ViHhOPn_.js",
+          "line": 3823
+        },
+        {
+          "ms": 74,
+          "fn": "update",
+          "url": "index-B6X9Xpj1.js",
+          "line": 364
+        }
+      ],
+      "state": {
+        "quality": 0,
+        "upscaling": "performance",
+        "adaptiveLevel": 0,
+        "qualityAuto": true,
+        "adaptiveQuality": true,
+        "dynamicRes": true,
+        "smAutoUpdate": false,
+        "smNeedsUpdate": false,
+        "shadowSize": 512,
+        "programs": 203,
+        "drawCalls": 157,
+        "triangles": 332735,
+        "textures": 502,
+        "geometries": 486,
+        "internal": {
+          "w": 640,
+          "h": 400,
+          "scale": 0.5
+        },
+        "features": {
+          "ao": null,
+          "godRays": 0,
+          "shadow": 512,
+          "unify": "lite",
+          "viewDist": 1600,
+          "smaa": false
+        },
+        "bench": {}
+      }
+    },
+    {
+      "label": "D: match after restoring auto",
+      "stats": {
+        "frames": 373,
+        "fps": 37.2,
+        "avgMs": 26.85,
+        "p90": 33.5,
+        "worst": 66.8
+      },
+      "hot": [
+        {
+          "ms": 315.7,
+          "fn": "renderBufferDirect",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 205.7,
+          "fn": "upload",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 205.5,
+          "fn": "Tt",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 193.1,
+          "fn": "a",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 164.8,
+          "fn": "toArray",
+          "url": "three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 134.2,
+          "fn": "setValue",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 116.6,
+          "fn": "Xl",
+          "url": "three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 114.8,
+          "fn": "unmapRemovedColliders",
+          "url": "rapier-BR_-CEU_.js",
+          "line": 1
+        },
+        {
+          "ms": 109.2,
+          "fn": "update",
+          "url": "index-B6X9Xpj1.js",
+          "line": 2238
+        },
+        {
+          "ms": 103.2,
+          "fn": "wasm-to-js",
+          "url": "",
+          "line": 1
+        },
+        {
+          "ms": 97.9,
+          "fn": "wasm-function[1174]",
+          "url": "00bc1dde",
+          "line": 1
+        },
+        {
+          "ms": 97.7,
+          "fn": "texSubImage2D",
+          "url": "",
+          "line": 0
+        },
+        {
+          "ms": 95.9,
+          "fn": "wasm-to-js",
+          "url": "",
+          "line": 1
+        },
+        {
+          "ms": 94.3,
+          "fn": "bufferSubData",
+          "url": "",
+          "line": 0
+        },
+        {
+          "ms": 88.3,
+          "fn": "h",
+          "url": "three-ViHhOPn_.js",
+          "line": 4169
+        },
+        {
+          "ms": 88.2,
+          "fn": "xt",
+          "url": "three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 84,
+          "fn": "bindVertexArray",
+          "url": "",
+          "line": 0
+        },
+        {
+          "ms": 83.3,
+          "fn": "(anon)",
+          "url": "rapier-BR_-CEU_.js",
+          "line": 1
+        },
+        {
+          "ms": 79.7,
+          "fn": "multiplyMatrices",
+          "url": "three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 79.3,
+          "fn": "wasm-function[1210]",
+          "url": "00bc1dde",
+          "line": 1
+        }
+      ],
+      "state": {
+        "quality": 1,
+        "upscaling": "balanced",
+        "adaptiveLevel": 0,
+        "qualityAuto": true,
+        "adaptiveQuality": true,
+        "dynamicRes": true,
+        "smAutoUpdate": false,
+        "smNeedsUpdate": false,
+        "shadowSize": 1024,
+        "programs": 204,
+        "drawCalls": 195,
+        "triangles": 364145,
+        "textures": 510,
+        "geometries": 502,
+        "internal": {
+          "w": 640,
+          "h": 400,
+          "scale": 0.5
+        },
+        "features": {
+          "ao": null,
+          "godRays": 20,
+          "shadow": 1024,
+          "unify": "full",
+          "viewDist": 2200,
+          "smaa": true
+        },
+        "bench": {}
+      }
+    }
+  ]
+}

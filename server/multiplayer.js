@@ -1,9 +1,10 @@
 import 'dotenv/config';
 import { WebSocketServer } from 'ws';
-import { randomInt, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createReadStream, createWriteStream } from 'node:fs';
 import { createServer } from 'node:http';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname, resolve } from 'node:path';
 import { OAuth2Client } from 'google-auth-library';
 const PORT = Number(process.env.PORT || 8081);
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID;
@@ -196,8 +197,305 @@ async function saveProfiles() {
   await writeFile(tmp, JSON.stringify(profiles, null, 2), { encoding: 'utf8', mode: 0o600 });
   await rename(tmp, profilesPath);
 }
+const ADMIN_CODE_SALT = 'atomic-frontline-admin-v1:';
+const DEFAULT_ADMIN_CODE_HASH = 'b4e5359e6bc03c9587aaa3d100ba22d92664c1fde934e83df278a75cbbfa419b';
+const LOCAL_ADMIN_HMAC_SECRET = process.env.LOCAL_ADMIN_SECRET || randomBytes(32).toString('hex');
+const localBuildsMetaPath = resolve('data/local-builds.json');
+const OFFICIAL_BUILD_SLOTS = {
+  android: { dir: resolve('dist-android'), defaultFile: 'Atomic Frontline-1.0.0.apk', ext: '.apk', contentType: 'application/vnd.android.package-archive' },
+  'pc-installer': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline Setup 1.0.0.exe', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
+  'pc-portable': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline-1.0.0-Portable.exe', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
+};
+
+async function readLocalBuildsMeta() {
+  try {
+    return JSON.parse(await readFile(localBuildsMetaPath, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+async function writeLocalBuildsMeta(meta) {
+  await mkdir(dirname(localBuildsMetaPath), { recursive: true });
+  const tmp = `${localBuildsMetaPath}.tmp`;
+  await writeFile(tmp, JSON.stringify(meta, null, 2), 'utf8');
+  await rename(tmp, localBuildsMetaPath);
+}
+
+async function resolveOfficialBuildFile(slot) {
+  const spec = OFFICIAL_BUILD_SLOTS[slot];
+  if (!spec) return null;
+  const meta = await readLocalBuildsMeta();
+  const entry = meta[slot];
+  if (entry?.disabled) return null;
+  const fileName = entry?.fileName ? basename(entry.fileName) : spec.defaultFile;
+  if (extname(fileName).toLowerCase() !== spec.ext) return null;
+  const fullPath = resolve(spec.dir, fileName);
+  if (!fullPath.startsWith(spec.dir)) return null;
+  try {
+    const info = await stat(fullPath);
+    if (!info.isFile() || info.size <= 0) return null;
+    return {
+      slot,
+      fileName,
+      fullPath,
+      sizeBytes: info.size,
+      updatedAt: info.mtime.toISOString(),
+      version: entry?.version || '1.0.0',
+      contentType: spec.contentType,
+      downloadUrl: `/api/builds/download/${encodeURIComponent(slot)}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function verifiedFirebaseToken(idToken) {
+  if (!FIREBASE_API_KEY) throw Object.assign(new Error('Firebase Web API key is not configured.'), { status: 503 });
+  if (typeof idToken !== 'string' || idToken.length > 12_000) throw Object.assign(new Error('Invalid Firebase sign-in token.'), { status: 400 });
+  const idHost = process.env.FIREBASE_AUTH_EMULATOR_HOST
+    ? `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}/identitytoolkit.googleapis.com`
+    : 'https://identitytoolkit.googleapis.com';
+  const lookup = await fetch(`${idHost}/v1/accounts:lookup?key=${encodeURIComponent(FIREBASE_API_KEY)}`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken }),
+  });
+  const authData = await lookup.json();
+  const user = authData?.users?.[0];
+  if (!lookup.ok || !user?.localId) throw Object.assign(new Error('Sign-in expired. Please sign in again.'), { status: 401 });
+  return { uid: user.localId, email: user.email || '' };
+}
+
+function signHmacPayload(payloadObj, ttlMs) {
+  const exp = Date.now() + ttlMs;
+  const payload = Buffer.from(JSON.stringify({ ...payloadObj, exp })).toString('base64url');
+  const sig = createHmac('sha256', LOCAL_ADMIN_HMAC_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyHmacToken(rawToken) {
+  const raw = String(rawToken || '');
+  const parts = raw.split('.');
+  if (parts.length !== 2) return null;
+  const [payload, sig] = parts;
+  const expected = createHmac('sha256', LOCAL_ADMIN_HMAC_SECRET).update(payload).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data?.uid || !data?.exp || data.exp < Date.now()) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}
+
+function signLocalAdminToken(uid, email) {
+  return signHmacPayload({ uid, email, role: 'admin' }, 8 * 60 * 60 * 1000);
+}
+
+function verifyLocalAdminHeader(req) {
+  const data = verifyHmacToken(req.headers['x-admin-session']);
+  if (!data || data.role !== 'admin') return null;
+  return data;
+}
+
+function signDownloadTicket(uid, slot) {
+  return signHmacPayload({ uid, slot, role: 'download' }, 5 * 60 * 1000);
+}
+
+function signGameSessionToken(uid, email, sessionId) {
+  return signHmacPayload({ uid, email, sessionId, role: 'play' }, 60 * 60 * 1000);
+}
+
+async function requireAuthenticatedUser(req) {
+  const authHeader = String(req.headers.authorization || '');
+  const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  if (!idToken) throw Object.assign(new Error('Authentication required.'), { status: 401 });
+  return verifiedFirebaseToken(idToken);
+}
+
 export async function handleApi(req, res) {
-  const pathname = new URL(req.url, 'http://localhost').pathname;
+  const parsedUrl = new URL(req.url, 'http://localhost');
+  const pathname = parsedUrl.pathname;
+  if (req.method === 'GET' && pathname === '/api/builds/local') {
+    const slots = ['android', 'pc-installer', 'pc-portable'];
+    const result = {};
+    for (const s of slots) {
+      const resolved = await resolveOfficialBuildFile(s);
+      if (resolved) {
+        result[s] = {
+          slot: resolved.slot,
+          fileName: resolved.fileName,
+          sizeBytes: resolved.sizeBytes,
+          updatedAt: resolved.updatedAt,
+          version: resolved.version,
+          downloadUrl: resolved.downloadUrl,
+        };
+      }
+    }
+    return reply(res, 200, { builds: result });
+  }
+  if (req.method === 'POST' && pathname === '/api/game/session') {
+    try {
+      const user = await requireAuthenticatedUser(req);
+      const sessionId = randomUUID();
+      const sessionToken = signGameSessionToken(user.uid, user.email, sessionId);
+      return reply(res, 200, {
+        authorized: true,
+        uid: user.uid,
+        email: user.email,
+        sessionId,
+        sessionToken,
+        expiresAt: Date.now() + 60 * 60 * 1000,
+      });
+    } catch (err) {
+      return reply(res, err.status || 401, { error: err.message || 'Authentication required to start gameplay.' });
+    }
+  }
+  if (req.method === 'GET' && pathname === '/api/game/session/verify') {
+    const token = String(req.headers['x-game-session'] || parsedUrl.searchParams.get('session') || '');
+    const verified = verifyHmacToken(token);
+    if (!verified || verified.role !== 'play') {
+      return reply(res, 401, { authorized: false, error: 'Valid authenticated game session required.' });
+    }
+    return reply(res, 200, { authorized: true, uid: verified.uid, sessionId: verified.sessionId, expiresAt: verified.exp });
+  }
+  if (req.method === 'POST' && pathname === '/api/builds/ticket') {
+    try {
+      const user = await requireAuthenticatedUser(req);
+      const input = await bodyJson(req);
+      const slot = String(input?.slot || '').trim();
+      const resolved = await resolveOfficialBuildFile(slot);
+      if (!resolved) return reply(res, 404, { error: 'Requested build file is not available.' });
+      const ticket = signDownloadTicket(user.uid, slot);
+      return reply(res, 200, {
+        slot,
+        fileName: resolved.fileName,
+        sizeBytes: resolved.sizeBytes,
+        downloadUrl: `/api/builds/download/${encodeURIComponent(slot)}?ticket=${encodeURIComponent(ticket)}`,
+      });
+    } catch (err) {
+      return reply(res, err.status || 401, { error: err.message || 'Sign in required to download builds.' });
+    }
+  }
+  if ((req.method === 'GET' || req.method === 'HEAD') && pathname.startsWith('/api/builds/download/')) {
+    const slot = decodeURIComponent(pathname.slice('/api/builds/download/'.length));
+    const ticket = parsedUrl.searchParams.get('ticket');
+    const ticketData = ticket ? verifyHmacToken(ticket) : null;
+    if (!ticketData || ticketData.role !== 'download' || ticketData.slot !== slot) {
+      try {
+        await requireAuthenticatedUser(req);
+      } catch (err) {
+        return reply(res, err.status || 401, { error: 'Authentication required to download game builds.' });
+      }
+    }
+    const resolved = await resolveOfficialBuildFile(slot);
+    if (!resolved) return reply(res, 404, { error: 'Build file not available.' });
+    const rangeHeader = req.headers.range;
+    if (rangeHeader) {
+      const m = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+      if (m) {
+        const start = m[1] ? Number.parseInt(m[1], 10) : 0;
+        const end = m[2] ? Math.min(Number.parseInt(m[2], 10), resolved.sizeBytes - 1) : resolved.sizeBytes - 1;
+        if (!Number.isNaN(start) && !Number.isNaN(end) && start <= end && start < resolved.sizeBytes) {
+          res.writeHead(206, {
+            'content-type': resolved.contentType,
+            'content-range': `bytes ${start}-${end}/${resolved.sizeBytes}`,
+            'accept-ranges': 'bytes',
+            'content-length': String(end - start + 1),
+            'content-disposition': `attachment; filename="${resolved.fileName.replace(/"/g, '')}"`,
+            'cache-control': 'no-cache',
+          });
+          if (req.method === 'HEAD') return res.end();
+          createReadStream(resolved.fullPath, { start, end }).pipe(res);
+          return;
+        }
+      }
+    }
+    res.writeHead(200, {
+      'content-type': resolved.contentType,
+      'accept-ranges': 'bytes',
+      'content-length': String(resolved.sizeBytes),
+      'content-disposition': `attachment; filename="${resolved.fileName.replace(/"/g, '')}"`,
+      'cache-control': 'no-cache',
+    });
+    if (req.method === 'HEAD') return res.end();
+    createReadStream(resolved.fullPath).pipe(res);
+    return;
+  }
+  if (req.method === 'POST' && pathname === '/api/admin/verify-code') {
+    try {
+      const authHeader = String(req.headers.authorization || '');
+      const idToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const user = await verifiedFirebaseToken(idToken);
+      const input = await bodyJson(req);
+      const submitted = String(input?.code || '').trim();
+      if (!submitted || submitted.length > 64) return reply(res, 400, { error: 'Invalid admin access code.' });
+      const expectedHex = process.env.ADMIN_ACCESS_CODE
+        ? createHash('sha256').update(ADMIN_CODE_SALT + process.env.ADMIN_ACCESS_CODE).digest('hex')
+        : DEFAULT_ADMIN_CODE_HASH;
+      const expectedBuf = Buffer.from(expectedHex, 'hex');
+      const actualBuf = createHash('sha256').update(ADMIN_CODE_SALT + submitted).digest();
+      if (actualBuf.length !== expectedBuf.length || !timingSafeEqual(actualBuf, expectedBuf)) {
+        return reply(res, 403, { error: 'Invalid admin access code.' });
+      }
+      return reply(res, 200, {
+        authorized: true,
+        uid: user.uid,
+        sessionToken: signLocalAdminToken(user.uid, user.email),
+      });
+    } catch (err) {
+      return reply(res, err.status || 401, { error: err.message || 'Verification failed.' });
+    }
+  }
+  if (req.method === 'POST' && pathname.startsWith('/api/admin/upload-build/')) {
+    const adminSession = verifyLocalAdminHeader(req);
+    if (!adminSession) return reply(res, 403, { error: 'Administrator authorization required.' });
+    const slot = decodeURIComponent(pathname.slice('/api/admin/upload-build/'.length));
+    const spec = OFFICIAL_BUILD_SLOTS[slot];
+    if (!spec) return reply(res, 400, { error: 'Invalid build slot.' });
+    const rawName = String(req.headers['x-file-name'] || spec.defaultFile);
+    const safeName = basename(rawName).replace(/[^\w.\- ]+/g, '_');
+    if (extname(safeName).toLowerCase() !== spec.ext) return reply(res, 400, { error: `File must be ${spec.ext}` });
+    const version = String(req.headers['x-build-version'] || '1.0.0').slice(0, 32);
+    await mkdir(spec.dir, { recursive: true });
+    const dest = resolve(spec.dir, safeName);
+    const tmp = `${dest}.uploading-${Date.now()}`;
+    try {
+      await new Promise((ok, failWrite) => {
+        const ws = createWriteStream(tmp);
+        req.pipe(ws);
+        ws.on('finish', ok);
+        ws.on('error', failWrite);
+        req.on('error', failWrite);
+      });
+      await rename(tmp, dest);
+      const info = await stat(dest);
+      const meta = await readLocalBuildsMeta();
+      meta[slot] = { fileName: safeName, version, sizeBytes: info.size, disabled: false, updatedAt: new Date().toISOString() };
+      await writeLocalBuildsMeta(meta);
+      return reply(res, 200, {
+        slot,
+        fileName: safeName,
+        version,
+        sizeBytes: info.size,
+        downloadUrl: `/api/builds/download/${encodeURIComponent(slot)}`,
+      });
+    } catch (err) {
+      return reply(res, 500, { error: err.message || 'Build upload failed.' });
+    }
+  }
+  if (req.method === 'DELETE' && pathname.startsWith('/api/admin/build/')) {
+    const adminSession = verifyLocalAdminHeader(req);
+    if (!adminSession) return reply(res, 403, { error: 'Administrator authorization required.' });
+    const slot = decodeURIComponent(pathname.slice('/api/admin/build/'.length));
+    if (!OFFICIAL_BUILD_SLOTS[slot]) return reply(res, 400, { error: 'Invalid build slot.' });
+    const meta = await readLocalBuildsMeta();
+    meta[slot] = { ...(meta[slot] || {}), disabled: true };
+    await writeLocalBuildsMeta(meta);
+    return reply(res, 200, { slot, disabled: true });
+  }
   if (req.method === 'GET' && pathname === '/api/config') return reply(res, 200, { googleClientId: GOOGLE_CLIENT_ID || '' });
   if (req.method === 'GET' && pathname === '/api/players/search') {
     const q = (new URL(req.url, 'http://localhost').searchParams.get('q') || '').trim().toLowerCase();
@@ -818,6 +1116,10 @@ export function attachMultiplayer(server) {
         return;
       }
       if (m.type === 'quick-match' || m.type === 'random-match') {
+        const sessionData = m.sessionToken ? verifyHmacToken(m.sessionToken) : null;
+        if (!ws.userId && (!sessionData || sessionData.role !== 'play')) {
+          return send(ws, { type: 'error', message: 'Authentication required to start an online match session.' });
+        }
         const allowedModes = ['br', 'br-solo', 'br-duo', 'br-squad', 'strike', 'strike-squad', 'tdm', 'ffa', 'gungame', 'duel'];
         const mode = allowedModes.includes(m.mode) ? m.mode : 'tdm';
         const mapKey = m.mapKey || (mode.startsWith('br') ? 'ashfall' : 'dockyard');

@@ -9,6 +9,13 @@ service cloud.firestore {
       return value is string && value.matches('^[a-z0-9_]{3,16}$');
     }
 
+    function isAdmin() {
+      return signedIn() && (
+        ('admin' in request.auth.token && request.auth.token.admin == true) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
     match /nicknames/{nicknameLower} {
       // Nickname availability checks need a single-document read; no collection listing.
       allow get: if true;
@@ -129,6 +136,200 @@ service cloud.firestore {
 
     match /rooms/{roomCode} {
       allow read, write: if false;
+    }
+
+    // ===============================================================
+    // Atomic Frontline Official Website & Admin Dashboard
+    // ===============================================================
+    // Assumed Data Models:
+    // - admins/{uid}: server-managed { uid, email, grantedAt }
+    // - siteConfig/content: SiteContent fields (titles, bodies, URLs, features, socialLinks, copyrightText)
+    // - siteConfig/builds: { android?, pcInstaller?, pcPortable? } BuildArtifact maps
+    // - releases/{releaseId}: ReleaseRecord (slot, platformLabel, formatLabel, version, fileName, sizeBytes, sizeLabel, releaseDate, releaseNotes, downloadUrl?, storagePath?, createdAt)
+    // - updates/{updateId}: UpdatePost (tag, version, date, title, summary, body, author, createdAt)
+    // - gallery/{itemId}: GalleryItem (type, title, caption, category, url, thumbnailUrl?, storagePath?, aspectRatio?, createdAt, isPromo?)
+
+    function isValidStringMapField(m, key, maxLen) {
+      return !(key in m) || (m[key] is string && m[key].size() <= maxLen);
+    }
+
+    function isValidBuildArtifact(b) {
+      return b is map
+        && b.keys().hasAll([
+          'slot', 'available', 'comingSoon', 'fileName', 'version',
+          'sizeBytes', 'sizeLabel', 'releaseDate', 'minRequirement',
+          'systemRequirements', 'releaseNotes', 'downloadUrl', 'source'
+        ])
+        && b.keys().hasOnly([
+          'slot', 'available', 'comingSoon', 'fileName', 'version',
+          'sizeBytes', 'sizeLabel', 'releaseDate', 'minRequirement',
+          'systemRequirements', 'releaseNotes', 'downloadUrl', 'storagePath', 'source', 'updatedAt'
+        ])
+        && b.slot in ['android', 'pc-installer', 'pc-portable']
+        && b.available is bool
+        && b.comingSoon is bool
+        && b.fileName is string && b.fileName.size() <= 255
+        && b.version is string && b.version.size() <= 64
+        && b.sizeBytes is number && b.sizeBytes >= 0
+        && b.sizeLabel is string && b.sizeLabel.size() <= 64
+        && b.releaseDate is string && b.releaseDate.size() <= 64
+        && b.minRequirement is string && b.minRequirement.size() <= 256
+        && b.systemRequirements is map
+        && b.systemRequirements.keys().hasOnly(['minimum', 'recommended'])
+        && (!('minimum' in b.systemRequirements) || (b.systemRequirements.minimum is list && b.systemRequirements.minimum.size() <= 20))
+        && (!('recommended' in b.systemRequirements) || (b.systemRequirements.recommended is list && b.systemRequirements.recommended.size() <= 20))
+        && b.releaseNotes is list && b.releaseNotes.size() <= 50
+        && b.downloadUrl is string && b.downloadUrl.size() <= 2048
+        && b.source in ['firebase', 'local', 'none']
+        && (!('storagePath' in b) || (b.storagePath is string && b.storagePath.size() <= 512))
+        && (!('updatedAt' in b) || (b.updatedAt is string && b.updatedAt.size() <= 64));
+    }
+
+    function isValidBuildsConfig(data) {
+      return data is map
+        && data.keys().hasOnly(['android', 'pcInstaller', 'pcPortable'])
+        && (!('android' in data) || isValidBuildArtifact(data.android))
+        && (!('pcInstaller' in data) || isValidBuildArtifact(data.pcInstaller))
+        && (!('pcPortable' in data) || isValidBuildArtifact(data.pcPortable));
+    }
+
+    function isValidSiteContent(data) {
+      return data is map
+        && data.keys().hasOnly([
+          'gameName', 'tagline', 'logoUrl', 'heroImageUrl', 'heroVideoUrl',
+          'introLabel', 'introTitle', 'introBody',
+          'aboutOverviewTitle', 'aboutOverviewBody',
+          'aboutConceptTitle', 'aboutConceptBody',
+          'aboutEnvironmentTitle', 'aboutEnvironmentBody',
+          'aboutModesTitle', 'aboutModesBody',
+          'aboutCombatTitle', 'aboutCombatBody',
+          'aboutPlatformsTitle', 'aboutPlatformsBody',
+          'features', 'socialLinks', 'copyrightText'
+        ])
+        && isValidStringMapField(data, 'gameName', 120)
+        && isValidStringMapField(data, 'tagline', 300)
+        && isValidStringMapField(data, 'logoUrl', 2048)
+        && isValidStringMapField(data, 'heroImageUrl', 2048)
+        && isValidStringMapField(data, 'heroVideoUrl', 2048)
+        && isValidStringMapField(data, 'introLabel', 300)
+        && isValidStringMapField(data, 'introTitle', 300)
+        && isValidStringMapField(data, 'introBody', 5000)
+        && isValidStringMapField(data, 'aboutOverviewTitle', 300)
+        && isValidStringMapField(data, 'aboutOverviewBody', 5000)
+        && isValidStringMapField(data, 'aboutConceptTitle', 300)
+        && isValidStringMapField(data, 'aboutConceptBody', 5000)
+        && isValidStringMapField(data, 'aboutEnvironmentTitle', 300)
+        && isValidStringMapField(data, 'aboutEnvironmentBody', 5000)
+        && isValidStringMapField(data, 'aboutModesTitle', 300)
+        && isValidStringMapField(data, 'aboutModesBody', 5000)
+        && isValidStringMapField(data, 'aboutCombatTitle', 300)
+        && isValidStringMapField(data, 'aboutCombatBody', 5000)
+        && isValidStringMapField(data, 'aboutPlatformsTitle', 300)
+        && isValidStringMapField(data, 'aboutPlatformsBody', 5000)
+        && isValidStringMapField(data, 'copyrightText', 300)
+        && (!('features' in data) || (data.features is list && data.features.size() <= 50))
+        && (!('socialLinks' in data) || (data.socialLinks is list && data.socialLinks.size() <= 20));
+    }
+
+    function isValidRelease(data) {
+      return data is map
+        && data.keys().hasAll([
+          'slot', 'platformLabel', 'formatLabel', 'version', 'fileName',
+          'sizeBytes', 'sizeLabel', 'releaseDate', 'releaseNotes', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'slot', 'platformLabel', 'formatLabel', 'version', 'fileName',
+          'sizeBytes', 'sizeLabel', 'releaseDate', 'releaseNotes',
+          'downloadUrl', 'storagePath', 'createdAt'
+        ])
+        && data.slot in ['android', 'pc-installer', 'pc-portable']
+        && data.platformLabel is string && data.platformLabel.size() >= 1 && data.platformLabel.size() <= 100
+        && data.formatLabel in ['.apk', '.exe']
+        && data.version is string && data.version.size() >= 1 && data.version.size() <= 64
+        && data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255
+        && data.sizeBytes is number && data.sizeBytes >= 0
+        && data.sizeLabel is string && data.sizeLabel.size() >= 1 && data.sizeLabel.size() <= 64
+        && data.releaseDate is string && data.releaseDate.size() >= 1 && data.releaseDate.size() <= 64
+        && data.releaseNotes is list && data.releaseNotes.size() <= 50
+        && (!('downloadUrl' in data) || (data.downloadUrl is string && data.downloadUrl.size() <= 2048))
+        && (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 512))
+        && data.createdAt is number && data.createdAt > 0;
+    }
+
+    function isValidUpdatePost(data) {
+      return data is map
+        && data.keys().hasAll(['tag', 'version', 'date', 'title', 'summary', 'body', 'author', 'createdAt'])
+        && data.keys().hasOnly(['tag', 'version', 'date', 'title', 'summary', 'body', 'author', 'createdAt'])
+        && data.tag is string && data.tag.size() >= 1 && data.tag.size() <= 40
+        && data.version is string && data.version.size() <= 64
+        && data.date is string && data.date.size() >= 1 && data.date.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.summary is string && data.summary.size() <= 1000
+        && data.body is list && data.body.size() <= 100
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 100
+        && data.createdAt is number && data.createdAt > 0;
+    }
+
+    function isValidGalleryItem(data) {
+      return data is map
+        && data.keys().hasAll(['type', 'title', 'caption', 'category', 'url', 'createdAt'])
+        && data.keys().hasOnly([
+          'type', 'title', 'caption', 'category', 'url',
+          'thumbnailUrl', 'storagePath', 'aspectRatio', 'createdAt', 'isPromo'
+        ])
+        && data.type in ['screenshot', 'video']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.caption is string && data.caption.size() <= 1000
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 80
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 2048
+        && (!('thumbnailUrl' in data) || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 2048))
+        && (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 512))
+        && (!('aspectRatio' in data) || (data.aspectRatio is string && data.aspectRatio.size() <= 20))
+        && data.createdAt is number && data.createdAt > 0
+        && (!('isPromo' in data) || data.isPromo is bool);
+    }
+
+    match /admins/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    match /siteConfig/{docId} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && docId in ['content', 'builds']
+        && (
+          (docId == 'content' && isValidSiteContent(request.resource.data)) ||
+          (docId == 'builds' && isValidBuildsConfig(request.resource.data))
+        );
+      allow delete: if isAdmin();
+    }
+
+    match /releases/{releaseId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidRelease(request.resource.data);
+      allow update: if isAdmin()
+        && isValidRelease(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /updates/{updateId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidUpdatePost(request.resource.data);
+      allow update: if isAdmin()
+        && isValidUpdatePost(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    match /gallery/{itemId} {
+      allow read: if true;
+      allow create: if isAdmin() && isValidGalleryItem(request.resource.data);
+      allow update: if isAdmin()
+        && isValidGalleryItem(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
     }
   }
 }

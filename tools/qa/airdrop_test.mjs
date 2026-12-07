@@ -10,7 +10,7 @@
 // Run: node tools/qa/airdrop_test.mjs [url]   (needs a preview server; defaults to :5173)
 import { chromium } from 'playwright';
 
-const URL = process.argv[2] || 'http://127.0.0.1:5173/';
+const URL = process.argv[2] || 'http://127.0.0.1:5173/play.html';
 // On Windows use the system Chrome; elsewhere (CI) fall back to Playwright's bundled Chromium.
 const CHROME = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
   || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : undefined);

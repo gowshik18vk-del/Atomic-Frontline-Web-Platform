@@ -18,9 +18,9 @@
     "adaptiveLevel": 0,
     "pixelRatio": 1,
     "internal": {
-      "w": 720,
-      "h": 450,
-      "scale": 0.563
+      "w": 789,
+      "h": 493,
+      "scale": 0.616
     },
     "output": {
       "w": 1280,
@@ -34,25 +34,25 @@
       "smaa": true,
       "viewDist": 2200
     },
-    "drawCalls": 137,
-    "triangles": 215455,
+    "drawCalls": 136,
+    "triangles": 203475,
     "geometries": 433,
     "textures": 458,
     "programs": 146,
-    "jsHeapMB": 260.4
+    "jsHeapMB": 213.1
   },
   "stages": [
     {
       "label": "lobby-default",
       "stats": {
-        "frames": 542,
-        "fpsAvg": 60.2,
-        "frameAvgMs": 16.61,
+        "frames": 532,
+        "fpsAvg": 59,
+        "frameAvgMs": 16.95,
         "p50": 16.7,
         "p90": 16.8,
-        "p99": 17.2,
-        "worst": 17.8,
-        "over33ms": 0,
+        "p99": 33.3,
+        "worst": 33.6,
+        "over33ms": 6,
         "over50ms": 0,
         "over100ms": 0,
         "longTasks": [],
@@ -65,39 +65,9 @@
         "adaptiveLevel": 0,
         "pixelRatio": 1,
         "internal": {
-          "w": 720,
-          "h": 450,
-          "scale": 0.563
-        },
-        "output": {
-          "w": 1280,
-          "h": 800,
-          "pixelRatio": 1
-        },
-        "features": {
-          "ao": null,
-          "godRays": 20,
-          "shadow": 1024,
-          "smaa": true,
-          "viewDist": 2200
-        },
-        "drawCalls": 137,
-        "triangles": 215457,
-        "geometries": 433,
-        "textures": 458,
-        "programs": 146,
-        "jsHeapMB": 260.4
-      },
-      "after": {
-        "quality": 1,
-        "upscaling": "balanced",
-        "renderScale": 1,
-        "adaptiveLevel": 0,
-        "pixelRatio": 1,
-        "internal": {
-          "w": 726,
-          "h": 454,
-          "scale": 0.567
+          "w": 789,
+          "h": 493,
+          "scale": 0.616
         },
         "output": {
           "w": 1280,
@@ -112,176 +82,206 @@
           "viewDist": 2200
         },
         "drawCalls": 136,
-        "triangles": 215533,
+        "triangles": 203483,
         "geometries": 433,
         "textures": 458,
         "programs": 146,
-        "jsHeapMB": 248
+        "jsHeapMB": 213.1
+      },
+      "after": {
+        "quality": 1,
+        "upscaling": "balanced",
+        "renderScale": 1,
+        "adaptiveLevel": 0,
+        "pixelRatio": 1,
+        "internal": {
+          "w": 660,
+          "h": 413,
+          "scale": 0.516
+        },
+        "output": {
+          "w": 1280,
+          "h": 800,
+          "pixelRatio": 1
+        },
+        "features": {
+          "ao": null,
+          "godRays": 20,
+          "shadow": 1024,
+          "smaa": true,
+          "viewDist": 2200
+        },
+        "drawCalls": 140,
+        "triangles": 203889,
+        "geometries": 435,
+        "textures": 458,
+        "programs": 146,
+        "jsHeapMB": 216.9
       },
       "hot": [
         {
-          "ms": 221.6,
-          "fn": "WebGLRenderer.renderBufferDirect",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 51786
+          "ms": 281,
+          "fn": "renderBufferDirect",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4220
         },
         {
-          "ms": 187.7,
-          "fn": "setProgram",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 52328
+          "ms": 270.1,
+          "fn": "Tt",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4220
         },
         {
-          "ms": 172.6,
+          "ms": 220.2,
           "fn": "upload",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 45414
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4118
         },
         {
-          "ms": 127.9,
-          "fn": "toArray",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 4903
-        },
-        {
-          "ms": 125.9,
-          "fn": "refreshUniformsCommon",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 50083
-        },
-        {
-          "ms": 116.3,
+          "ms": 168.9,
           "fn": "bufferSubData",
           "file": "",
           "line": 0
         },
         {
-          "ms": 97.5,
+          "ms": 136.6,
+          "fn": "toArray",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 132.4,
+          "fn": "updateMatrixWorld",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 128.6,
+          "fn": "a",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 106.1,
+          "fn": "updateMatrixWorld",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 103,
           "fn": "bindVertexArray",
           "file": "",
           "line": 0
         },
         {
-          "ms": 82.9,
+          "ms": 96.2,
+          "fn": "updateMatrixWorld",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 95.8,
           "fn": "update",
-          "file": "src/world/ambience/AmbParticles.js",
-          "line": 148
+          "file": "http://127.0.0.1:5173/assets/index-CjY0H_d5.js",
+          "line": 1852
         },
         {
-          "ms": 81.6,
-          "fn": "renderObject",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 52210
+          "ms": 93.6,
+          "fn": "gt",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4220
         },
         {
-          "ms": 78.6,
+          "ms": 86.8,
+          "fn": "h",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4169
+        },
+        {
+          "ms": 83.7,
           "fn": "setValue",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 45406
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4118
         },
         {
-          "ms": 76.8,
-          "fn": "setValue",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 45357
+          "ms": 80.6,
+          "fn": "Wl",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4118
         },
         {
-          "ms": 76,
-          "fn": "getParameters",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 46085
-        },
-        {
-          "ms": 75.1,
-          "fn": "flatten",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 44882
-        },
-        {
-          "ms": 71.4,
-          "fn": "projectObject",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 52080
-        },
-        {
-          "ms": 69.7,
-          "fn": "setValueV3f",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 44937
-        },
-        {
-          "ms": 69.7,
-          "fn": "getBindingState",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 42912
-        },
-        {
-          "ms": 66.2,
-          "fn": "updateMatrixWorld",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 10046
-        },
-        {
-          "ms": 65.4,
-          "fn": "updateMatrixWorld",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 10046
-        },
-        {
-          "ms": 62.1,
-          "fn": "getProgram",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 52227
-        },
-        {
-          "ms": 57.1,
-          "fn": "updateMatrixWorld",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 10046
-        },
-        {
-          "ms": 56.9,
-          "fn": "bindTexture",
+          "ms": 80.3,
+          "fn": "texSubImage2D",
           "file": "",
           "line": 0
         },
         {
-          "ms": 55.1,
-          "fn": "setup",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 42887
+          "ms": 72.9,
+          "fn": "multiplyMatrices",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 1
         },
         {
-          "ms": 49.8,
-          "fn": "needsUpdate",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 42958
+          "ms": 71.5,
+          "fn": "Xl",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4118
         },
         {
-          "ms": 46,
+          "ms": 68.4,
+          "fn": "xt",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 66.7,
+          "fn": "p",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 3823
+        },
+        {
+          "ms": 64.6,
+          "fn": "multiplyMatrices",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 62,
+          "fn": "updateMatrixWorld",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 60.5,
           "fn": "update",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 44378
+          "file": "http://127.0.0.1:5173/assets/index-CjY0H_d5.js",
+          "line": 2238
         },
         {
-          "ms": 44.6,
-          "fn": "refreshTransformUniform",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 50037
+          "ms": 58.7,
+          "fn": "yt",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 57.3,
+          "fn": "n",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4220
         }
       ]
     },
     {
       "label": "match-default",
       "stats": {
-        "frames": 488,
-        "fpsAvg": 54.2,
-        "frameAvgMs": 18.45,
+        "frames": 456,
+        "fpsAvg": 50.6,
+        "frameAvgMs": 19.75,
         "p50": 16.7,
-        "p90": 33.2,
-        "p99": 33.4,
-        "worst": 33.6,
-        "over33ms": 35,
+        "p90": 33.3,
+        "p99": 33.5,
+        "worst": 50,
+        "over33ms": 57,
         "over50ms": 0,
         "over100ms": 0,
         "longTasks": [],
@@ -310,12 +310,12 @@
           "smaa": true,
           "viewDist": 2200
         },
-        "drawCalls": 179,
-        "triangles": 361140,
-        "geometries": 445,
-        "textures": 470,
-        "programs": 147,
-        "jsHeapMB": 281.4
+        "drawCalls": 135,
+        "triangles": 244939,
+        "geometries": 495,
+        "textures": 514,
+        "programs": 148,
+        "jsHeapMB": 224.6
       },
       "after": {
         "quality": 1,
@@ -340,183 +340,192 @@
           "smaa": true,
           "viewDist": 2200
         },
-        "drawCalls": 174,
-        "triangles": 353472,
-        "geometries": 447,
-        "textures": 470,
-        "programs": 147,
-        "jsHeapMB": 267.1
+        "drawCalls": 190,
+        "triangles": 328139,
+        "geometries": 494,
+        "textures": 514,
+        "programs": 148,
+        "jsHeapMB": 225.2
       },
       "hot": [
         {
-          "ms": 307.2,
-          "fn": "WebGLRenderer.renderBufferDirect",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 51786
+          "ms": 283.8,
+          "fn": "renderBufferDirect",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4220
         },
         {
-          "ms": 224.5,
-          "fn": "setProgram",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 52328
-        },
-        {
-          "ms": 188.8,
+          "ms": 200.9,
           "fn": "upload",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 45414
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4118
         },
         {
-          "ms": 180.8,
+          "ms": 184.5,
+          "fn": "Tt",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 159.9,
           "fn": "toArray",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 4903
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 1
         },
         {
-          "ms": 131.1,
-          "fn": "refreshUniformsCommon",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 50083
-        },
-        {
-          "ms": 106.8,
+          "ms": 149.9,
           "fn": "bufferSubData",
           "file": "",
           "line": 0
         },
         {
-          "ms": 97.2,
-          "fn": "setValue",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 45406
+          "ms": 111,
+          "fn": "a",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4220
         },
         {
-          "ms": 96.9,
-          "fn": "setValue",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 45357
+          "ms": 108.1,
+          "fn": "update",
+          "file": "http://127.0.0.1:5173/assets/index-CjY0H_d5.js",
+          "line": 2238
         },
         {
-          "ms": 90,
-          "fn": "texSubImage2D",
-          "file": "",
-          "line": 0
+          "ms": 107.2,
+          "fn": "multiplyMatrices",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 1
         },
         {
-          "ms": 86.6,
-          "fn": "getParameters",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 46085
-        },
-        {
-          "ms": 85.8,
-          "fn": "bindVertexArray",
-          "file": "",
-          "line": 0
-        },
-        {
-          "ms": 80.1,
-          "fn": "updateMatrixWorld",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 10046
-        },
-        {
-          "ms": 77.1,
-          "fn": "renderObject",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 52210
-        },
-        {
-          "ms": 76.9,
-          "fn": "getProgram",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 52227
-        },
-        {
-          "ms": 71.7,
+          "ms": 93.1,
           "fn": "wasm-function[476]",
           "file": "wasm://wasm/00bc1dde",
           "line": 1
         },
         {
-          "ms": 68.3,
-          "fn": "update",
-          "file": "src/game/Game.js",
-          "line": 1064
-        },
-        {
-          "ms": 66.1,
-          "fn": "update",
-          "file": "src/game/bots/Bot.js",
-          "line": 362
-        },
-        {
-          "ms": 65.3,
+          "ms": 90.5,
           "fn": "updateMatrixWorld",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 10046
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 1
         },
         {
-          "ms": 61.9,
-          "fn": "getBindingState",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 42912
+          "ms": 88.3,
+          "fn": "bindVertexArray",
+          "file": "",
+          "line": 0
         },
         {
-          "ms": 61.5,
-          "fn": "needsUpdate",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 42958
-        },
-        {
-          "ms": 58.6,
-          "fn": "setValueV3f",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 44937
-        },
-        {
-          "ms": 56.7,
-          "fn": "flatten",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 44882
-        },
-        {
-          "ms": 53.5,
-          "fn": "arraysEqual",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 44900
-        },
-        {
-          "ms": 52.5,
+          "ms": 85.7,
           "fn": "update",
-          "file": "src/ui/HUD.js",
-          "line": 565
+          "file": "http://127.0.0.1:5173/assets/index-CjY0H_d5.js",
+          "line": 364
         },
         {
-          "ms": 51.7,
-          "fn": "projectObject",
-          "file": "http://127.0.0.1:5173/node_modules/.vite/deps/three.module-Bj7iJlUn.js",
-          "line": 52080
+          "ms": 82.7,
+          "fn": "setValue",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 82.5,
+          "fn": "updateMatrixWorld",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 80.2,
+          "fn": "updateMatrixWorld",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 1
+        },
+        {
+          "ms": 76.1,
+          "fn": "update",
+          "file": "http://127.0.0.1:5173/assets/index-CjY0H_d5.js",
+          "line": 1852
+        },
+        {
+          "ms": 69.7,
+          "fn": "save",
+          "file": "",
+          "line": 0
+        },
+        {
+          "ms": 67,
+          "fn": "xt",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 66.9,
+          "fn": "h",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4169
+        },
+        {
+          "ms": 64.6,
+          "fn": "Wl",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 64.3,
+          "fn": "Xl",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 63,
+          "fn": "setValue",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4118
+        },
+        {
+          "ms": 60.6,
+          "fn": "bt",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 4220
+        },
+        {
+          "ms": 59.5,
+          "fn": "texSubImage2D",
+          "file": "",
+          "line": 0
+        },
+        {
+          "ms": 58.7,
+          "fn": "updateMatrixWorld",
+          "file": "http://127.0.0.1:5173/assets/three-ViHhOPn_.js",
+          "line": 1
         }
       ]
     },
     {
       "label": "match-low",
       "stats": {
-        "frames": 462,
-        "fpsAvg": 34.2,
-        "frameAvgMs": 29.23,
-        "p50": 16.7,
-        "p90": 33.3,
-        "p99": 33.6,
-        "worst": 4700.1,
-        "over33ms": 49,
-        "over50ms": 1,
-        "over100ms": 1,
+        "frames": 115,
+        "fpsAvg": 9.2,
+        "frameAvgMs": 109.22,
+        "p50": 49.9,
+        "p90": 50.1,
+        "p99": 116.6,
+        "worst": 7599.9,
+        "over33ms": 95,
+        "over50ms": 22,
+        "over100ms": 2,
         "longTasks": [
-          4695
+          121,
+          77,
+          73,
+          61,
+          58,
+          58,
+          56,
+          56,
+          52,
+          52
         ],
-        "longTaskTotalMs": 4695
+        "longTaskTotalMs": 916
       },
       "before": {
         "quality": 0,
@@ -541,12 +550,12 @@
           "smaa": false,
           "viewDist": 1600
         },
-        "drawCalls": 163,
-        "triangles": 353469,
-        "geometries": 447,
-        "textures": 468,
+        "drawCalls": 181,
+        "triangles": 328162,
+        "geometries": 494,
+        "textures": 512,
         "programs": 179,
-        "jsHeapMB": 262.3
+        "jsHeapMB": 229.4
       },
       "after": {
         "quality": 0,
@@ -571,62 +580,43 @@
           "smaa": false,
           "viewDist": 1600
         },
-        "drawCalls": 161,
-        "triangles": 350098,
-        "geometries": 452,
-        "textures": 475,
-        "programs": 193,
-        "jsHeapMB": 282.5
+        "drawCalls": 198,
+        "triangles": 364113,
+        "geometries": 497,
+        "textures": 518,
+        "programs": 192,
+        "jsHeapMB": 241.8
       },
       "hot": null
     },
     {
       "label": "match-auto",
       "stats": {
-        "frames": 419,
-        "fpsAvg": 46.5,
-        "frameAvgMs": 21.5,
-        "p50": 16.7,
-        "p90": 33.3,
-        "p99": 33.5,
-        "worst": 38.5,
-        "over33ms": 73,
-        "over50ms": 0,
-        "over100ms": 0,
-        "longTasks": [],
-        "longTaskTotalMs": 0
+        "frames": 81,
+        "fpsAvg": 8.7,
+        "frameAvgMs": 114.75,
+        "p50": 50,
+        "p90": 250,
+        "p99": 1383.5,
+        "worst": 1383.5,
+        "over33ms": 66,
+        "over50ms": 29,
+        "over100ms": 16,
+        "longTasks": [
+          651,
+          558,
+          553,
+          479,
+          446,
+          400,
+          377,
+          345,
+          309,
+          255
+        ],
+        "longTaskTotalMs": 6386
       },
       "before": {
-        "quality": 1,
-        "upscaling": "balanced",
-        "renderScale": 1,
-        "adaptiveLevel": 0,
-        "pixelRatio": 1,
-        "internal": {
-          "w": 720,
-          "h": 450,
-          "scale": 0.563
-        },
-        "output": {
-          "w": 1280,
-          "h": 800,
-          "pixelRatio": 1
-        },
-        "features": {
-          "ao": null,
-          "godRays": 20,
-          "shadow": 1024,
-          "smaa": true,
-          "viewDist": 2200
-        },
-        "drawCalls": 168,
-        "triangles": 343723,
-        "geometries": 454,
-        "textures": 477,
-        "programs": 193,
-        "jsHeapMB": 271.1
-      },
-      "after": {
         "quality": 1,
         "upscaling": "balanced",
         "renderScale": 1,
@@ -649,12 +639,42 @@
           "smaa": true,
           "viewDist": 2200
         },
-        "drawCalls": 152,
-        "triangles": 293479,
-        "geometries": 453,
-        "textures": 478,
-        "programs": 193,
-        "jsHeapMB": 261.9
+        "drawCalls": 212,
+        "triangles": 364138,
+        "geometries": 497,
+        "textures": 520,
+        "programs": 192,
+        "jsHeapMB": 228.2
+      },
+      "after": {
+        "quality": 1,
+        "upscaling": "balanced",
+        "renderScale": 1,
+        "adaptiveLevel": 1,
+        "pixelRatio": 1,
+        "internal": {
+          "w": 640,
+          "h": 400,
+          "scale": 0.5
+        },
+        "output": {
+          "w": 1280,
+          "h": 800,
+          "pixelRatio": 1
+        },
+        "features": {
+          "ao": null,
+          "godRays": 20,
+          "shadow": 1024,
+          "smaa": true,
+          "viewDist": 2200
+        },
+        "drawCalls": 156,
+        "triangles": 282544,
+        "geometries": 497,
+        "textures": 520,
+        "programs": 192,
+        "jsHeapMB": 237.3
       },
       "hot": null
     }
@@ -667,18 +687,20 @@
       "upscaling": "balanced"
     },
     "stalls": [
-      "[longtask] 209ms @0.3s",
-      "[longtask] 240ms @3.0s",
-      "[longtask] 361ms @4.5s",
-      "[longtask] 10674ms @17.0s",
-      "[longtask] 212ms @17.2s",
-      "[longtask] 300ms @17.7s",
-      "[longtask] 3857ms @21.8s",
-      "[longtask] 1591ms @24.2s",
-      "[longtask] 168ms @25.1s",
-      "[longtask] 9103ms @39.4s",
+      "[longtask] 218ms @0.5s",
+      "[longtask] 1037ms @1.6s",
+      "[longtask] 341ms @5.1s",
+      "[longtask] 10152ms @15.9s",
+      "[longtask] 182ms @16.1s",
+      "[longtask] 270ms @16.5s",
+      "[longtask] 3343ms @19.9s",
+      "[longtask] 1354ms @22.4s",
+      "[longtask] 173ms @22.7s",
+      "[longtask] 176ms @22.9s",
+      "[longtask] 223ms @23.5s",
+      "[longtask] 11061ms @40.0s",
       "[longtask] MATCH START requested",
-      "[longtask] 388ms @53.2s"
+      "[longtask] 570ms @54.1s"
     ]
   }
 }

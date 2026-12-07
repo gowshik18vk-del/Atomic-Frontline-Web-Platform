@@ -11,6 +11,8 @@ import { TouchControls } from './ui/TouchControls.js';
 import { HudEditor } from './ui/HudEditor.js';
 import { HudLayoutService } from './services/hudLayoutService.js';
 import { detectDevice } from './core/Device.js';
+import { auth, firebaseApp, firebaseConfigured, prepareAuth, watchAuth } from './auth/firebase.js';
+import { getFunctions, httpsCallable } from 'firebase/functions';
 import pkg from '../package.json';
 
 const settings = loadSettings();
@@ -65,9 +67,99 @@ function showDeviceSelection() {
   });
 }
 
-// Run device selection BEFORE any game initialization
-showDeviceSelection().then((userChoice) => {
-  bootGame(userChoice);
+function isNativeGameShell() {
+  return !!(
+    window.atomicDesktop?.isDesktop ||
+    (window.Capacitor?.isNativePlatform?.() && window.Capacitor?.getPlatform?.() === 'android')
+  );
+}
+
+async function verifyBrowserPlayAuth() {
+  if (isNativeGameShell()) return true;
+  if (!firebaseConfigured || !auth) {
+    window.location.replace(`/?auth=required&next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+    return false;
+  }
+
+  await prepareAuth();
+  const user = auth.currentUser || (await new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) { settled = true; unsub(); resolve(auth.currentUser || null); }
+    }, 3000);
+    const unsub = watchAuth((u) => {
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        unsub();
+        resolve(u || null);
+      }
+    });
+  }));
+
+  if (!user) {
+    window.location.replace(`/?auth=required&next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+    return false;
+  }
+
+  // Verify session server-side via local/relay API or Firebase Cloud Function
+  const getSessionFromNode = async (forceRefresh = false) => {
+    const idToken = await user.getIdToken(forceRefresh);
+    const res = await fetch('/api/game/session', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${idToken}` },
+    });
+    const ct = res.headers.get('content-type') || '';
+    if (!ct.includes('application/json')) return { unavailable: true };
+    if (res.status === 401 && !forceRefresh) return getSessionFromNode(true);
+    if (!res.ok) return { rejected: true };
+    const data = await res.json();
+    return { ok: !!data?.authorized, sessionToken: data?.sessionToken || '' };
+  };
+
+  try {
+    const nodeSession = await getSessionFromNode(false);
+    if (nodeSession.rejected) {
+      window.location.replace(`/?auth=required&next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+      return false;
+    }
+    if (nodeSession.ok) {
+      window.__afPlaySessionToken = nodeSession.sessionToken;
+      return true;
+    }
+    if (nodeSession.unavailable && firebaseApp) {
+      try {
+        const fns = getFunctions(firebaseApp, import.meta.env.VITE_FIREBASE_FUNCTIONS_REGION || 'us-central1');
+        const createPlaySession = httpsCallable(fns, 'createPlaySession');
+        const cloudRes = await createPlaySession({});
+        if (!cloudRes?.data?.authorized) {
+          window.location.replace(`/?auth=required&next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+          return false;
+        }
+        window.__afPlaySessionToken = cloudRes.data.sessionId || '';
+      } catch (err) {
+        if (err?.code === 'functions/unauthenticated' || err?.code === 'unauthenticated') {
+          window.location.replace(`/?auth=required&next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+          return false;
+        }
+        // If Firebase Functions are not yet deployed on this project, verify fresh Firebase ID token succeeded
+        await user.getIdToken(true);
+      }
+    }
+  } catch {
+    window.location.replace(`/?auth=required&next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+    return false;
+  }
+
+  return true;
+}
+
+// Enforce browser authentication BEFORE initializing device modal or game engine
+verifyBrowserPlayAuth().then((allowed) => {
+  if (!allowed) return;
+  showDeviceSelection().then((userChoice) => {
+    bootGame(userChoice);
+  });
 });
 
 // All the original main.js code moves into bootGame()

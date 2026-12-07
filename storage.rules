@@ -1,0 +1,64 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Official game builds (.apk and .exe installers/portables)
+    match /builds/{platform}/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin()
+        && platform in ['android', 'pc', 'pc-installer', 'pc-portable']
+        && (
+          request.resource == null ||
+          (
+            request.resource.size > 0 &&
+            request.resource.size <= 2 * 1024 * 1024 * 1024 &&
+            fileName.matches('.*\\.(apk|exe)$')
+          )
+        );
+    }
+
+    // Official screenshots and promotional videos uploaded by admin
+    match /gallery/{itemId}/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin()
+        && (
+          request.resource == null ||
+          (
+            request.resource.size > 0 &&
+            request.resource.size <= 500 * 1024 * 1024 &&
+            (
+              request.resource.contentType.matches('image/.*') ||
+              request.resource.contentType.matches('video/.*')
+            )
+          )
+        );
+    }
+
+    // Editable branding assets (logo, hero key art, hero video)
+    match /site/{assetKey}/{fileName} {
+      allow read: if true;
+      allow write: if isAdmin()
+        && (
+          request.resource == null ||
+          (
+            request.resource.size > 0 &&
+            request.resource.size <= 200 * 1024 * 1024 &&
+            (
+              request.resource.contentType.matches('image/.*') ||
+              request.resource.contentType.matches('video/.*')
+            )
+          )
+        );
+    }
+  }
+}

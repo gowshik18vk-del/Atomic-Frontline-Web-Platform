@@ -39,8 +39,8 @@
       "botCount": 50,
       "botsInAircraftOrChute": 50,
       "botsUnarmed": 50,
-      "groundLootCount": 373,
-      "groundWeaponsCount": 206,
+      "groundLootCount": 365,
+      "groundWeaponsCount": 197,
       "brRespawnsLeft": 1,
       "vehicleVariants": [
         "mrap",
@@ -51,7 +51,7 @@
       "botsInAircraft": 31,
       "botsSkydivingOrChute": 19,
       "botsLanded": 0,
-      "visibleChutes": 16,
+      "visibleChutes": 15,
       "playerHealth": 200
     },
     "afterPlayerJump": {
@@ -61,15 +61,15 @@
     },
     "groundCombat": {
       "botsLanded": 50,
-      "botsArmedWithGun": 35,
-      "botsEliminated": 13,
+      "botsArmedWithGun": 38,
+      "botsEliminated": 10,
       "playerAlive": true
     },
     "playerLootPickup": {
       "pickedUp": true,
-      "newWeapon": "mp5",
+      "newWeapon": "m870",
       "meleeOnly": false,
-      "ammo": 30,
+      "ammo": 6,
       "groundWeaponChildCount": 1
     },
     "slide": {

@@ -1,0 +1,11 @@
+{
+  "rewrites": [
+    { "source": "/play", "destination": "/play.html" },
+    { "source": "/about", "destination": "/index.html" },
+    { "source": "/features", "destination": "/index.html" },
+    { "source": "/media", "destination": "/index.html" },
+    { "source": "/updates", "destination": "/index.html" },
+    { "source": "/download", "destination": "/index.html" },
+    { "source": "/admin", "destination": "/index.html" }
+  ]
+}

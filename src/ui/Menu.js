@@ -12,6 +12,11 @@ import { LOBBY_CONFIG, WEEKLY_EVENT, isBattleRoyaleMap } from '../config/lobby.j
 import { ICONS } from './Icons.js';
 import { detectDevice } from '../core/Device.js';
 
+const isNativeGameShell = () => !!(
+  window.atomicDesktop?.isDesktop ||
+  (window.Capacitor?.isNativePlatform?.() && window.Capacitor?.getPlatform?.() === 'android')
+);
+
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -185,9 +190,14 @@ export class Menu {
       this._startCloudSocial(null);
       this.authUser = null;
       this.authToken = '';
-      if (localStorage.getItem('atomicfrontline.guestMode') === 'true') {
+      if (isNativeGameShell() && localStorage.getItem('atomicfrontline.guestMode') === 'true') {
         const savedName = localStorage.getItem('atomicfrontline.callsign') || 'GUEST_OPERATOR';
         this.activateGuest(savedName);
+        return;
+      }
+      localStorage.removeItem('atomicfrontline.guestMode');
+      if (!isNativeGameShell()) {
+        window.location.replace(`/?auth=required&next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
         return;
       }
       this.operatorProfile = null;
@@ -297,6 +307,12 @@ export class Menu {
   }
 
   activateGuest(callsign = null) {
+    if (!isNativeGameShell()) {
+      this.page = 'login';
+      this.authMessage = 'AUTHENTICATION REQUIRED TO PLAY IN BROWSER.';
+      this.renderPage();
+      return;
+    }
     const chosen = (callsign || localStorage.getItem('atomicfrontline.callsign') || 'GUEST_' + Math.floor(1000 + Math.random() * 9000)).trim().slice(0, 16);
     const guestUid = localStorage.getItem('atomicfrontline.guestUid') || ('guest_' + Math.random().toString(36).slice(2, 10));
     localStorage.setItem('atomicfrontline.guestUid', guestUid);
@@ -517,6 +533,13 @@ export class Menu {
 
   action(act) {
     const g = this.game;
+    const matchActs = ['quickmatch', 'start', 'tdm', 'ffa', 'gungame', 'duel', 'multiplayer', 'mp-private', 'mp-random'];
+    if (matchActs.includes(act) && !isNativeGameShell() && (!this.authUser || this.operatorProfile?.isGuest)) {
+      this.page = 'login';
+      this.authMessage = 'SIGN IN WITH GOOGLE TO START BROWSER GAMEPLAY.';
+      this.renderPage();
+      return;
+    }
     if (act === 'quickmatch' || act === 'start') {
       const mode = isBattleRoyaleMap(g.selectedMap)
         ? `br-${g.lobby?.squadSize === 2 ? 'duo' : g.lobby?.squadSize === 4 ? 'squad' : 'solo'}`
@@ -714,7 +737,7 @@ export class Menu {
             <span>CONTINUE WITH FACEBOOK</span>
           </button>
         </div>
-        <div class="auth-divider"><span>OR DEPLOY AS GUEST</span></div>
+        ${isNativeGameShell() ? `<div class="auth-divider"><span>OR DEPLOY AS GUEST</span></div>
         <div class="guest-entry-box">
           <input type="text" id="guestCallsignInput" class="guest-callsign-input" placeholder="ENTER YOUR CALLSIGN" maxlength="16" value="${esc(localStorage.getItem('atomicfrontline.callsign') || 'GUEST_OPERATOR')}">
           <button type="button" class="auth-btn guest" data-guest-login>
@@ -723,7 +746,7 @@ export class Menu {
           ${window.atomicDesktop?.isDesktop ? `<button type="button" class="auth-btn" data-act="quit-desktop" style="margin-top:8px;opacity:.85">
             ${ICONS.close} <span>QUIT TO DESKTOP</span>
           </button>` : ''}
-        </div>
+        </div>` : `<div class="auth-divider"><span>VERIFIED ACCOUNT REQUIRED FOR BROWSER PLAY</span></div>`}
       </div>
     </section>`;
   }
@@ -2688,6 +2711,10 @@ export class Menu {
       localStorage.removeItem('atomicfrontline.guestMode');
       this.authUser = null;
       this.operatorProfile = null;
+      if (!isNativeGameShell()) {
+        window.location.replace('/?auth=required&next=/play.html');
+        return;
+      }
       this.page = 'login';
       this.renderPage();
     }));

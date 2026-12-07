@@ -80,7 +80,9 @@ function safeResolveDistFile(distDir, urlPathname) {
   } catch {
     cleanPath = '/';
   }
-  if (cleanPath === '/' || cleanPath === '') cleanPath = '/index.html';
+  if (cleanPath === '/' || cleanPath === '') {
+    cleanPath = fs.existsSync(path.join(resolvedDist, 'play.html')) ? '/play.html' : '/index.html';
+  }
   const rel = cleanPath.replace(/^\/+/, '');
   const resolvedDist = path.resolve(distDir);
   const target = path.resolve(resolvedDist, rel);
@@ -92,6 +94,8 @@ function safeResolveDistFile(distDir, urlPathname) {
   }
   // SPA / query route fallback only when no file extension was requested
   if (!path.extname(rel)) {
+    const playFallback = path.join(resolvedDist, 'play.html');
+    if (fs.existsSync(playFallback)) return resolveUnpackedPath(playFallback);
     const indexFallback = path.join(resolvedDist, 'index.html');
     if (fs.existsSync(indexFallback)) return resolveUnpackedPath(indexFallback);
   }
@@ -143,7 +147,7 @@ function serveStaticFile(req, res, filePath) {
 async function startDesktopServer() {
   const appRoot = getAppRoot();
   const distDir = path.join(appRoot, 'dist');
-  if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+  if (!fs.existsSync(path.join(distDir, 'play.html')) && !fs.existsSync(path.join(distDir, 'index.html'))) {
     throw new Error(`Built frontend not found at ${distDir}. Run "npm run build" first.`);
   }
 

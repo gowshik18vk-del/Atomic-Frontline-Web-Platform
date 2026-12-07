@@ -109,4 +109,4 @@ jobs:
           echo "the preview server did not start"; cat preview.log; exit 1
 
       - name: Run the insertion scenarios
-        run: node tools/qa/airdrop_test.mjs http://127.0.0.1:5173/
+        run: node tools/qa/airdrop_test.mjs http://127.0.0.1:5173/play.html

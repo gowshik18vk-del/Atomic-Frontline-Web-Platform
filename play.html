@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#080b0e" />
+  <title>Atomic Frontline — AAA Tactical Battle Royale</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><circle cx='8' cy='8' r='6' fill='none' stroke='%23ffc83d' stroke-width='2'/><circle cx='8' cy='8' r='1.5' fill='%23ffc83d'/></svg>" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="fpsCounter" class="fps-counter" aria-hidden="true">-- FPS</div>
+
+  <!-- Device Selection Modal (shown before loading on first visit) -->
+  <div id="deviceSelectModal" class="device-select-modal" role="dialog" aria-modal="true" aria-labelledby="deviceSelectTitle" style="display:none">
+    <div class="device-select-backdrop"></div>
+    <div class="device-select-card">
+      <div class="device-select-icon" aria-hidden="true">&#x2699;&#xFE0F;</div>
+      <h1 id="deviceSelectTitle">Choose Your Platform</h1>
+      <p class="device-select-subtitle">Atomic Frontline will optimize graphics and controls for your device.</p>
+      <div class="device-select-options">
+        <button type="button" class="device-option device-option-pc" data-choice="pc" aria-label="Playing on PC - maximum quality">
+          <span class="device-option-icon">&#x1F5A5;&#xFE0F;</span>
+          <span class="device-option-label">PC / Desktop</span>
+          <span class="device-option-desc">Maximum quality, keyboard &amp; mouse</span>
+        </button>
+        <button type="button" class="device-option device-option-mobile" data-choice="mobile" aria-label="Playing on mobile - optimized">
+          <span class="device-option-icon">&#x1F4F1;&#xFE0F;</span>
+          <span class="device-option-label">Mobile / Tablet</span>
+          <span class="device-option-desc">Optimized performance, touch controls</span>
+        </button>
+      </div>
+      <p class="device-select-note">You can change this later in Settings → Graphics.</p>
+    </div>
+  </div>
+
+  <!-- AAA Cinematic Loading Screen — cinematic key art, restrained military interface -->
+  <div id="loading" role="status" aria-label="Loading Atomic Frontline">
+    <!-- Cinematic background: squad key art with film grade (graceful dark fallback if art is absent) -->
+    <div class="cine-bg" aria-hidden="true">
+      <video class="cine-img cine-video" id="cineVideo" muted autoplay loop playsinline preload="auto" poster="./assets/loading-squad.jpg" aria-hidden="true"><source src="./assets/atomic-frontline-loading.mp4" type="video/mp4"></video>
+      <img class="cine-img" id="cineImg" src="./assets/loading-squad.jpg" alt="" draggable="false" />
+      <div class="cine-grade"></div>
+      <div class="cine-vignette"></div>
+      <div class="cine-grain"></div>
+    </div>
+    <button id="cineAudioToggle" class="cine-audio-toggle" type="button" aria-label="Enable cinematic audio">▶ ENABLE CINEMATIC AUDIO</button>
+
+    <!-- Interface frame -->
+    <div class="loader-frame">
+      <!-- TOP LEFT: brand / TOP RIGHT: version + connection -->
+      <section class="loader-content" aria-label="Game loading progress">
+        <div class="loader-tip" id="loaderTipText" aria-live="polite"></div>
+        <div class="loader-bar-head"><span class="loader-label">LOADING<span class="loading-dots" aria-hidden="true"></span></span></div>
+        <div class="loader-track" role="progressbar" aria-label="Loading Atomic Frontline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="loaderProgressTrack">
+          <div class="loader-fill" id="loaderBarFill"><span class="loader-stripes" aria-hidden="true"></span></div>
+          <span class="loader-pct" id="loaderPercent">0%</span>
+        </div>
+        <div class="loader-detail" id="loaderStageDetail">Preparing the battlefield…</div>
+      </section>
+      <span class="lf-version" id="loaderVersion" aria-hidden="true">VER 1.0.0</span>
+
+      <!-- Error state with retry -->
+      <div class="lf-error" id="loaderErrorBox" style="display:none">
+        <div class="lf-error-main">
+          <span class="lf-error-label">INITIALIZATION FAULT</span>
+          <span class="lf-error-text" id="loaderErrorMsg"></span>
+        </div>
+        <button type="button" class="lf-retry" id="btnRetryInit">RETRY</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+[
+  {
+    "ok": true,
+    "n": "crate cap holds at 16 and geometries are shared",
+    "d": "{\"count\":16,\"uniqueGeos\":6,\"inScene\":16}"
+  },
+  {
+    "ok": true,
+    "n": "every tracked crate is in the scene",
+    "d": "{\"count\":16,\"uniqueGeos\":6,\"inScene\":16}"
+  },
+  {
+    "ok": true,
+    "n": "crates expire after their lifetime and leave the scene",
+    "d": "{\"before\":16,\"mid\":0,\"sceneLeft\":0,\"count\":0}"
+  },
+  {
+    "ok": true,
+    "n": "shrink-out works, active-crate exemption restores scale, then it despawns",
+    "d": "{\"scaleBefore\":1,\"shrunk\":0.4166666666666667,\"aliveWhileActive\":true,\"restoredScale\":1,\"removedAfter\":true}"
+  },
+  {
+    "ok": true,
+    "n": "reset() clears every crate and its physics body",
+    "d": "{\"before\":1,\"after\":0,\"sceneLeft\":0}"
+  },
+  {
+    "ok": true,
+    "n": "zero console errors",
+    "d": ""
+  }
+]

@@ -1,4 +1,10 @@
 import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const useExternalRelay = process.env.MULTIPLAYER_EXTERNAL === '1';
 const externalProxy = useExternalRelay
@@ -58,12 +64,16 @@ const VENDOR = [
 
 export default defineConfig({
   base: './',
-  plugins: [multiplayerPlugin()].filter(Boolean),
+  plugins: [react(), tailwindcss(), multiplayerPlugin()].filter(Boolean),
   server: { host: '0.0.0.0', strictPort: true, port: 5173, ...(externalProxy ? { proxy: externalProxy } : {}), hmr: process.env.NO_HMR ? false : true, watch: process.env.NO_HMR ? { ignored: ['**/*'] } : undefined },
   preview: { host: '0.0.0.0', port: 5173, strictPort: true, allowedHosts: true, ...(externalProxy ? { proxy: externalProxy } : {}) },
   build: {
     target: 'es2022', chunkSizeWarningLimit: 4000, assetsInlineLimit: 0,
     rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        play: resolve(__dirname, 'play.html'),
+      },
       output: {
         codeSplitting: { groups: VENDOR.map(([name, test], i) => ({ name, test, priority: VENDOR.length - i })) },
       },

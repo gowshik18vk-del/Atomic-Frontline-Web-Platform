@@ -6,8 +6,8 @@
   },
   {
     "ok": true,
-    "n": "the C-130 is flying (moved 95 m in 2 s)",
-    "d": "alt 209.4 m"
+    "n": "the C-130 is flying (moved 105 m in 2 s)",
+    "d": "alt 219.4 m"
   },
   {
     "ok": true,
@@ -16,12 +16,17 @@
   },
   {
     "ok": true,
+    "n": "the C-130 reaches the safe zone (96 m from the centre, ring 340 m)",
+    "d": "{\"distance\":96,\"radius\":340,\"phase\":\"aircraft\"}"
+  },
+  {
+    "ok": true,
     "n": "jump exits the C-130 into freefall",
     "d": "{\"jumped\":true,\"phase\":\"freefall\",\"velY\":-24}"
   },
   {
     "ok": true,
-    "n": "freefall gains speed (-24 m/s at 178.5 m)",
+    "n": "freefall gains speed (-24 m/s at 179.8 m)",
     "d": ""
   },
   {
@@ -41,8 +46,8 @@
   },
   {
     "ok": true,
-    "n": "steering descent is controlled (11.5 m/s average)",
-    "d": "velY -11.6"
+    "n": "steering descent is controlled (11.3 m/s average)",
+    "d": "velY -11.5"
   },
   {
     "ok": true,
@@ -52,7 +57,7 @@
   {
     "ok": true,
     "n": "touchdown hands off to on-foot combat (alive + grounded)",
-    "d": "{\"phase\":\"idle\",\"alive\":true,\"grounded\":true,\"y\":0,\"deploymentState\":\"on-foot\"}"
+    "d": "{\"phase\":\"idle\",\"alive\":true,\"grounded\":true,\"y\":0.1,\"deploymentState\":\"on-foot\"}"
   },
   {
     "ok": true,
@@ -61,8 +66,8 @@
   },
   {
     "ok": true,
-    "n": "combat hand-off works (8 shots fired, fx active)",
-    "d": "{\"tracers\":9,\"particles\":141,\"decals\":66,\"casings\":8,\"lights\":3,\"quality\":\"High\"}"
+    "n": "combat hand-off works (10 shots fired, fx active)",
+    "d": "{\"tracers\":0,\"particles\":81,\"decals\":19,\"casings\":10,\"lights\":3,\"quality\":\"High\"}"
   },
   {
     "ok": true,

@@ -1,0 +1,20 @@
+{
+  "baseline": 787,
+  "after": 799,
+  "newByTag": {
+    "Mesh:?": 1,
+    "Group:?": 15,
+    "EnemySupplyCrate": 6
+  },
+  "newByUser": {
+    "Mesh": 82,
+    "#": 5,
+    "Object_#": 30,
+    "Body_#": 6,
+    "lodMerged_gun_atlas": 2,
+    "lodMerged_glass_glass_scope": 2,
+    "shadowProxy": 2,
+    "MagazineGeometry": 4
+  },
+  "removed": 10
+}

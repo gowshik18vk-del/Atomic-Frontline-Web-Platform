@@ -537,7 +537,7 @@ export class Multiplayer {
     this.isQuickMatch = true;
     this.status(`Searching random online ${mode.toUpperCase()} match…`);
     this.ensureSocialConnection();
-    this.send({ type: 'random-match', mode, mapKey, name: this.playerName });
+    this.send({ type: 'random-match', mode, mapKey, name: this.playerName, sessionToken: window.__afPlaySessionToken || '' });
   }
 
   close() {

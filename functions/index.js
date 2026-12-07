@@ -175,3 +175,46 @@ exports.scheduledCleanup = onSchedule('every 5 minutes', async () => {
   const squads=await db.collection('squads').where('createdAt','<',admin.firestore.Timestamp.fromMillis(now-24*60*60*1000)).limit(200).get();
   for(const s of squads.docs){for(const memberUid of Object.keys(s.data().members||{})){await db.doc(`squadMembers/${memberUid}`).delete();await rtdb.ref(`status/${memberUid}/squadId`).set(null);}await s.ref.delete();await rtdb.ref(`squads/${s.id}`).remove();}
 });
+
+const ADMIN_CODE_SALT = 'atomic-frontline-admin-v1:';
+const DEFAULT_ADMIN_CODE_HASH = 'b4e5359e6bc03c9587aaa3d100ba22d92664c1fde934e83df278a75cbbfa419b';
+
+function hashAdminCode(code) {
+  return crypto.createHash('sha256').update(ADMIN_CODE_SALT + String(code || '')).digest();
+}
+
+exports.claimAdminAccess = onCall(async (req) => {
+  const uid = uidOf(req);
+  const submitted = String(req.data?.code || '').trim();
+  if (!submitted || submitted.length > 64) fail('invalid-argument', 'Invalid admin access code.');
+  const expectedHex = process.env.ADMIN_ACCESS_CODE
+    ? crypto.createHash('sha256').update(ADMIN_CODE_SALT + process.env.ADMIN_ACCESS_CODE).digest('hex')
+    : DEFAULT_ADMIN_CODE_HASH;
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  const actualBuf = hashAdminCode(submitted);
+  if (actualBuf.length !== expectedBuf.length || !timingSafeEqual(actualBuf, expectedBuf)) {
+    fail('permission-denied', 'Invalid admin access code.');
+  }
+  await db.doc(`admins/${uid}`).set({
+    uid,
+    email: req.auth.token.email || '',
+    grantedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+  await admin.auth().setCustomUserClaims(uid, { ...(req.auth.token || {}), admin: true });
+  return { authorized: true, uid };
+});
+
+exports.createPlaySession = onCall(async (req) => {
+  const uid = uidOf(req);
+  const issuedAt = Date.now();
+  const expiresAt = issuedAt + 60 * 60 * 1000;
+  const sessionId = crypto.randomUUID();
+  return {
+    authorized: true,
+    uid,
+    email: req.auth.token.email || '',
+    sessionId,
+    issuedAt,
+    expiresAt,
+  };
+});

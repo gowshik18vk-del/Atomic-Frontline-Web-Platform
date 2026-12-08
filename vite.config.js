@@ -24,7 +24,7 @@ function multiplayerPlugin() {
           })
           .catch((err) => { console.warn('[Multiplayer Plugin] Server hook warning:', err.message); return null; });
         server.middlewares.use(async (req, res, next) => {
-          if (req.url && req.url.startsWith('/api')) {
+          if (req.url && (req.url.startsWith('/api') || req.url.startsWith('/downloads/'))) {
             const mod = await modPromise;
             if (mod?.handleApi) return mod.handleApi(req, res).catch(next);
           }
@@ -41,7 +41,7 @@ function multiplayerPlugin() {
           })
           .catch((err) => { console.warn('[Multiplayer Plugin] Preview server hook warning:', err.message); return null; });
         server.middlewares.use(async (req, res, next) => {
-          if (req.url && req.url.startsWith('/api')) {
+          if (req.url && (req.url.startsWith('/api') || req.url.startsWith('/downloads/'))) {
             const mod = await modPromise;
             if (mod?.handleApi) return mod.handleApi(req, res).catch(next);
           }

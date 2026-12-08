@@ -150,6 +150,18 @@ function mergeBuildArtifact(
     };
   }
 
+  if (base.available && base.downloadUrl) {
+    return {
+      ...base,
+      available: true,
+      comingSoon: false,
+      version: remote?.version || base.version,
+      minRequirement: remote?.minRequirement || base.minRequirement,
+      systemRequirements: remote?.systemRequirements || base.systemRequirements,
+      releaseNotes: Array.isArray(remote?.releaseNotes) && remote.releaseNotes.length ? remote.releaseNotes : base.releaseNotes,
+    };
+  }
+
   return {
     ...base,
     ...(remote || {}),

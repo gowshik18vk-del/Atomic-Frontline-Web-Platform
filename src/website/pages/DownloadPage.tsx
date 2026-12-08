@@ -163,8 +163,8 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
           />
         </div>
         <div className="lg:col-span-8 divide-y divide-[#F3F3F3]/10">
-          {renderBuildRow('Windows Installer (.exe)', 'DOWNLOAD FOR PC', builds.pcInstaller)}
-          {renderBuildRow('Windows Portable (.exe)', 'DOWNLOAD PORTABLE', builds.pcPortable)}
+          {renderBuildRow('Windows Installer (.exe)', 'DOWNLOAD INSTALLER (.EXE)', builds.pcInstaller)}
+          {renderBuildRow('Windows Portable (Standalone)', 'DOWNLOAD PORTABLE', builds.pcPortable)}
         </div>
       </section>
 

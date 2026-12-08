@@ -184,7 +184,7 @@ async function startDesktopServer() {
         return;
       }
 
-      if (reqUrl.pathname.startsWith('/api/') && typeof serverMod.handleApi === 'function') {
+      if ((reqUrl.pathname.startsWith('/api/') || reqUrl.pathname.startsWith('/downloads/')) && typeof serverMod.handleApi === 'function') {
         await serverMod.handleApi(req, res);
         return;
       }

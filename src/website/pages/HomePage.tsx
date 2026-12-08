@@ -88,7 +88,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   const currentDossier = DOSSIER_TABS[activeTab];
   const latestUpdate = updates[0];
 
-  const pcBuild = builds.pcInstaller.available ? builds.pcInstaller : builds.pcPortable;
   const mediaPreview = gallery.length > 0 ? gallery.slice(0, 3) : PROMO_SHOWCASE_MEDIA;
 
   const scrollToExplore = () => {
@@ -315,9 +314,9 @@ export const HomePage: React.FC<HomePageProps> = ({
           <div className="lg:col-span-6 lg:col-start-7 divide-y divide-[#F3F3F3]/10">
             <div className="py-5 flex items-center justify-between gap-4">
               <div>
-                <p className="font-display uppercase text-2xl font-bold">Windows PC (.exe)</p>
+                <p className="font-display uppercase text-2xl font-bold">Windows Installer (.exe)</p>
                 <p className="text-xs text-[#A0A3A8] mt-0.5">
-                  {pcBuild.available ? `${pcBuild.fileName} · ${pcBuild.sizeLabel}` : 'Installer & Portable builds'}
+                  {builds.pcInstaller.available ? `${builds.pcInstaller.fileName} · ${builds.pcInstaller.sizeLabel}` : 'Standard Windows setup installer'}
                 </p>
               </div>
               <button
@@ -325,7 +324,23 @@ export const HomePage: React.FC<HomePageProps> = ({
                 onClick={() => onNavigate('/download')}
                 className="font-display uppercase text-xl font-bold text-[#D6A34A] hover:text-[#e6b55c]"
               >
-                {pcBuild.available ? `v${pcBuild.version}` : 'Coming soon'}
+                {builds.pcInstaller.available ? `v${builds.pcInstaller.version}` : 'Coming soon'}
+              </button>
+            </div>
+
+            <div className="py-5 flex items-center justify-between gap-4">
+              <div>
+                <p className="font-display uppercase text-2xl font-bold">Windows Portable</p>
+                <p className="text-xs text-[#A0A3A8] mt-0.5">
+                  {builds.pcPortable.available ? `${builds.pcPortable.fileName} · ${builds.pcPortable.sizeLabel}` : 'Single-file portable executable'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('/download')}
+                className="font-display uppercase text-xl font-bold text-[#D6A34A] hover:text-[#e6b55c]"
+              >
+                {builds.pcPortable.available ? 'Portable' : 'Coming soon'}
               </button>
             </div>
 

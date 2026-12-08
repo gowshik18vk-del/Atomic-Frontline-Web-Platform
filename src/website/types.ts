@@ -26,7 +26,7 @@ export interface BuildArtifact {
   releaseNotes: string[];
   downloadUrl: string;
   storagePath?: string;
-  source: 'firebase' | 'local' | 'none';
+  source: 'firebase' | 'local' | 'github' | 'none';
   updatedAt?: string;
 }
 

@@ -76,9 +76,27 @@ export function verifyAdminPasscode(submittedCode) {
 }
 
 export function signHmacToken(payloadObj, ttlMs) {
-  const secret = process.env.LOCAL_ADMIN_SECRET || process.env.ADMIN_SESSION_SECRET || EPHEMERAL_SECRET;
+  const secret = process.env.DOWNLOAD_TICKET_SECRET || process.env.LOCAL_ADMIN_SECRET || process.env.ADMIN_SESSION_SECRET || EPHEMERAL_SECRET;
   const exp = Date.now() + ttlMs;
   const payload = Buffer.from(JSON.stringify({ ...payloadObj, exp })).toString('base64url');
   const sig = createHmac('sha256', secret).update(payload).digest('base64url');
   return `${payload}.${sig}`;
+}
+
+export function verifyHmacToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return null;
+  const secret = process.env.DOWNLOAD_TICKET_SECRET || process.env.LOCAL_ADMIN_SECRET || process.env.ADMIN_SESSION_SECRET || EPHEMERAL_SECRET;
+  const expected = createHmac('sha256', secret).update(payload).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (!data?.exp || Date.now() > data.exp) return null;
+    return data;
+  } catch {
+    return null;
+  }
 }

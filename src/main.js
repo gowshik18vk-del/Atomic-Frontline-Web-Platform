@@ -27,30 +27,42 @@ function showDeviceSelection() {
   return new Promise((resolve) => {
     const modal = document.getElementById('deviceSelectModal');
     const saved = localStorage.getItem('atomicfrontline.deviceChoice');
-    // Inside the native desktop executable, boot straight into the PC profile without prompting
-    if (window.atomicDesktop?.isDesktop && saved !== 'mobile') {
-      localStorage.setItem('atomicfrontline.deviceChoice', 'pc');
+    const remember = localStorage.getItem('atomicfrontline.rememberDevice') === '1';
+
+    if (remember && (saved === 'pc' || saved === 'mobile')) {
       modal?.remove();
-      resolve('pc');
-      return;
-    }
-    // Inside the native Android APK, boot straight into the Mobile profile without prompting
-    if (window.Capacitor?.isNativePlatform?.() && window.Capacitor?.getPlatform?.() === 'android' && saved !== 'pc') {
-      localStorage.setItem('atomicfrontline.deviceChoice', 'mobile');
-      modal?.remove();
-      resolve('mobile');
-      return;
-    }
-    // If already chosen, skip modal and use saved choice (or auto-detect if cleared)
-    if (saved === 'pc' || saved === 'mobile') {
-      modal.remove();
       resolve(saved);
       return;
     }
-    modal.style.display = 'flex';
+
+    if (!modal) {
+      resolve(detectDevice().mobile ? 'mobile' : 'pc');
+      return;
+    }
+
+    const hwMobile = detectDevice().mobile || (window.Capacitor?.isNativePlatform?.() && window.Capacitor?.getPlatform?.() === 'android');
+    const recChoice = saved === 'pc' || saved === 'mobile' ? saved : (hwMobile ? 'mobile' : 'pc');
+    const rememberCheck = modal.querySelector('#deviceRememberCheck');
     const buttons = modal.querySelectorAll('.device-option');
+    buttons.forEach((btn) => {
+      const isRec = btn.dataset.choice === recChoice;
+      btn.classList.toggle('is-recommended', isRec);
+      const badge = btn.querySelector('.device-rec-badge');
+      if (badge) badge.hidden = !isRec;
+    });
+
+    modal.style.display = 'flex';
+    let settled = false;
     const handleChoice = (choice) => {
+      if (settled || (choice !== 'pc' && choice !== 'mobile')) return;
+      settled = true;
+      window.removeEventListener('keydown', keyHandler);
       localStorage.setItem('atomicfrontline.deviceChoice', choice);
+      if (rememberCheck?.checked) {
+        localStorage.setItem('atomicfrontline.rememberDevice', '1');
+      } else {
+        localStorage.removeItem('atomicfrontline.rememberDevice');
+      }
       modal.style.animation = 'deviceSelectIn 0.2s reverse both';
       setTimeout(() => { modal.remove(); resolve(choice); }, 200);
     };
@@ -58,12 +70,11 @@ function showDeviceSelection() {
       btn.addEventListener('click', () => handleChoice(btn.dataset.choice));
       btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleChoice(btn.dataset.choice); } });
     });
-    // Also allow keyboard shortcuts: P for PC, M for Mobile
     const keyHandler = (e) => {
       if (e.key === 'p' || e.key === 'P') { handleChoice('pc'); }
       else if (e.key === 'm' || e.key === 'M') { handleChoice('mobile'); }
     };
-    window.addEventListener('keydown', keyHandler, { once: true });
+    window.addEventListener('keydown', keyHandler);
   });
 }
 

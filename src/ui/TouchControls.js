@@ -1,4 +1,4 @@
-import { detectDevice, isTouchPrimary } from '../core/Device.js';
+import { detectDevice, getEffectiveDevice, isTouchPrimary } from '../core/Device.js';
 
 /**
  * Mobile touch controls for phones & tablets in browser:
@@ -12,7 +12,7 @@ export class TouchControls {
     this.game = game;
     this.input = game.input;
     this.active = false;
-    this.device = detectDevice();
+    this.device = getEffectiveDevice(detectDevice());
     this.isTouchDevice = isTouchPrimary(this.device);
     /** Set by the HUD while a modal (Clash shop / loot drawer / map) owns the screen. */
     this.suppressed = false;
@@ -36,10 +36,38 @@ export class TouchControls {
     }
   }
 
+  refreshDeviceProfile() {
+    this.device = getEffectiveDevice(detectDevice());
+    this.isTouchDevice = isTouchPrimary(this.device);
+    this.input.touchActive = this.isTouchDevice;
+    if (this.el && !this.isTouchDevice) {
+      this.el.style.display = 'none';
+      this.active = false;
+    } else if (this.el && this.isTouchDevice && this.game?.started && !this.game?.paused && !this.suppressed) {
+      this.el.style.display = 'block';
+      this.active = true;
+    }
+  }
+
   _initDom() {
     const wrap = document.createElement('div');
     wrap.id = 'touchControls';
     wrap.style.display = 'none';
+    const ICONS = {
+      fire: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none"/><path d="M12 2.5v4.2M12 17.3v4.2M2.5 12h4.2M17.3 12h4.2"/><circle cx="12" cy="12" r="7.4"/></svg>',
+      crouch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="5" r="2"/><path d="M4.5 13.5c1.2-2.2 3-3.4 5-3.4 1.4 0 2.6.5 3.5 1.4l3 3 3.5-2"/><path d="M9.5 21l2.6-4.2 3.4 1.4 2.6 2.8"/><path d="M4 21l2.5-4.5"/></svg>',
+      jump: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.6" r="2.1"/><path d="M12 8v6"/><path d="M8.5 11.5 12 7.5l3.5 4"/><path d="M7 14.5c1.6 1 3.2 1.5 5 1.5s3.4-.5 5-1.5"/><path d="M8.5 20l3.5-3 3.5 3"/></svg>',
+      aim: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><path d="M12 2v3.4M12 18.6V22M2 12h3.4M18.6 12H22"/></svg>',
+      reload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v5h-5"/></svg>',
+      grenade: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14" r="6.5"/><path d="M9.5 7.5V5h5v2.5"/><path d="M12 5V2.6l2.6.8"/></svg>',
+      medkit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.5" width="18" height="13" rx="2"/><path d="M9 6.5V4.8A1.3 1.3 0 0 1 10.3 3.5h3.4A1.3 1.3 0 0 1 15 4.8v1.7"/><path d="M12 10.2v5.6M9.2 13h5.6"/></svg>',
+      loot: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 11.5V5.2a1.4 1.4 0 0 1 2.8 0v4.6"/><path d="M10.3 9.4V4a1.4 1.4 0 0 1 2.8 0v5.4"/><path d="M13.1 9.6V5.4a1.4 1.4 0 0 1 2.8 0V13"/><path d="M15.9 11.4c.6-1 1.8-1.2 2.5-.5.6.6.5 1.4.2 2.2l-2.2 5A4.6 4.6 0 0 1 12.1 21h-1.8a4.5 4.5 0 0 1-3.9-2.3L4 14.4c-.5-.9-.2-1.9.7-2.3.8-.4 1.7-.1 2.2.7l.6 1"/></svg>',
+      map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4 3.8 6v14L9 18l6 2 5.2-2V4L15 6 9 4Z"/><path d="M9 4v14M15 6v14"/></svg>',
+      swap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 3.5 20 7l-3.5 3.5"/><path d="M20 7H8.5A4.5 4.5 0 0 0 4 11.5"/><path d="M7.5 20.5 4 17l3.5-3.5"/><path d="M4 17h11.5A4.5 4.5 0 0 0 20 12.5"/></svg>',
+      pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.4" height="14" rx="1"/><rect x="13.6" y="5" width="3.4" height="14" rx="1"/></svg>',
+      mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/></svg>',
+    };
+    const btn = (cls, id, icon, label) => `<button class="touch-btn ${cls}" id="${id}" aria-label="${label}"><span class="touch-ico">${icon}</span></button>`;
     wrap.innerHTML = `
       <div class="touch-zone-left" id="touchJoyZone">
         <div class="touch-joy-base" id="touchJoyBase">
@@ -48,19 +76,19 @@ export class TouchControls {
       </div>
       <div class="touch-zone-right" id="touchLookZone"></div>
       <div class="touch-btns">
-        <button class="touch-btn pause" id="touchPause" aria-label="Pause Menu"><span>II</span></button>
-        <button class="touch-btn mic-toggle" id="touchMic" aria-label="Toggle Voice Mic"><span>MIC</span></button>
+        ${btn('pause', 'touchPause', ICONS.pause, 'Pause Menu')}
+        ${btn('mic-toggle', 'touchMic', ICONS.mic, 'Toggle Voice Mic')}
         <div class="touch-actions" role="group" aria-label="Combat controls">
-          <button class="touch-btn map" id="touchMap" aria-label="Tactical Map"><span>MAP</span></button>
-          <button class="touch-btn swap" id="touchSwap" aria-label="Switch Weapon"><span>SWAP</span></button>
-          <button class="touch-btn jump" id="touchJump" aria-label="Jump / Vault"><span>JUMP</span></button>
-          <button class="touch-btn grenade" id="touchGrenade" aria-label="Cook Grenade"><span>FRAG</span></button>
-          <button class="touch-btn aim" id="touchAim" aria-label="Aim Down Sights"><span>AIM</span></button>
-          <button class="touch-btn fire" id="touchFire" aria-label="Fire Weapon"><span>FIRE</span></button>
-          <button class="touch-btn medkit" id="touchMedkit" aria-label="Use Medkit"><span>MED</span></button>
-          <button class="touch-btn reload" id="touchReload" aria-label="Reload"><span>RELOAD</span></button>
-          <button class="touch-btn interact" id="touchInteract" aria-label="Interact / Loot"><span>LOOT</span></button>
-          <button class="touch-btn crouch" id="touchCrouch" aria-label="Crouch / Slide"><span>CROUCH</span></button>
+          ${btn('map', 'touchMap', ICONS.map, 'Tactical Map')}
+          ${btn('swap', 'touchSwap', ICONS.swap, 'Switch Weapon')}
+          ${btn('jump', 'touchJump', ICONS.jump, 'Jump / Vault')}
+          ${btn('grenade', 'touchGrenade', ICONS.grenade, 'Cook Grenade')}
+          ${btn('aim', 'touchAim', ICONS.aim, 'Aim Down Sights')}
+          ${btn('fire', 'touchFire', ICONS.fire, 'Fire Weapon')}
+          ${btn('medkit', 'touchMedkit', ICONS.medkit, 'Use Medkit')}
+          ${btn('reload', 'touchReload', ICONS.reload, 'Reload')}
+          ${btn('interact', 'touchInteract', ICONS.loot, 'Interact / Loot')}
+          ${btn('crouch', 'touchCrouch', ICONS.crouch, 'Crouch / Slide')}
         </div>
       </div>
     `;

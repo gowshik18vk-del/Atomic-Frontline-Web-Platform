@@ -10,7 +10,7 @@ import { FriendsService, PresenceService, RoomService, SquadService } from '../s
 import { HudLayoutService } from '../services/hudLayoutService.js';
 import { LOBBY_CONFIG, WEEKLY_EVENT, isBattleRoyaleMap } from '../config/lobby.js';
 import { ICONS } from './Icons.js';
-import { detectDevice } from '../core/Device.js';
+import { detectDevice, getSavedDeviceChoice } from '../core/Device.js';
 
 const isNativeGameShell = () => !!(
   window.atomicDesktop?.isDesktop ||
@@ -2046,6 +2046,7 @@ export class Menu {
         <label>Custom HUD</label><div class="seg"><button data-act="hud-editor">CUSTOMIZE HUD…</button></div><span></span>
       </div></div>
       <div class="card"><h3>Video</h3><div class="opts">
+        <label>Platform mode</label><div class="seg">${[['auto', 'Auto'], ['pc', 'PC'], ['mobile', 'Mobile']].map(([v, t]) => `<button class="${getSavedDeviceChoice() === v ? 'on' : ''}" data-seg="platformMode" data-v="${v}">${t}</button>`).join('')}</div><span></span>
         ${range('fov', 'Field of view', 70, 120, 1)}${range('viewmodelFov', 'Viewmodel FOV', 40, 70, 1)}
         ${sel('quality', 'Quality', [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']])}
         ${sel('fxQuality', 'Visual effects', [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']])}
@@ -2635,6 +2636,29 @@ export class Menu {
 
     m.querySelectorAll('[data-seg]').forEach((el) => el.addEventListener('click', () => {
       const key = el.dataset.seg;
+      if (key === 'platformMode') {
+        const mode = el.dataset.v;
+        if (mode === 'auto') {
+          localStorage.removeItem('atomicfrontline.deviceChoice');
+          localStorage.removeItem('atomicfrontline.rememberDevice');
+        } else {
+          localStorage.setItem('atomicfrontline.deviceChoice', mode);
+        }
+        const autoDev = detectDevice();
+        const isMob = mode === 'mobile' || (mode === 'auto' && autoDev.mobile);
+        const isPh = mode === 'mobile' || (mode === 'auto' && autoDev.phone);
+        document.documentElement.classList.toggle('is-mobile', isMob);
+        document.documentElement.classList.toggle('is-phone', isPh);
+        g.renderer?.setDeviceProfile?.();
+        g.touchControls?.refreshDeviceProfile?.();
+        el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));
+        m.querySelectorAll('[data-seg="upscaling"]').forEach((b) => b.classList.toggle('on', b.dataset.v === s.upscaling));
+        m.querySelectorAll('[data-seg="quality"]').forEach((b) => b.classList.toggle('on', String(b.dataset.v) === String(s.quality)));
+        const elRes = m.querySelector('[data-resinfo]'); if (elRes) elRes.textContent = this.resInfo();
+        g.audio.ui('click');
+        saveSettings(s);
+        return;
+      }
       s[key] = (key === 'quality' || key === 'fxQuality') ? parseInt(el.dataset.v, 10) : el.dataset.v;
       if (key === 'quality') {
         s.qualityAuto = false; s.adaptiveLevel = 0;

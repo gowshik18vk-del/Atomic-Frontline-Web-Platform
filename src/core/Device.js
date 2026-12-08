@@ -51,13 +51,19 @@ export function isTouchPrimary(device = detectDevice()) {
  * This is used by the renderer for quality/profile decisions.
  * Touch capability (coarse pointer) is still determined by hardware, not the choice.
  */
+export function getSavedDeviceChoice() {
+  if (typeof localStorage === 'undefined') return 'auto';
+  const choice = localStorage.getItem('atomicfrontline.deviceChoice');
+  return choice === 'pc' || choice === 'mobile' ? choice : 'auto';
+}
+
 export function getEffectiveDevice(device = detectDevice()) {
-  const choice = typeof localStorage !== 'undefined' ? localStorage.getItem('atomicfrontline.deviceChoice') : null;
+  const choice = getSavedDeviceChoice();
   if (choice === 'pc') {
     return { ...device, mobile: false, phone: false, tablet: false };
   }
   if (choice === 'mobile') {
-    return { ...device, mobile: true, phone: true, tablet: false };
+    return { ...device, mobile: true, phone: true, tablet: false, coarse: true };
   }
   return device;
 }

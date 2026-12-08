@@ -188,13 +188,14 @@ const PR_CAP = [0.75, 1, 1.5, 2];
  * cheap profile (no post stack, no shadow pass, a fraction of the actors/foliage).
  */
 const MOBILE_FEATURES = {
-  ao: null, godRays: 0, bloom: false, bloomLevels: 2, lens: false, shadow: 512, pcfLite: true,
-  probe: 0, vmShadow: 0, lights: 2, unify: 'lite', pip: 192, pipEvery: 3, smaa: false,
-  particles: true, fog: true, viewDist: 1100, terrainLodScale: 0.55, foliageDensity: 0.25,
-  waterQuality: 0, cloudQuality: 0,
+  ao: 'Low', aoHalf: true, godRays: 12, bloom: true, bloomLevels: 3, lens: true, shadow: 1024, pcfLite: true,
+  probe: 0, vmShadow: 0, lights: 3, unify: 'lite', pip: 256, pipEvery: 2, smaa: true,
+  particles: true, fog: true, viewDist: 1300, terrainLodScale: 0.7, foliageDensity: 0.4,
+  waterQuality: 1, cloudQuality: 1,
 };
 const PHONE_FEATURES = {
-  shadow: 0, viewDist: 850, terrainLodScale: 0.4, foliageDensity: 0.16, lights: 2, pip: 192, pipEvery: 4,
+  shadow: 512, viewDist: 1000, terrainLodScale: 0.55, foliageDensity: 0.28, lights: 3,
+  pip: 256, pipEvery: 3, godRays: 12, bloomLevels: 2, lens: false,
 };
 
 /** Adaptive quality: cumulative step-downs, in order (src/render/Adaptive.js). */
@@ -334,7 +335,7 @@ export class Renderer {
     this._v = new THREE.Vector3();
     this.bench = {};          // benchmark overrides (render/Benchmark.js)
     this.dynScale = 1;
-    this.device = detectDevice();
+    this.device = getEffectiveDevice(detectDevice());
     this.autoQuality();
     this.applySettings();
     addEventListener('resize', () => this.resize());
@@ -374,7 +375,7 @@ export class Renderer {
     const s = this.settings, gl = this.renderer.getContext();
     let name = '';
     try { const ext = gl.getExtension('WEBGL_debug_renderer_info'); name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch { /* ignore */ }
-    const dev = this.device ?? getEffectiveDevice(detectDevice());
+    const dev = this.device = getEffectiveDevice(detectDevice());
     const software = /swiftshader|llvmpipe|softpipe|microsoft basic render/i.test(name);
     const isMobileDevice = dev.mobile;
     // Chrome/ANGLE: "ANGLE (Apple, ANGLE Metal Renderer: Apple M2, …)"; Safari masks it as "Apple GPU" on both
@@ -443,7 +444,7 @@ export class Renderer {
     for (let i = 0; i < lvl; i++) Object.assign(f, ADAPTIVE_STEPS[i].apply(f, s));
     // Phones/tablets always run the mobile profile: adaptive steps are applied first so a step can never
     // re-enable (or enlarge) a pass the mobile profile removed, e.g. the shadow step raising 0 to 1024.
-    const dev = this.device ?? getEffectiveDevice(detectDevice());
+    const dev = this.device = getEffectiveDevice(detectDevice());
     if (dev.mobile) {
       Object.assign(f, MOBILE_FEATURES);
       if (dev.phone) Object.assign(f, PHONE_FEATURES);
@@ -473,7 +474,7 @@ export class Renderer {
     this.caOn = on('fxCA');
     this.noise.blendMode.opacity.value = on('fxGrain') ? 0.02 : 0;
     const isMobile = this.device?.mobile ?? this.gpuInfo?.mobile ?? false;
-    this.aaPass.enabled = !isMobile && f.smaa !== false;
+    this.aaPass.enabled = f.smaa !== false;
     if (isMobile && this.bloom.mipmapBlurPass.levels > 3) this.bloom.mipmapBlurPass.levels = 3;
     uploadRing.enabled = f.uploadRing === true; // opt-in until verified on Metal (benchmark A/B step turns it on)
     const r = this.renderer;
@@ -504,6 +505,13 @@ export class Renderer {
     }
     this.resize();
     this.onFeatures?.(f);
+  }
+
+  /** Live-refresh device profile when the user switches PC / Mobile in Settings. */
+  setDeviceProfile() {
+    this.device = getEffectiveDevice(detectDevice());
+    this.autoQuality();
+    this.applySettings();
   }
 
   /** Effective internal scale bounds for the current mode (used by resize and dynamic resolution). */

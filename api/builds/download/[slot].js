@@ -1,4 +1,4 @@
-import { sendJson, verifyFirebaseBearer, verifyHmacToken } from '../../_lib/auth.js';
+import { getHmacSecretInfo, inspectHmacToken, sendJson, verifyFirebaseBearer } from '../../_lib/auth.js';
 import { BUILD_SLOTS, resolveReleaseAsset } from '../_catalog.js';
 
 export default async function handler(req, res) {
@@ -14,12 +14,34 @@ export default async function handler(req, res) {
     return sendJson(res, 404, { error: 'Build file not available.' });
   }
 
-  const ticket = parsedUrl.searchParams.get('ticket');
-  const ticketData = ticket ? verifyHmacToken(ticket) : null;
+  const rawTicket =
+    req.query?.ticket ??
+    parsedUrl.searchParams.get('ticket') ??
+    req.headers?.['x-download-ticket'] ??
+    '';
+  const ticket = Array.isArray(rawTicket) ? String(rawTicket[0] || '').trim() : String(rawTicket || '').trim();
+  const inspected = ticket ? inspectHmacToken(ticket) : { ok: false, reason: 'missing_ticket', data: null };
+  const ticketData = inspected.ok ? inspected.data : null;
+
   if (!ticketData || ticketData.role !== 'download' || ticketData.slot !== slot) {
     try {
       await verifyFirebaseBearer(req);
     } catch (err) {
+      const reason = !inspected.ok
+        ? inspected.reason
+        : ticketData?.role !== 'download'
+          ? 'wrong_role'
+          : 'slot_mismatch';
+      const { source } = getHmacSecretInfo();
+      console.warn('[builds/download] auth rejected', {
+        method: req.method,
+        slot,
+        reason,
+        secretSource: source,
+        hasQueryTicket: Boolean(req.query?.ticket),
+        hasUrlTicket: Boolean(parsedUrl.searchParams.get('ticket')),
+      });
+      res.setHeader('x-auth-reason', `${reason}:${source === 'EPHEMERAL_SECRET' ? 'ephemeral' : 'configured'}`);
       return sendJson(res, err?.status || 401, { error: 'Authentication required to download game builds.' });
     }
   }

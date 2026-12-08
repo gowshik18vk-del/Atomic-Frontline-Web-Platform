@@ -822,7 +822,7 @@ export async function executeRealDownload(
       };
     };
 
-    const ticket = await requestTicket(false);
+    let ticket = await requestTicket(false);
     finalUrl = ticket.downloadUrl;
 
     onProgress({
@@ -834,9 +834,19 @@ export async function executeRealDownload(
       error: null,
     });
 
-    const head = await fetch(finalUrl, { method: 'HEAD' });
+    let head = await fetch(finalUrl, { method: 'HEAD' });
+    if (head.status === 401) {
+      ticket = await requestTicket(true);
+      finalUrl = ticket.downloadUrl;
+      head = await fetch(finalUrl, { method: 'HEAD' });
+    }
     if (!head.ok) {
-      throw new Error(`Build file could not be verified (HTTP ${head.status}).`);
+      const reason = head.headers.get('x-auth-reason');
+      throw new Error(
+        reason
+          ? `Build file could not be verified (HTTP ${head.status}: ${reason}).`
+          : `Build file could not be verified (HTTP ${head.status}).`,
+      );
     }
     const contentType = head.headers.get('content-type') || '';
     if (contentType.includes('text/html') || contentType.includes('application/json')) {

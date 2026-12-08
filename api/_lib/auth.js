@@ -75,28 +75,60 @@ export function verifyAdminPasscode(submittedCode) {
   return actualBuf.length === expectedBuf.length && timingSafeEqual(actualBuf, expectedBuf);
 }
 
+export function getHmacSecretInfo() {
+  if (process.env.DOWNLOAD_TICKET_SECRET) {
+    return { secret: process.env.DOWNLOAD_TICKET_SECRET, source: 'DOWNLOAD_TICKET_SECRET' };
+  }
+  if (process.env.LOCAL_ADMIN_SECRET) {
+    return { secret: process.env.LOCAL_ADMIN_SECRET, source: 'LOCAL_ADMIN_SECRET' };
+  }
+  if (process.env.ADMIN_SESSION_SECRET) {
+    return { secret: process.env.ADMIN_SESSION_SECRET, source: 'ADMIN_SESSION_SECRET' };
+  }
+  if (process.env.GITHUB_RELEASE_TOKEN) {
+    const derived = createHash('sha256')
+      .update(`atomic-frontline-hmac-v1:${process.env.GITHUB_RELEASE_TOKEN}`)
+      .digest('hex');
+    return { secret: derived, source: 'GITHUB_RELEASE_TOKEN' };
+  }
+  return { secret: EPHEMERAL_SECRET, source: 'EPHEMERAL_SECRET' };
+}
+
 export function signHmacToken(payloadObj, ttlMs) {
-  const secret = process.env.DOWNLOAD_TICKET_SECRET || process.env.LOCAL_ADMIN_SECRET || process.env.ADMIN_SESSION_SECRET || EPHEMERAL_SECRET;
+  const { secret } = getHmacSecretInfo();
   const exp = Date.now() + ttlMs;
   const payload = Buffer.from(JSON.stringify({ ...payloadObj, exp })).toString('base64url');
   const sig = createHmac('sha256', secret).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
-export function verifyHmacToken(token) {
-  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
+export function inspectHmacToken(token) {
+  if (!token || typeof token !== 'string' || !token.includes('.')) {
+    return { ok: false, reason: token ? 'malformed_token' : 'missing_token', data: null };
+  }
   const [payload, sig] = token.split('.');
-  if (!payload || !sig) return null;
-  const secret = process.env.DOWNLOAD_TICKET_SECRET || process.env.LOCAL_ADMIN_SECRET || process.env.ADMIN_SESSION_SECRET || EPHEMERAL_SECRET;
+  if (!payload || !sig) {
+    return { ok: false, reason: 'malformed_token', data: null };
+  }
+  const { secret } = getHmacSecretInfo();
   const expected = createHmac('sha256', secret).update(payload).digest('base64url');
   const a = Buffer.from(sig);
   const b = Buffer.from(expected);
-  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+    return { ok: false, reason: 'signature_mismatch', data: null };
+  }
   try {
     const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (!data?.exp || Date.now() > data.exp) return null;
-    return data;
+    if (!data?.exp || Date.now() > data.exp) {
+      return { ok: false, reason: 'expired', data: null };
+    }
+    return { ok: true, reason: 'ok', data };
   } catch {
-    return null;
+    return { ok: false, reason: 'invalid_payload', data: null };
   }
+}
+
+export function verifyHmacToken(token) {
+  const res = inspectHmacToken(token);
+  return res.ok ? res.data : null;
 }

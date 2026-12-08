@@ -32,6 +32,7 @@ import {
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { AuthGateModal } from './components/AuthGateModal';
+import { AnnouncementBannerModal } from './components/AnnouncementBannerModal';
 import { MediaLightbox } from './components/MediaLightbox';
 import { HomePage } from './pages/HomePage';
 import { AboutPage } from './pages/AboutPage';
@@ -98,6 +99,7 @@ export const App: React.FC = () => {
   const [updates, setUpdates] = useState<UpdatePost[]>(DEFAULT_UPDATES);
 
   const [authModal, setAuthModal] = useState<{ open: boolean; reason?: string }>({ open: false });
+  const [announcementOpen, setAnnouncementOpen] = useState(true);
 
   const [lightbox, setLightbox] = useState<{ items: GalleryItem[]; index: number | null }>({
     items: [],
@@ -394,6 +396,26 @@ export const App: React.FC = () => {
         onClose={() => setLightbox({ items: [], index: null })}
         onChangeIndex={(index) => setLightbox((prev) => ({ ...prev, index }))}
       />
+
+      <AnnouncementBannerModal
+        open={announcementOpen}
+        onClose={() => setAnnouncementOpen(false)}
+        onViewUpdates={() => navigate('/updates')}
+      />
+
+      {!announcementOpen && (
+        <button
+          type="button"
+          onClick={() => setAnnouncementOpen(true)}
+          className="fixed bottom-4 right-4 z-40 flex items-center gap-2.5 px-3.5 py-2 bg-[#14161A]/95 border border-[#D6A34A]/50 text-[#F3F3F3] hover:border-[#D6A34A] hover:text-[#D6A34A] shadow-lg backdrop-blur-sm transition-colors"
+          aria-label="Open development status notice"
+        >
+          <span className="h-2 w-2 rounded-full bg-[#D6A34A]" aria-hidden="true" />
+          <span className="font-tactical text-xs font-bold tracking-[0.14em] uppercase">
+            DEV NOTICE · MARCH 10 UPDATE
+          </span>
+        </button>
+      )}
     </div>
   );
 };

@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import { Crosshair, Shield, Sliders, Truck } from 'lucide-react';
 import { Reveal } from '../motion/Reveal';
+import { Gun3DViewer } from './Gun3DViewer';
 
 interface WeaponSpec {
   id: string;
+  model: string;
   name: string;
   cls: string;
   modes: string;
@@ -15,18 +17,18 @@ interface WeaponSpec {
 
 // Verified firearms from src/game/weapons/WeaponDefs.js
 const VERIFIED_WEAPONS: WeaponSpec[] = [
-  { id: 'ar7', name: 'AR-7 Ranger', cls: 'Assault Rifle', modes: 'Auto / Semi', rpm: 800, damage: [29, 22], range: [36, 78], headMult: 1.55 },
-  { id: 'mcx7', name: 'MCX-7 Spearhead', cls: 'Assault Rifle', modes: 'Auto / Semi', rpm: 820, damage: [33, 25], range: [42, 90], headMult: 1.65 },
-  { id: 'kr47', name: 'KR-47 Redline', cls: 'Assault Rifle', modes: 'Auto / Semi', rpm: 600, damage: [34, 24], range: [25, 55], headMult: 1.5 },
-  { id: 'mk16', name: 'MK-16 Scarab', cls: 'Battle Rifle', modes: 'Burst / Auto / Semi', rpm: 625, damage: [33, 25], range: [35, 70], headMult: 1.5 },
-  { id: 'vx9', name: 'VX-9 Hornet SMG', cls: 'SMG', modes: 'Auto / Burst / Semi', rpm: 850, damage: [25, 16], range: [12, 30], headMult: 1.5 },
-  { id: 'sv9', name: 'SV-9 Whisper', cls: 'Marksman SMG', modes: 'Semi / Auto', rpm: 750, damage: [38, 28], range: [25, 55], headMult: 1.8 },
-  { id: 'pr24', name: 'PR-24 Phantom', cls: 'Marksman Rifle', modes: 'Bolt', rpm: 60, damage: [95, 80], range: [50, 120], headMult: 2.5 },
-  { id: 'wm338', name: 'WM-338 Apex', cls: 'Sniper Rifle', modes: 'Bolt', rpm: 45, damage: [130, 105], range: [70, 160], headMult: 3.0 },
-  { id: 'rk74', name: 'RK-74 Titan LMG', cls: 'LMG', modes: 'Auto', rpm: 650, damage: [32, 24], range: [35, 70], headMult: 1.5 },
-  { id: 'br870', name: 'BR-870 Breacher', cls: 'Shotgun (8 Pellets)', modes: 'Pump', rpm: 70, damage: [144, 48], range: [6, 20], headMult: 1.4 },
-  { id: 'kp26', name: 'KP-26 Sidearm', cls: 'Pistol', modes: 'Semi', rpm: 420, damage: [34, 22], range: [15, 35], headMult: 1.6 },
-  { id: 'at45', name: 'AT-45 Enforcer', cls: 'Pistol', modes: 'Semi', rpm: 360, damage: [42, 30], range: [14, 32], headMult: 1.7 },
+  { id: 'ar7', model: 'm4a1', name: 'AR-7 Ranger', cls: 'Assault Rifle', modes: 'Auto / Semi', rpm: 800, damage: [29, 22], range: [36, 78], headMult: 1.55 },
+  { id: 'mcx7', model: 'scarl', name: 'MCX-7 Spearhead', cls: 'Assault Rifle', modes: 'Auto / Semi', rpm: 820, damage: [33, 25], range: [42, 90], headMult: 1.65 },
+  { id: 'kr47', model: 'ak47', name: 'KR-47 Redline', cls: 'Assault Rifle', modes: 'Auto / Semi', rpm: 600, damage: [34, 24], range: [25, 55], headMult: 1.5 },
+  { id: 'mk16', model: 'scarl', name: 'MK-16 Scarab', cls: 'Battle Rifle', modes: 'Burst / Auto / Semi', rpm: 625, damage: [33, 25], range: [35, 70], headMult: 1.5 },
+  { id: 'vx9', model: 'mp5a5', name: 'VX-9 Hornet SMG', cls: 'SMG', modes: 'Auto / Burst / Semi', rpm: 850, damage: [25, 16], range: [12, 30], headMult: 1.5 },
+  { id: 'sv9', model: 'vss', name: 'SV-9 Whisper', cls: 'Marksman SMG', modes: 'Semi / Auto', rpm: 750, damage: [38, 28], range: [25, 55], headMult: 1.8 },
+  { id: 'pr24', model: 'm24', name: 'PR-24 Phantom', cls: 'Marksman Rifle', modes: 'Bolt', rpm: 60, damage: [95, 80], range: [50, 120], headMult: 2.5 },
+  { id: 'wm338', model: 'awm', name: 'WM-338 Apex', cls: 'Sniper Rifle', modes: 'Bolt', rpm: 45, damage: [130, 105], range: [70, 160], headMult: 3.0 },
+  { id: 'rk74', model: 'ak47', name: 'RK-74 Titan LMG', cls: 'LMG', modes: 'Auto', rpm: 650, damage: [32, 24], range: [35, 70], headMult: 1.5 },
+  { id: 'br870', model: 'shotgun', name: 'BR-870 Breacher', cls: 'Shotgun (8 Pellets)', modes: 'Pump', rpm: 70, damage: [144, 48], range: [6, 20], headMult: 1.4 },
+  { id: 'kp26', model: 'p226', name: 'KP-26 Sidearm', cls: 'Pistol', modes: 'Semi', rpm: 420, damage: [34, 22], range: [15, 35], headMult: 1.6 },
+  { id: 'at45', model: 'm1911', name: 'AT-45 Enforcer', cls: 'Pistol', modes: 'Semi', rpm: 360, damage: [42, 30], range: [14, 32], headMult: 1.7 },
 ];
 
 // Verified 6 Gunsmith attachment slots from src/game/weapons/WeaponDefs.js
@@ -206,6 +208,13 @@ export const ArsenalShowcase: React.FC = () => {
                   </div>
                 </div>
               </div>
+
+              {/* 3D Interactive Weapon Model */}
+              <Gun3DViewer
+                modelKey={weapon.model}
+                weaponName={weapon.name}
+                attachments={attachments}
+              />
 
               {/* Animated Ballistic Stat Bars */}
               <div className="grid sm:grid-cols-2 gap-5">

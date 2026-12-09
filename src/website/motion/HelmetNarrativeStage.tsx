@@ -1,23 +1,26 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowRight, Crosshair, Download, Play } from 'lucide-react';
-import type { BuildsState, RoutePath, SiteContent } from '../types';
+import { ArrowDown, ArrowRight, Crosshair, Download, Play, Radio } from 'lucide-react';
+import type { BuildsState, RoutePath, SiteContent, UpdatePost } from '../types';
+import { KineticText } from './KineticText';
+import { TacticalCanvasBackdrop } from './TacticalCanvasBackdrop';
 import { useMotionPreferences } from './useMotionPreferences';
 
 interface HelmetNarrativeStageProps {
   content: SiteContent;
   builds: BuildsState;
+  latestUpdate?: UpdatePost;
   onNavigate: (path: RoutePath) => void;
   onPlayBrowser: () => void;
   onExploreClick: () => void;
 }
 
-interface BriefSlide {
+interface HeroChapter {
   id: string;
   num: string;
   label: string;
   coord: string;
   headline: string;
-  body: string;
+  subline: string;
   backdrop: string;
   meta: [string, string][];
 }
@@ -25,67 +28,71 @@ interface BriefSlide {
 export const HelmetNarrativeStage: React.FC<HelmetNarrativeStageProps> = ({
   content,
   builds,
+  latestUpdate,
   onNavigate,
   onPlayBrowser,
   onExploreClick,
 }) => {
   const { reducedMotion, isDesktop } = useMotionPreferences();
-  const stageRef = useRef<HTMLElement | null>(null);
-  const soldierRef = useRef<HTMLDivElement | null>(null);
-  const reticleRef = useRef<HTMLDivElement | null>(null);
   const [activeIdx, setActiveIdx] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [tilt, setTilt] = useState({ x: 0, y: 0 });
+  const stageRef = useRef<HTMLElement | null>(null);
 
   const pcBuild = builds.pcInstaller.available ? builds.pcInstaller : builds.pcPortable;
   const heroArt = content.heroImageUrl || '/brand/key-visual.webp';
+  const heroVideo = content.heroVideoUrl || '/assets/atomic-frontline-loading.mp4';
 
-  const slides: BriefSlide[] = [
+  const chapters: HeroChapter[] = [
     {
       id: 'vanguard',
       num: '01',
       label: 'VANGUARD DEPLOYMENT',
-      coord: 'SECTOR 01 // 37.7749°N · ASHFALL',
-      headline: 'ATOMIC\nFRONTLINE',
-      body: content.tagline,
+      coord: '37.7749°N · ASHFALL ISLAND',
+      headline: 'ATOMIC FRONTLINE',
+      subline: content.tagline,
       backdrop: '/assets/loading-squad.jpg',
       meta: [
-        ['Theatre', '2,400m² Ashfall Island'],
-        ['Modes', 'Battle Royale · 4v4 Strike Squad'],
+        ['Theatre', '2,400m × 2,400m · 14 Sectors'],
+        ['Simulation', '60 Hz Ballistics & Recoil'],
       ],
     },
     {
-      id: 'warzone',
+      id: 'insertion',
       num: '02',
-      label: 'ASHFALL WARZONE',
-      coord: 'ALT 1,200M // C-130 INSERTION',
-      headline: '2,400M²\nTHEATRE',
-      body: 'Deploy from aerial C-130 insertion across 14 interconnected Ashfall sectors or lock down vertical sightlines inside Dockyard Harbor.',
+      label: 'C-130 AERIAL INSERTION',
+      coord: 'ALT 1,200M · NORTHSTAR CORRIDOR',
+      headline: 'ASHFALL WARZONE',
+      subline:
+        'Drop unarmed from C-130 tactical transport across 14 interconnected sectors, pilot 4x4 MRAPs or Recon Buggies, and outlast dynamic zone closures.',
       backdrop: '/assets/loading-firefight-poster.jpg',
       meta: [
-        ['World Scale', '14 Named Sectors'],
-        ['Ground', '4x4 MRAP & Recon Buggy'],
+        ['Modes', 'BR Solo / Duo / Squad · 4v4 Strike'],
+        ['Vehicles', '4x4 MRAP · Recon Buggy · AF-29'],
       ],
     },
     {
       id: 'arsenal',
       num: '03',
-      label: 'PRECISION ARSENAL',
-      coord: '60 HZ SIMULATION // GUNSMITH',
-      headline: 'ENGINEERED\nBALLISTICS',
-      body: '12 firearms tuned with deterministic recoil curves, surface penetration, and 6 live attachment slots from Optics to Suppressors.',
+      label: '6-SLOT GUNSMITH',
+      coord: 'BALLISTIC LAB · 12 FIREARMS',
+      headline: 'ENGINEERED ARSENAL',
+      subline:
+        'Tune AR-7 Ranger, MCX-7 Spearhead, KR-47 Redline, and WM-338 Apex across Optics, Muzzles, Barrels, Grips, Magazines, and Tac Lasers.',
       backdrop: '/assets/loading-squad.jpg',
       meta: [
-        ['Firearms', '12 Primary & Sidearms'],
-        ['Attachment Slots', '6 Live Gunsmith Nodes'],
+        ['Weapons', '12 Firearms + Combat Knife'],
+        ['Attachments', '6 Live Gunsmith Slots'],
       ],
     },
     {
       id: 'deploy',
       num: '04',
-      label: 'READY FOR ACTION',
-      coord: 'MULTI-PLATFORM // LIVE ACCESS',
-      headline: 'JOIN THE\nFRONTLINE',
-      body: 'Download the native Windows (.exe) or Android (.apk) build, or authenticate to drop straight into the WebGL2 browser client.',
+      label: 'CROSS-PLATFORM LIVE',
+      coord: 'PC · ANDROID · WEBGL2',
+      headline: 'JOIN THE FRONTLINE',
+      subline:
+        'Deploy instantly in your browser via WebGL2 or download native Windows (.exe Installer / Portable) and Android (.apk) builds.',
       backdrop: '/assets/loading-firefight-poster.jpg',
       meta: [
         ['Windows PC', pcBuild.available ? `v${pcBuild.version} · ${pcBuild.sizeLabel}` : 'Installer & Portable'],
@@ -94,247 +101,259 @@ export const HelmetNarrativeStage: React.FC<HelmetNarrativeStageProps> = ({
     },
   ];
 
-  // Auto-advance operational dossier unless user pauses or prefers reduced motion
   useEffect(() => {
     if (reducedMotion || paused) return;
-    const timer = window.setInterval(() => {
-      setActiveIdx((prev) => (prev + 1) % slides.length);
-    }, 6500);
-    return () => window.clearInterval(timer);
-  }, [reducedMotion, paused, slides.length]);
+    const id = window.setInterval(() => {
+      setActiveIdx((prev) => (prev + 1) % chapters.length);
+    }, 6800);
+    return () => window.clearInterval(id);
+  }, [reducedMotion, paused, chapters.length]);
 
-  // Subtle GPU depth separation on natural scroll out (NO sticky scroll lock)
-  useEffect(() => {
-    if (!isDesktop || reducedMotion) return;
-    const stage = stageRef.current;
-    if (!stage) return;
+  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (reducedMotion || !isDesktop || !stageRef.current) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
+    const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+    setTilt({ x: nx * 14, y: ny * 10 });
+  };
 
-    let visible = true;
-    let rafId = 0;
+  const handlePointerLeave = () => {
+    setTilt({ x: 0, y: 0 });
+  };
 
-    const applyDepth = () => {
-      rafId = 0;
-      const rect = stage.getBoundingClientRect();
-      const progress = Math.min(1, Math.max(0, -rect.top / Math.max(1, rect.height)));
-      if (soldierRef.current) {
-        const y = progress * -24;
-        const s = 1 + progress * 0.04;
-        soldierRef.current.style.transform = `translate3d(0, ${y.toFixed(1)}px, 0) scale(${s.toFixed(4)})`;
-      }
-      if (reticleRef.current) {
-        const rx = progress * 18;
-        const ry = progress * -12;
-        reticleRef.current.style.transform = `translate3d(${rx.toFixed(1)}px, ${ry.toFixed(1)}px, 0)`;
-      }
-    };
-
-    const schedule = () => {
-      if (visible && !rafId) rafId = requestAnimationFrame(applyDepth);
-    };
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        visible = entries[0]?.isIntersecting ?? true;
-        if (visible) schedule();
-      },
-      { threshold: 0 },
-    );
-    observer.observe(stage);
-
-    applyDepth();
-    window.addEventListener('scroll', schedule, { passive: true });
-    window.addEventListener('resize', schedule, { passive: true });
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      observer.disconnect();
-      window.removeEventListener('scroll', schedule);
-      window.removeEventListener('resize', schedule);
-    };
-  }, [isDesktop, reducedMotion]);
-
-  const current = slides[activeIdx];
+  const current = chapters[activeIdx];
 
   return (
     <section
       ref={stageRef}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      className="relative min-h-[92svh] lg:h-[94svh] lg:min-h-[680px] lg:max-h-[920px] overflow-hidden flex items-center bg-[#101114]"
+      className="relative min-h-[96vh] lg:min-h-screen w-full overflow-hidden bg-[#0C0D10] pt-24 pb-14 flex flex-col justify-between border-b border-[#F3F3F3]/10"
     >
-      {/* LAYER 1: Ambient Scene Art + Tactical Grid */}
-      <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
-        {slides.map((sl, idx) => (
-          <img
-            key={sl.id}
-            src={sl.backdrop}
-            alt=""
-            className="absolute inset-0 w-full h-full object-cover transition-opacity duration-700"
-            style={{ opacity: idx === activeIdx ? 0.2 : 0 }}
-          />
-        ))}
-        <div className="absolute inset-0 af-tactical-grid opacity-70" />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#101114] via-[#101114]/78 to-transparent" />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#101114] via-transparent to-[#101114]/65" />
-      </div>
-
-      {/* LAYER 2: Restrained Single Telemetry Scan Sweep (Desktop motion only) */}
-      {isDesktop && !reducedMotion && (
-        <div
-          aria-hidden="true"
-          className="af-scan-sweep pointer-events-none absolute inset-x-0 top-0 h-[1px] bg-gradient-to-r from-transparent via-[#D6A34A]/50 to-transparent z-10"
+      {/* Layer 1: Looping deployment video + subtle camera push-in backdrop */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <video
+          autoPlay
+          muted
+          loop
+          playsInline
+          poster={current.backdrop}
+          className="absolute inset-0 w-full h-full object-cover opacity-28 af-hero-push"
+          src={heroVideo}
         />
-      )}
-
-      {/* LAYER 3: Geometric Azimuth Reticle & Crosshair Telemetry (Behind Helmet Operative) */}
-      <div
-        ref={reticleRef}
-        aria-hidden="true"
-        className="pointer-events-none absolute right-[2%] lg:right-[6%] top-1/2 -translate-y-1/2 w-[360px] h-[360px] lg:w-[620px] lg:h-[620px] opacity-25 will-change-transform select-none"
-      >
-        <svg viewBox="0 0 400 400" className="w-full h-full overflow-visible">
-          <g className="origin-center af-azimuth-spin">
-            <circle cx="200" cy="200" r="186" fill="none" stroke="#F3F3F3" strokeOpacity="0.16" strokeWidth="1" strokeDasharray="3 9" />
-            <circle cx="200" cy="200" r="154" fill="none" stroke="#D6A34A" strokeOpacity="0.32" strokeWidth="1" strokeDasharray="44 18 8 18" />
-          </g>
-          <g className="origin-center af-azimuth-counter">
-            <circle cx="200" cy="200" r="118" fill="none" stroke="#F3F3F3" strokeOpacity="0.12" strokeWidth="1" strokeDasharray="2 14" />
-            <line x1="200" y1="8" x2="200" y2="28" stroke="#D6A34A" strokeOpacity="0.65" strokeWidth="1.5" />
-            <line x1="200" y1="372" x2="200" y2="392" stroke="#D6A34A" strokeOpacity="0.65" strokeWidth="1.5" />
-            <line x1="8" y1="200" x2="28" y2="200" stroke="#D6A34A" strokeOpacity="0.65" strokeWidth="1.5" />
-            <line x1="372" y1="200" x2="392" y2="200" stroke="#D6A34A" strokeOpacity="0.65" strokeWidth="1.5" />
-          </g>
-          <line x1="168" y1="200" x2="188" y2="200" stroke="#D6A34A" strokeOpacity="0.45" strokeWidth="1" />
-          <line x1="212" y1="200" x2="232" y2="200" stroke="#D6A34A" strokeOpacity="0.45" strokeWidth="1" />
-          <line x1="200" y1="168" x2="200" y2="188" stroke="#D6A34A" strokeOpacity="0.45" strokeWidth="1" />
-          <line x1="200" y1="212" x2="200" y2="232" stroke="#D6A34A" strokeOpacity="0.45" strokeWidth="1" />
-        </svg>
-      </div>
-
-      {/* LAYER 4: Helmet Operative Key Visual (Right Anchor — Unobstructed Left Editorial Zone) */}
-      <div
-        ref={soldierRef}
-        className="pointer-events-none absolute right-0 top-0 h-full w-full lg:w-[60%] will-change-transform select-none"
-        aria-hidden="true"
-      >
         <img
-          src={heroArt}
-          alt="Atomic Frontline armored helmet operative"
-          fetchPriority="high"
-          className="w-full h-full object-cover object-[60%_26%] opacity-45 sm:opacity-65 lg:opacity-90"
+          key={current.id}
+          src={current.backdrop}
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover opacity-22 mix-blend-luminosity af-frame-settle"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#101114] via-[#101114]/45 to-transparent" />
-        <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-[#101114] to-transparent" />
+        {/* Cinematic gunmetal & gold atmospheric vignettes */}
+        <div className="absolute inset-0 bg-gradient-to-r from-[#0C0D10] via-[#0C0D10]/85 to-[#0C0D10]/45" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#0C0D10] via-transparent to-[#0C0D10]/80" />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(circle at 72% 45%, rgba(214, 163, 74, 0.14) 0%, rgba(12, 13, 16, 0) 56%)',
+          }}
+        />
       </div>
 
-      {/* LAYER 5: Tactical Telemetry Readout & Interactive Brief Switcher */}
-      <div className="relative z-20 mx-auto max-w-7xl w-full px-5 sm:px-8 pt-24 pb-16">
-        <div className="max-w-xl">
-          {/* Interactive Operational Selector */}
-          <div className="flex flex-wrap items-center gap-3 mb-6" role="tablist" aria-label="Mission telemetry briefs">
-            {slides.map((sl, idx) => {
-              const isActive = idx === activeIdx;
-              return (
-                <button
-                  key={sl.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => setActiveIdx(idx)}
-                  className="group relative pb-2 text-left focus:outline-none"
-                >
-                  <span
-                    className={`font-tactical text-xs tracking-[0.2em] uppercase transition-colors ${
-                      isActive ? 'text-[#D6A34A] font-bold' : 'text-[#A0A3A8]/70 group-hover:text-[#F3F3F3]'
-                    }`}
-                  >
-                    {sl.num}
-                    <span className="hidden sm:inline"> // {sl.id}</span>
-                  </span>
-                  <span className="block mt-1.5 h-[2px] w-10 sm:w-20 bg-[#F3F3F3]/15 overflow-hidden">
-                    {isActive && (
-                      <span
-                        key={`${sl.id}-${paused ? 'p' : 'r'}`}
-                        className={`block h-full w-full bg-[#D6A34A] ${
-                          !paused && !reducedMotion ? 'af-ticker-fill' : ''
-                        }`}
-                      />
-                    )}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+      {/* Layer 2: 60fps Tactical Canvas Motion Graphics */}
+      <TacticalCanvasBackdrop intensity="hero" />
 
-          {/* Animated Wipe Typography Block */}
-          <div key={current.id} className="af-wipe-in space-y-5">
-            <div className="inline-flex items-center gap-2 font-tactical text-xs font-semibold tracking-[0.24em] text-[#D6A34A] uppercase">
-              <Crosshair className="w-3.5 h-3.5" />
-              <span>{current.coord}</span>
-            </div>
-
-            {activeIdx === 0 ? (
-              <h1 className="font-display font-bold uppercase leading-[0.86] text-[15vw] sm:text-[6.8rem] xl:text-[8.6rem] tracking-[0.01em] text-[#F3F3F3] whitespace-pre-line">
-                {current.headline}
-              </h1>
-            ) : (
-              <h2 className="font-display font-bold uppercase leading-[0.88] text-6xl sm:text-7xl xl:text-8xl tracking-[0.01em] text-[#F3F3F3] whitespace-pre-line">
-                {current.headline}
-              </h2>
-            )}
-
-            <p className="text-base sm:text-lg text-[#F3F3F3]/85 leading-relaxed max-w-md">{current.body}</p>
-
-            <dl className="grid grid-cols-2 gap-6 pt-3 border-t border-[#F3F3F3]/15 max-w-md">
-              {current.meta.map(([k, v]) => (
-                <div key={k}>
-                  <dt className="font-tactical text-[11px] tracking-[0.2em] uppercase text-[#A0A3A8]">{k}</dt>
-                  <dd className="font-display text-xl font-bold text-[#F3F3F3] mt-0.5">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-
-          {/* Persistent Unobstructed CTA Bar */}
-          <div className="mt-8 flex flex-wrap items-center gap-3 sm:gap-4">
+      {/* Layer 3: Main Editorial Content & Helmet Key Visual */}
+      <div className="relative z-10 max-w-7xl w-full mx-auto px-5 sm:px-8 my-auto py-8 grid lg:grid-cols-12 gap-10 lg:gap-8 items-center">
+        {/* Left Editorial Column */}
+        <div className="lg:col-span-7 space-y-7">
+          {/* Latest Update Indicator Pill */}
+          <div className="flex flex-wrap items-center gap-3 af-wipe-in">
             <button
               type="button"
-              onClick={() => onNavigate('/download')}
-              className="af-btn-primary h-12 px-7 sm:px-8 text-base sm:text-lg inline-flex items-center gap-2.5"
+              onClick={() => onNavigate('/updates')}
+              className="inline-flex items-center gap-2.5 px-3.5 py-1.5 bg-[#14161B]/90 border border-[#D6A34A]/40 hover:border-[#D6A34A] text-xs font-tactical font-semibold tracking-[0.18em] uppercase text-[#EBC06D] transition-colors"
             >
-              <Download className="w-4 h-4" />
-              DOWNLOAD GAME
+              <Radio className="w-3.5 h-3.5 text-[#D6A34A]" />
+              <span>
+                {latestUpdate
+                  ? `RELEASE v${latestUpdate.version} // ${latestUpdate.date}`
+                  : 'LIVE BUILD v1.0.0'}
+              </span>
+              <ArrowRight className="w-3 h-3" />
             </button>
+            <span className="font-tactical text-xs tracking-[0.2em] uppercase text-[#A0A3A8]">
+              {current.coord}
+            </span>
+          </div>
 
+          {/* Animated Gold Accent Rule */}
+          <div className="flex items-center gap-3">
+            <span className="h-[2px] w-14 bg-[#D6A34A] af-draw-rule" />
+            <span className="font-tactical text-xs font-bold tracking-[0.24em] uppercase text-[#D6A34A]">
+              {current.num} // {current.label}
+            </span>
+          </div>
+
+          {/* Masked Kinetic Display Title */}
+          <KineticText
+            key={current.id}
+            text={current.headline}
+            as="h1"
+            stepMs={75}
+            className="font-display font-extrabold uppercase text-[#F3F3F3] text-6xl sm:text-7xl xl:text-[6.25rem] leading-[0.86] tracking-[-0.01em]"
+          />
+
+          {/* Description */}
+          <p
+            key={`${current.id}-sub`}
+            className="max-w-xl text-base sm:text-lg text-[#D0D3D8] leading-relaxed af-wipe-in"
+            style={{ animationDelay: '160ms' }}
+          >
+            {current.subline}
+          </p>
+
+          {/* Primary CTAs */}
+          <div
+            className="flex flex-wrap items-center gap-3.5 pt-1 af-wipe-in"
+            style={{ animationDelay: '220ms' }}
+          >
             <button
               type="button"
               onClick={onPlayBrowser}
-              className="af-btn-secondary h-12 px-6 sm:px-7 text-base sm:text-lg inline-flex items-center gap-2"
+              className="af-btn-primary h-12 px-7 inline-flex items-center gap-2.5 text-base"
             >
-              <Play className="w-4 h-4 fill-current text-[#D6A34A]" />
+              <Play className="w-4 h-4 fill-current" />
               PLAY IN BROWSER
             </button>
 
             <button
               type="button"
-              onClick={onExploreClick}
-              className="h-12 px-3 font-display font-bold uppercase tracking-wider text-base sm:text-lg text-[#D6A34A] hover:text-[#e6b55c] inline-flex items-center gap-2 transition-colors"
+              onClick={() => onNavigate('/download')}
+              className="af-btn-secondary h-12 px-6 inline-flex items-center gap-2.5 text-base"
             >
-              EXPLORE THE GAME
-              <ArrowRight className="w-4 h-4" />
+              <Download className="w-4 h-4 text-[#D6A34A]" />
+              DOWNLOAD GAME
             </button>
+
+            <button
+              type="button"
+              onClick={onExploreClick}
+              className="h-12 px-4 inline-flex items-center gap-2 font-tactical text-sm font-semibold uppercase tracking-[0.16em] text-[#A0A3A8] hover:text-[#F3F3F3] transition-colors"
+            >
+              <span>BRIEFING</span>
+              <ArrowDown className="w-4 h-4 text-[#D6A34A]" />
+            </button>
+          </div>
+
+          {/* Verified Telemetry Strip */}
+          <div className="grid grid-cols-2 gap-6 pt-5 border-t border-[#F3F3F3]/10 max-w-lg">
+            {current.meta.map(([label, val]) => (
+              <div key={label} className="space-y-0.5">
+                <div className="font-tactical text-[11px] font-semibold uppercase tracking-[0.2em] text-[#A0A3A8]">
+                  {label}
+                </div>
+                <div className="font-display text-xl sm:text-2xl font-bold uppercase tracking-wide text-[#F3F3F3]">
+                  {val}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Right Helmet Key Visual Stage with Mouse-Reactive Depth & Tactical Frame */}
+        <div className="lg:col-span-5 relative flex items-center justify-center">
+          <div
+            className="relative w-full max-w-md lg:max-w-none aspect-[4/5] sm:aspect-[5/5.4] overflow-hidden bg-[#14161B] border border-[#D6A34A]/35 shadow-[0_32px_90px_rgba(0,0,0,0.85)] transition-transform duration-300 ease-out"
+            style={{
+              transform: reducedMotion
+                ? undefined
+                : `perspective(1100px) rotateY(${tilt.x * 0.35}deg) rotateX(${-tilt.y * 0.35}deg)`,
+            }}
+          >
+            {/* Helmet Key Art */}
+            <img
+              src={heroArt}
+              alt="Atomic Frontline Armored Vanguard Helmet Key Visual"
+              className="w-full h-full object-cover object-center transition-transform duration-500 ease-out"
+              style={{
+                transform: reducedMotion
+                  ? undefined
+                  : `scale(1.06) translate3d(${-tilt.x * 0.65}px, ${-tilt.y * 0.65}px, 0)`,
+              }}
+            />
+
+            {/* Atmospheric Gradient + Scanline Sweep */}
+            <div className="absolute inset-0 bg-gradient-to-t from-[#0C0D10] via-transparent to-[#0C0D10]/40 pointer-events-none" />
+            <div className="absolute inset-x-0 h-24 bg-gradient-to-b from-transparent via-[#D6A34A]/10 to-transparent af-scan-sweep pointer-events-none" />
+
+            {/* Minimal Tactical Corner Brackets */}
+            <span className="absolute top-3 left-3 w-4 h-4 border-t-2 border-l-2 border-[#D6A34A]" aria-hidden="true" />
+            <span className="absolute top-3 right-3 w-4 h-4 border-t-2 border-r-2 border-[#D6A34A]" aria-hidden="true" />
+            <span className="absolute bottom-3 left-3 w-4 h-4 border-b-2 border-l-2 border-[#D6A34A]" aria-hidden="true" />
+            <span className="absolute bottom-3 right-3 w-4 h-4 border-b-2 border-r-2 border-[#D6A34A]" aria-hidden="true" />
+
+            {/* Top HUD Tag */}
+            <div className="absolute top-5 inset-x-5 flex items-center justify-between text-[11px] font-tactical uppercase tracking-[0.2em] text-[#F3F3F3]/80">
+              <span className="inline-flex items-center gap-1.5 bg-[#0C0D10]/75 px-2.5 py-1 border border-[#F3F3F3]/15">
+                <Crosshair className="w-3 h-3 text-[#D6A34A]" />
+                VANGUARD // UNIT 01
+              </span>
+              <span className="bg-[#0C0D10]/75 px-2.5 py-1 border border-[#D6A34A]/35 text-[#EBC06D]">
+                WEBGL2 · EXE · APK
+              </span>
+            </div>
+
+            {/* Bottom Key Visual Caption */}
+            <div className="absolute bottom-5 inset-x-5 flex items-end justify-between gap-4">
+              <div>
+                <div className="font-tactical text-[11px] uppercase tracking-[0.2em] text-[#D6A34A]">
+                  ASHFALL SECTOR // LIVE
+                </div>
+                <div className="font-display text-2xl font-bold uppercase tracking-wide text-[#F3F3F3]">
+                  TACTICAL FIRST-PERSON COMBAT
+                </div>
+              </div>
+              <span className="font-tactical text-xs text-[#A0A3A8] tabular-nums">
+                {current.num} / 04
+              </span>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Bottom Scroll Cue */}
-      <button
-        type="button"
-        onClick={onExploreClick}
-        className="hidden sm:inline-flex items-center gap-2 absolute bottom-6 left-8 z-20 font-tactical text-[11px] tracking-[0.24em] uppercase text-[#A0A3A8] hover:text-[#D6A34A] transition-colors"
-      >
-        <ArrowDown className="w-3.5 h-3.5 text-[#D6A34A] af-scroll-tick" />
-        <span>SCROLL TO BRIEFING</span>
-      </button>
+      {/* Layer 4: Bottom Chapter Selector Strip */}
+      <div className="relative z-10 max-w-7xl w-full mx-auto px-5 sm:px-8 pt-4">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2 sm:gap-3 border-t border-[#F3F3F3]/10 pt-4">
+          {chapters.map((ch, idx) => {
+            const active = idx === activeIdx;
+            return (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() => {
+                  setActiveIdx(idx);
+                  setPaused(true);
+                }}
+                className={`group text-left px-3 py-2.5 border transition-colors ${
+                  active
+                    ? 'bg-[#14161B]/95 border-[#D6A34A]/70 text-[#F3F3F3]'
+                    : 'bg-[#101114]/60 border-[#F3F3F3]/10 text-[#A0A3A8] hover:border-[#F3F3F3]/25 hover:text-[#F3F3F3]'
+                }`}
+              >
+                <div className="flex items-center justify-between text-[11px] font-tactical uppercase tracking-[0.18em]">
+                  <span className={active ? 'text-[#D6A34A] font-bold' : ''}>{ch.num}</span>
+                  <span>{active ? 'ACTIVE' : 'SELECT'}</span>
+                </div>
+                <div className="font-display text-base sm:text-lg font-bold uppercase tracking-wide mt-0.5 truncate">
+                  {ch.label}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </section>
   );
 };

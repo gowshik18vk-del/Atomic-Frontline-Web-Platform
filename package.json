@@ -4,7 +4,7 @@
   "description": "3D tactical FPS with LAN multiplayer and WebRTC voice",
   "main": "electron/main.cjs",
   "author": "",
-  "homepage": "https://github.com/cktang88/3d-fps#readme",
+  "homepage": "https://atomic-frontline.vercel.app",
   "scripts": {
     "dev": "vite --host",
     "build": "vite build",
@@ -23,12 +23,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cktang88/3d-fps.git"
+    "url": "git+https://github.com/gowshik18vk-del/Atomic-Frontline-Web-Platform.git"
   },
   "keywords": [],
   "license": "ISC",
   "bugs": {
-    "url": "https://github.com/cktang88/3d-fps/issues"
+    "url": "https://github.com/gowshik18vk-del/Atomic-Frontline-Web-Platform/issues"
   },
   "dependencies": {
     "@capacitor/core": "^9.1.0",

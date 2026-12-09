@@ -1,48 +1,27 @@
-import React, { useEffect, useRef } from 'react';
-import { useMotionPreferences } from './useMotionPreferences';
+import React, { useEffect, useState } from 'react';
 
 export const ScrollTelemetryBar: React.FC = () => {
-  const { reducedMotion } = useMotionPreferences();
-  const barRef = useRef<HTMLDivElement | null>(null);
+  const [progress, setProgress] = useState(0);
 
   useEffect(() => {
-    if (reducedMotion) return;
-    let rafId = 0;
-
-    const update = () => {
-      rafId = 0;
-      const el = barRef.current;
-      if (!el) return;
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      const frac = Math.min(1, Math.max(0, window.scrollY / maxScroll));
-      el.style.transform = `scaleX(${frac.toFixed(4)})`;
-    };
-
     const onScroll = () => {
-      if (!rafId) rafId = requestAnimationFrame(update);
+      const doc = document.documentElement;
+      const max = Math.max(1, doc.scrollHeight - window.innerHeight);
+      setProgress(Math.min(1, Math.max(0, window.scrollY / max)));
     };
-
-    update();
+    onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll, { passive: true });
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      window.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', onScroll);
-    };
-  }, [reducedMotion]);
-
-  if (reducedMotion) return null;
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   return (
     <div
-      className="fixed top-0 inset-x-0 z-50 h-[2px] pointer-events-none bg-transparent"
       aria-hidden="true"
+      className="fixed top-20 inset-x-0 z-40 h-[2px] bg-[#F3F3F3]/5 pointer-events-none"
     >
       <div
-        ref={barRef}
-        className="h-full w-full origin-left bg-[#D6A34A] will-change-transform"
-        style={{ transform: 'scaleX(0)' }}
+        className="h-full bg-gradient-to-r from-[#D6A34A] via-[#EBC06D] to-[#D6A34A] transition-[width] duration-75"
+        style={{ width: `${Math.round(progress * 1000) / 10}%` }}
       />
     </div>
   );

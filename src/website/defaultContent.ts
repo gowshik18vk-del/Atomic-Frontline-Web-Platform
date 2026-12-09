@@ -112,7 +112,10 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     },
   ],
   socialLinks: [
-    { label: 'GitHub Repository', url: 'https://github.com/gowshik18vk-del/Atomic-Frontline' },
+    { label: 'Play Live (Vercel)', url: 'https://atomic-frontline.vercel.app/play.html' },
+    { label: 'Official Web Platform', url: 'https://atomic-frontline.vercel.app' },
+    { label: 'GitHub Web Platform', url: 'https://github.com/gowshik18vk-del/Atomic-Frontline-Web-Platform' },
+    { label: 'Game Releases', url: 'https://github.com/gowshik18vk-del/Atomic-Frontline' },
   ],
   copyrightText: '© 2026 ATOMIC FRONTLINE. ALL RIGHTS RESERVED.',
 };

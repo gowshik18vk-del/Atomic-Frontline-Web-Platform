@@ -10,7 +10,7 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({ content, onNavigate, onPlayBrowser }) => {
   return (
-    <footer className="bg-[#181A1E] text-[#A0A3A8] mt-24 border-t border-[#F3F3F3]/10">
+    <footer className="bg-[#0B0C0F] text-[#A0A3A8] border-t border-[#F3F3F3]/10">
       <div className="max-w-7xl mx-auto px-5 sm:px-8 py-16 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12">
         <div className="space-y-4">
           <img

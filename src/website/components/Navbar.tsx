@@ -16,10 +16,11 @@ interface NavbarProps {
 
 const NAV_ITEMS: { path: RoutePath; label: string }[] = [
   { path: '/', label: 'HOME' },
-  { path: '/about', label: 'ABOUT THE GAME' },
+  { path: '/about', label: 'ABOUT' },
   { path: '/features', label: 'FEATURES' },
   { path: '/media', label: 'MEDIA' },
   { path: '/updates', label: 'UPDATES' },
+  { path: '/download', label: 'DOWNLOAD' },
 ];
 
 export const Navbar: React.FC<NavbarProps> = ({

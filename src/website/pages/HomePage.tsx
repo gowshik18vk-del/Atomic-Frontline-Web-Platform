@@ -1,8 +1,21 @@
 import React, { useState } from 'react';
-import { ArrowRight, Download, Play } from 'lucide-react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Cpu,
+  Download,
+  Maximize2,
+  Play,
+  Shield,
+  Users,
+} from 'lucide-react';
 import { PROMO_SHOWCASE_MEDIA } from '../defaultContent';
 import type { BuildsState, GalleryItem, RoutePath, SiteContent, UpdatePost } from '../types';
+import { AshfallMapExplorer } from '../components/AshfallMapExplorer';
+import { ArsenalShowcase } from '../components/ArsenalShowcase';
 import { HelmetNarrativeStage } from '../motion/HelmetNarrativeStage';
+import { KineticText } from '../motion/KineticText';
 import { Reveal } from '../motion/Reveal';
 import { ScrollTelemetryBar } from '../motion/ScrollTelemetryBar';
 
@@ -18,60 +31,67 @@ interface HomePageProps {
 
 const DOSSIER_TABS = [
   {
-    id: 'combat',
-    label: '01 / BALLISTICS & COMBAT',
-    title: 'PRECISION BALLISTICS & RECOIL DISCIPLINE',
-    body: 'Every firearm models muzzle velocity, surface penetration, head/limb damage multipliers, and deterministic spray patterns. Manage tactical vs. empty reloads, cook frag grenades, and transition cleanly between tactical sprint, crouch-slide, and vaulting.',
+    id: 'ballistics',
+    label: '01 / BALLISTICS & RECOIL',
+    title: '60 HZ SIMULATION & DETERMINISTIC SPRAY',
+    body: 'Every firearm models muzzle velocity, damage drop-off ranges, head and limb multipliers, surface penetration ratings, and learnable spray patterns with tactical vs. empty reloads.',
     image: '/assets/loading-firefight-poster.jpg',
-    caption: 'Dockyard Harbor firefight — first-person optics and tactical HUD',
     specs: [
       ['Simulation Rate', '60 Hz Ballistics'],
-      ['Movement', 'Tactical Sprint · Slide · Vault'],
-      ['Reload System', 'Tactical & Dry Reloads'],
+      ['Reload Mechanics', 'Tactical & Dry Reloads'],
       ['Ordnance', 'Cookable Frag & Melee'],
+      ['Movement', 'Sprint · Slide · Vault'],
     ],
   },
   {
-    id: 'theatres',
-    label: '02 / ASHFALL & DOCKYARD',
-    title: '2,400M² OPEN WARZONE & CQB HARBOR',
-    body: 'Drop from C-130 aerial insertion across 14 named sectors of Ashfall Island—spanning Blackridge Peaks, Ironport Harbor, Sentinel Base, and Northstar Airport—or contest tight warehouse sightlines in Dockyard Harbor.',
+    id: 'multiplayer',
+    label: '02 / SQUAD RELAY & VOICE',
+    title: 'FIREBASE PROFILES & WEBRTC VOICE',
+    body: 'Authenticate with Google via Firebase, manage friend lists by Player ID, form 2- or 4-player squads, host password-protected custom lobbies, and talk over optional peer-to-peer WebRTC voice.',
     image: '/assets/loading-squad.jpg',
-    caption: 'Ashfall Sector promotional squad insertion key art',
     specs: [
-      ['Ashfall Island', '2,400m × 2,400m · 14 Sectors'],
-      ['Insertion', 'C-130 Skydive & Parachute'],
-      ['Close Quarters', 'Dockyard Harbor Catwalks'],
-      ['Atmosphere', 'Dynamic Weather & HDRI Sky'],
+      ['Identity', 'Firebase Auth & Player ID'],
+      ['Match Relay', 'WebSocket Room Server'],
+      ['Private Lobbies', 'Password & Rule Controls'],
+      ['Voice Comms', 'Optional WebRTC Voice'],
     ],
   },
   {
-    id: 'arsenal',
-    label: '03 / ARSENAL & GUNSMITH',
-    title: '12 FIREARMS · 6 ATTACHMENT SLOTS',
-    body: 'Configure Assault Rifles (AR-7 Ranger, MCX-7 Spearhead, KR-47 Redline), SMGs, LMGs, Shotguns, Sniper Rifles (WM-338 Apex), and Sidearms across Optics, Muzzles, Barrels, Underbarrels, Magazines, and Tac Lasers with live stat tuning.',
+    id: 'render',
+    label: '03 / ADAPTIVE RENDERING',
+    title: 'N8AO, SMAA, CAS & MOBILE TOUCH HUD',
+    body: 'Hardware-tuned WebGL2 pipeline featuring N8AO ambient occlusion, SMAA anti-aliasing, contrast-adaptive sharpening, dynamic resolution scaling, and a full custom touch HUD editor on Android.',
     image: '/brand/key-visual.webp',
-    caption: 'Operator armor & weapon specialization dossier',
     specs: [
-      ['Primary Roster', '10 Rifles, SMGs, LMG & Snipers'],
-      ['Sidearms', 'KP-26 & AT-45 Enforcer'],
-      ['Gunsmith', 'Optic · Muzzle · Barrel · Grip · Mag · Laser'],
-      ['Economy', 'Strike Squad 18s Buy Phase'],
+      ['Post-Processing', 'N8AO + SMAA + CAS'],
+      ['Occlusion', 'PVS Sector Culling'],
+      ['Mobile Controls', 'Dual-Stick + HUD Editor'],
+      ['Packages', 'Windows .exe · Android .apk'],
     ],
   },
+];
+
+const VERIFIED_ROADMAP = [
   {
-    id: 'vehicles',
-    label: '04 / VEHICLES & SQUADS',
-    title: '4X4 ARMORED TRANSPORT & SQUAD RELAY',
-    body: 'Cross Ashfall Island in 4x4 Armored MRAPs or Fast Attack Recon Buggies built on 60 Hz raycast suspension with handbrake drift and boost. Deploy with Firebase-linked squads, private room codes, and optional WebRTC voice comms.',
-    image: '/assets/loading-firefight-poster.jpg',
-    caption: 'Combined arms squad deployment & multiplayer comms',
-    specs: [
-      ['Vehicles', '4x4 MRAP & Recon Buggy'],
-      ['Squads', 'Solo · Duo · 4-Player Squad'],
-      ['Private Rooms', 'Password & Rule Customization'],
-      ['Voice Comms', 'Optional Peer-to-Peer WebRTC'],
-    ],
+    status: 'COMPLETED',
+    tag: 'LIVE // v1.0.0',
+    title: 'Multi-Platform Core Launch',
+    detail:
+      'Windows x64 NSIS Installer & Portable (.exe), Android release (.apk), and WebGL2 browser client with Ashfall Island (14 sectors), Dockyard Harbor, 12 firearms, 6-slot Gunsmith, 4x4 MRAP, Recon Buggy, and Firebase Auth.',
+  },
+  {
+    status: 'ACTIVE',
+    tag: 'MARCH 10 DEPLOYMENT',
+    title: 'Next Major Content & Engine Update',
+    detail:
+      'Development resumes after March 9 with a major update scheduled for March 10 focusing on combat polish, mobile HUD responsiveness, and platform stability.',
+  },
+  {
+    status: 'PLANNED',
+    tag: 'COMING SOON',
+    title: 'Ranked Competitive Seasons',
+    detail:
+      'Dedicated skill-tier brackets, regional matchmaking queues, and seasonal leaderboards.',
   },
 ];
 
@@ -87,352 +107,495 @@ export const HomePage: React.FC<HomePageProps> = ({
   const [activeTab, setActiveTab] = useState(0);
   const currentDossier = DOSSIER_TABS[activeTab];
   const latestUpdate = updates[0];
-
   const mediaPreview = gallery.length > 0 ? gallery.slice(0, 3) : PROMO_SHOWCASE_MEDIA;
 
-  const scrollToExplore = () => {
-    const el = document.getElementById('the-game');
+  const scrollToOverview = () => {
+    const el = document.getElementById('game-overview');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
 
   return (
-    <div className="bg-[#101114] text-[#F3F3F3]">
+    <div className="bg-[#0C0D10] text-[#F3F3F3]">
       <ScrollTelemetryBar />
-      {/* KINETIC TACTICAL HERO STAGE */}
+
+      {/* 1. CINEMATIC HERO */}
       <HelmetNarrativeStage
         content={content}
         builds={builds}
+        latestUpdate={latestUpdate}
         onNavigate={onNavigate}
         onPlayBrowser={onPlayBrowser}
-        onExploreClick={scrollToExplore}
+        onExploreClick={scrollToOverview}
       />
 
-      {/* THE GAME — Full-bleed atmospheric backdrop, editorial 12-col split */}
-      <section id="the-game" className="relative border-t border-[#F3F3F3]/10 overflow-hidden">
-        <div className="relative py-24 sm:py-32">
-          <img
-            src="/assets/loading-squad.jpg"
-            alt=""
-            aria-hidden="true"
-            className="absolute inset-0 w-full h-full object-cover opacity-22"
-          />
-          <div
-            className="absolute inset-0 bg-gradient-to-b from-[#101114] via-[#101114]/65 to-[#101114]"
-            aria-hidden="true"
-          />
+      {/* 2. GAME OVERVIEW & PLATFORM ARCHITECTURE */}
+      <section id="game-overview" className="relative py-24 sm:py-32 bg-[#0C0D10] border-b border-[#F3F3F3]/10">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 grid lg:grid-cols-12 gap-12 items-start">
+          <Reveal variant="mask" className="lg:col-span-7 space-y-6">
+            <div className="flex items-center gap-3">
+              <span className="h-[2px] w-10 bg-[#D6A34A]" />
+              <span className="font-tactical text-xs font-bold tracking-[0.24em] uppercase text-[#D6A34A]">
+                {content.introLabel}
+              </span>
+            </div>
+            <KineticText
+              text={content.introTitle}
+              as="h2"
+              className="font-display text-5xl sm:text-6xl font-extrabold uppercase leading-[0.88] text-[#F3F3F3]"
+            />
+            <p className="text-base sm:text-lg text-[#D0D3D8] leading-relaxed">
+              {content.introBody}
+            </p>
+            <div className="flex flex-wrap gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('/about')}
+                className="af-btn-secondary h-11 px-6 inline-flex items-center gap-2 text-sm"
+              >
+                ABOUT THE STUDIO &amp; VISION
+                <ArrowRight className="w-4 h-4 text-[#D6A34A]" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('/features')}
+                className="af-btn-secondary h-11 px-6 inline-flex items-center gap-2 text-sm"
+              >
+                ALL GAMEPLAY SYSTEMS
+              </button>
+            </div>
+          </Reveal>
 
-          <div className="mx-auto max-w-7xl px-5 sm:px-8 grid lg:grid-cols-12 gap-12 items-start relative z-10">
-            <Reveal variant="wipe" className="lg:col-span-5">
-              <h2 className="font-display font-bold uppercase leading-[0.88] text-5xl sm:text-7xl">
-                THE GAME
+          <Reveal variant="scale" delayMs={120} className="lg:col-span-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
+            <div className="bg-[#14161B] border border-[#F3F3F3]/10 p-6 space-y-2">
+              <div className="font-tactical text-xs font-bold uppercase tracking-[0.2em] text-[#D6A34A]">
+                CROSS-PLATFORM DEPLOYMENT
+              </div>
+              <div className="font-display text-2xl font-bold uppercase text-[#F3F3F3]">
+                WINDOWS · ANDROID · WEBGL2
+              </div>
+              <p className="text-sm text-[#A0A3A8] leading-relaxed">
+                Native Windows x64 (.exe Installer &amp; Portable), Android (.apk) with dual-stick touch HUD editor, and instant browser play.
+              </p>
+            </div>
+            <div className="bg-[#14161B] border border-[#F3F3F3]/10 p-6 space-y-2">
+              <div className="font-tactical text-xs font-bold uppercase tracking-[0.2em] text-[#D6A34A]">
+                TACTICAL AI &amp; NAVIGATION
+              </div>
+              <div className="font-display text-2xl font-bold uppercase text-[#F3F3F3]">
+                RECAST / DETOUR NAVMESH BOTS
+              </div>
+              <p className="text-sm text-[#A0A3A8] leading-relaxed">
+                Populate Solo, Duo, Squad, or Strike Squad lobbies with navmesh-routed tactical bots featuring sight and sound perception.
+              </p>
+            </div>
+          </Reveal>
+        </div>
+      </section>
+
+      {/* 3. ASHFALL ISLAND 14-SECTOR INTERACTIVE MAP EXPLORER */}
+      <AshfallMapExplorer />
+
+      {/* 4. GAME MODES SHOWCASE (BATTLE ROYALE & 4V4 STRIKE SQUAD) */}
+      <section className="py-24 sm:py-32 bg-[#101216] border-t border-[#F3F3F3]/10">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-12">
+          <Reveal variant="mask">
+            <div className="space-y-3 max-w-2xl">
+              <div className="flex items-center gap-3">
+                <span className="h-[2px] w-10 bg-[#D6A34A]" />
+                <span className="font-tactical text-xs font-bold tracking-[0.24em] uppercase text-[#D6A34A]">
+                  ACTIVE COMBAT MODES
+                </span>
+              </div>
+              <h2 className="font-display text-5xl sm:text-6xl font-extrabold uppercase leading-[0.88] text-[#F3F3F3]">
+                BATTLE ROYALE &amp; 4V4 STRIKE SQUAD
               </h2>
+            </div>
+          </Reveal>
+
+          <div className="grid lg:grid-cols-2 gap-8">
+            {/* Battle Royale Card */}
+            <Reveal variant="scale">
+              <article className="group h-full bg-[#14161B] border border-[#F3F3F3]/12 hover:border-[#D6A34A]/60 transition-colors overflow-hidden flex flex-col">
+                <div className="relative aspect-[16/9] overflow-hidden">
+                  <img
+                    src="/assets/loading-squad.jpg"
+                    alt="Battle Royale C-130 Insertion on Ashfall Island"
+                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#14161B] via-[#14161B]/20 to-transparent" />
+                  <div className="absolute top-4 left-4 bg-[#0C0D10]/85 border border-[#D6A34A]/45 px-3 py-1 font-tactical text-xs font-bold uppercase tracking-[0.18em] text-[#EBC06D]">
+                    SOLO · DUO · 4-PLAYER SQUAD
+                  </div>
+                </div>
+                <div className="p-7 sm:p-8 flex-1 flex flex-col justify-between gap-6">
+                  <div className="space-y-3">
+                    <h3 className="font-display text-4xl font-extrabold uppercase text-[#F3F3F3]">
+                      BATTLE ROYALE // ASHFALL ISLAND
+                    </h3>
+                    <p className="text-sm sm:text-base text-[#A0A3A8] leading-relaxed">
+                      Every operator drops unarmed from C-130 tactical transport into the 2,400m × 2,400m Ashfall Island warzone. Skydive, parachute into 14 named sectors, scavenge firearms, armor plates, medkits, and vehicles while rotating ahead of the shrinking zone circle.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 pt-4 border-t border-[#F3F3F3]/10 text-xs font-tactical uppercase tracking-[0.15em]">
+                    <div>
+                      <span className="text-[#A0A3A8] block">Insertion</span>
+                      <span className="text-sm font-bold text-[#F3F3F3]">C-130 Airdrop &amp; Chute</span>
+                    </div>
+                    <div>
+                      <span className="text-[#A0A3A8] block">Ground &amp; Air</span>
+                      <span className="text-sm font-bold text-[#F3F3F3]">MRAP · Buggy · AF-29</span>
+                    </div>
+                  </div>
+                </div>
+              </article>
             </Reveal>
 
-            <Reveal variant="slide-left" delayMs={90} className="lg:col-span-6 lg:col-start-7 space-y-6">
-              <p className="text-lg sm:text-xl leading-relaxed text-[#F3F3F3]/90">
-                {content.introBody}
-              </p>
-
-              <div className="grid grid-cols-3 gap-6 pt-4 border-t border-[#F3F3F3]/15">
-                <div>
-                  <div className="font-display text-3xl sm:text-4xl font-bold text-[#F3F3F3]">2,400m²</div>
-                  <div className="text-xs uppercase tracking-widest text-[#A0A3A8] mt-1">Ashfall Island</div>
+            {/* 4v4 Strike Squad Card */}
+            <Reveal variant="scale" delayMs={120}>
+              <article className="group h-full bg-[#14161B] border border-[#F3F3F3]/12 hover:border-[#D6A34A]/60 transition-colors overflow-hidden flex flex-col">
+                <div className="relative aspect-[16/9] overflow-hidden">
+                  <img
+                    src="/assets/loading-firefight-poster.jpg"
+                    alt="4v4 Strike Squad Economy Rounds at Dockyard Harbor"
+                    className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#14161B] via-[#14161B]/20 to-transparent" />
+                  <div className="absolute top-4 left-4 bg-[#0C0D10]/85 border border-[#D6A34A]/45 px-3 py-1 font-tactical text-xs font-bold uppercase tracking-[0.18em] text-[#EBC06D]">
+                    4V4 TACTICAL ECONOMY
+                  </div>
                 </div>
-                <div>
-                  <div className="font-display text-3xl sm:text-4xl font-bold text-[#F3F3F3]">4v4 &amp; BR</div>
-                  <div className="text-xs uppercase tracking-widest text-[#A0A3A8] mt-1">Active Modes</div>
+                <div className="p-7 sm:p-8 flex-1 flex flex-col justify-between gap-6">
+                  <div className="space-y-3">
+                    <h3 className="font-display text-4xl font-extrabold uppercase text-[#F3F3F3]">
+                      STRIKE SQUAD // 4V4 CLASH
+                    </h3>
+                    <p className="text-sm sm:text-base text-[#A0A3A8] leading-relaxed">
+                      Round-based 4v4 tactical combat inside Dockyard Harbor. Spend earned match credits during the pre-round buy phase to equip rifles, SMGs, armor, and frag grenades, then contest tight industrial lanes. Custom lobbies also support Free For All (8 players), Gun Game, TDM, and 1v1 Duel.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4 pt-4 border-t border-[#F3F3F3]/10 text-xs font-tactical uppercase tracking-[0.15em]">
+                    <div>
+                      <span className="text-[#A0A3A8] block">Structure</span>
+                      <span className="text-sm font-bold text-[#F3F3F3]">Round Economy &amp; Buy Phase</span>
+                    </div>
+                    <div>
+                      <span className="text-[#A0A3A8] block">Custom Rulesets</span>
+                      <span className="text-sm font-bold text-[#F3F3F3]">FFA · Gun Game · TDM · 1v1</span>
+                    </div>
+                  </div>
                 </div>
-                <div>
-                  <div className="font-display text-3xl sm:text-4xl font-bold text-[#F3F3F3]">12+</div>
-                  <div className="text-xs uppercase tracking-widest text-[#A0A3A8] mt-1">Firearms</div>
-                </div>
-              </div>
-
-              <a
-                href="/about"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('/about');
-                }}
-                className="inline-flex items-center gap-2 text-[#D6A34A] hover:text-[#e6b55c] font-display uppercase tracking-wider text-lg font-bold pt-2 transition-colors"
-              >
-                READ THE FULL OVERVIEW
-                <ArrowRight className="w-4 h-4" />
-              </a>
+              </article>
             </Reveal>
           </div>
         </div>
       </section>
 
-      {/* INTERACTIVE TACTICAL DOSSIER — Tabbed Stage */}
-      <section className="mx-auto max-w-7xl px-5 sm:px-8 py-24 sm:py-28 border-t border-[#F3F3F3]/10">
-        <Reveal>
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
-            <h2 className="font-display font-bold uppercase leading-[0.88] text-5xl sm:text-7xl">
-              COMBAT SYSTEMS
-            </h2>
-            <a
-              href="/features"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate('/features');
-              }}
-              className="text-[#D6A34A] hover:text-[#e6b55c] font-display uppercase tracking-wider text-lg font-bold inline-flex items-center gap-2"
-            >
-              ALL FEATURES
-              <ArrowRight className="w-4 h-4" />
-            </a>
-          </div>
+      {/* 5. INTERACTIVE ARSENAL, 6-SLOT GUNSMITH & VEHICLES */}
+      <ArsenalShowcase />
 
-          <div className="flex flex-wrap gap-6 border-b border-[#F3F3F3]/10 mb-10">
-            {DOSSIER_TABS.map((t, idx) => {
+      {/* 6. GAMEPLAY SYSTEMS & RENDERING DOSSIER */}
+      <section className="py-24 sm:py-32 bg-[#101216] border-t border-[#F3F3F3]/10">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-12">
+          <Reveal variant="mask">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+              <div className="space-y-3 max-w-2xl">
+                <div className="flex items-center gap-3">
+                  <span className="h-[2px] w-10 bg-[#D6A34A]" />
+                  <span className="font-tactical text-xs font-bold tracking-[0.24em] uppercase text-[#D6A34A]">
+                    ENGINE &amp; COMBAT ARCHITECTURE
+                  </span>
+                </div>
+                <h2 className="font-display text-5xl sm:text-6xl font-extrabold uppercase leading-[0.88] text-[#F3F3F3]">
+                  CORE GAMEPLAY SYSTEMS
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('/features')}
+                className="af-btn-secondary h-11 px-6 inline-flex items-center gap-2 text-sm self-start"
+              >
+                FULL FEATURE MATRIX
+                <ArrowRight className="w-4 h-4 text-[#D6A34A]" />
+              </button>
+            </div>
+          </Reveal>
+
+          <div className="flex flex-wrap gap-2 border-b border-[#F3F3F3]/10 pb-4">
+            {DOSSIER_TABS.map((tab, idx) => {
               const active = idx === activeTab;
               return (
                 <button
-                  key={t.id}
+                  key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(idx)}
-                  className={`pb-4 font-display text-lg sm:text-xl font-bold uppercase tracking-wider border-b-2 transition-colors ${
+                  className={`px-4 py-2.5 font-tactical text-xs font-bold uppercase tracking-[0.18em] border transition-colors ${
                     active
-                      ? 'border-[#D6A34A] text-[#F3F3F3]'
-                      : 'border-transparent text-[#A0A3A8] hover:text-[#F3F3F3]'
+                      ? 'bg-[#D6A34A] border-[#D6A34A] text-[#0C0D10]'
+                      : 'bg-[#14161B] border-[#F3F3F3]/12 text-[#A0A3A8] hover:text-[#F3F3F3]'
                   }`}
                 >
-                  {t.label}
+                  {tab.label}
                 </button>
               );
             })}
           </div>
 
-          <div className="grid lg:grid-cols-12 gap-10 items-center">
-            <div className="lg:col-span-7 bg-[#181A1E] overflow-hidden af-target-frame">
-              <img
-                key={currentDossier.image}
-                src={currentDossier.image}
-                alt={currentDossier.caption}
-                className="w-full aspect-video object-cover af-frame-in transition-transform duration-500 hover:scale-[1.02]"
-              />
-            </div>
-
-            <div key={currentDossier.id} className="lg:col-span-5 space-y-6 af-wipe-in">
-              <h3 className="font-display text-3xl sm:text-4xl font-bold uppercase leading-[0.95] text-[#F3F3F3]">
+          <div key={currentDossier.id} className="grid lg:grid-cols-12 gap-10 items-center af-wipe-in">
+            <div className="lg:col-span-6 space-y-6">
+              <h3 className="font-display text-4xl font-extrabold uppercase leading-[0.92] text-[#F3F3F3]">
                 {currentDossier.title}
               </h3>
               <p className="text-base text-[#A0A3A8] leading-relaxed">{currentDossier.body}</p>
-
-              <dl className="divide-y divide-[#F3F3F3]/10 border-t border-[#F3F3F3]/10">
-                {currentDossier.specs.map(([k, v]) => (
-                  <div key={k} className="py-3 flex justify-between gap-4 text-sm">
-                    <dt className="text-[#A0A3A8] uppercase tracking-wider font-tactical">{k}</dt>
-                    <dd className="text-[#F3F3F3] font-semibold text-right">{v}</dd>
+              <div className="grid grid-cols-2 gap-4 pt-4 border-t border-[#F3F3F3]/10">
+                {currentDossier.specs.map(([label, val]) => (
+                  <div key={label} className="bg-[#14161B] border border-[#F3F3F3]/10 p-4">
+                    <div className="font-tactical text-[11px] uppercase tracking-[0.18em] text-[#A0A3A8]">
+                      {label}
+                    </div>
+                    <div className="font-display text-xl font-bold uppercase text-[#EBC06D] mt-0.5">
+                      {val}
+                    </div>
                   </div>
                 ))}
-              </dl>
+              </div>
+            </div>
+
+            <div className="lg:col-span-6">
+              <div className="relative aspect-video overflow-hidden border border-[#D6A34A]/30 bg-[#14161B]">
+                <img
+                  src={currentDossier.image}
+                  alt={currentDossier.title}
+                  className="w-full h-full object-cover af-frame-settle"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#0C0D10]/70 via-transparent to-transparent" />
+              </div>
             </div>
           </div>
-        </Reveal>
+        </div>
       </section>
 
-      {/* MEDIA & TRAILERS — Widescreen Theater */}
-      <section className="mx-auto max-w-7xl px-5 sm:px-8 py-24 border-t border-[#F3F3F3]/10">
-        <Reveal>
-          <div className="flex items-end justify-between gap-4 mb-10">
-            <h2 className="font-display font-bold uppercase leading-[0.88] text-5xl sm:text-7xl">
-              MEDIA
-            </h2>
-            <a
-              href="/media"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate('/media');
-              }}
-              className="text-[#D6A34A] hover:text-[#e6b55c] font-display uppercase tracking-wider text-lg font-bold inline-flex items-center gap-2"
-            >
-              OPEN GALLERY
-              <ArrowRight className="w-4 h-4" />
-            </a>
-          </div>
-
-          <div className="grid md:grid-cols-3 gap-3">
-            {mediaPreview.map((m, idx) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => onOpenLightbox(mediaPreview, idx)}
-                className="group relative aspect-video bg-[#181A1E] overflow-hidden text-left af-target-frame focus-visible:outline-2 focus-visible:outline-[#D6A34A]"
-              >
-                {m.type === 'video' ? (
-                  <img
-                    src={m.thumbnailUrl || '/assets/loading-squad.jpg'}
-                    alt={m.title}
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                ) : (
-                  <img
-                    src={m.url}
-                    alt={m.title}
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
-                )}
-                <div
-                  className="absolute inset-0 bg-gradient-to-t from-[#101114]/90 via-transparent to-transparent"
-                  aria-hidden="true"
-                />
-                <span className="absolute left-3 top-3 bg-[#101114]/90 px-2.5 py-1 text-[11px] font-display font-semibold uppercase tracking-wider text-[#D6A34A]">
-                  {m.isPromo ? `Promo · ${m.type === 'video' ? 'Video' : 'Key art'}` : m.category}
-                </span>
-                {m.type === 'video' && (
-                  <span className="absolute inset-0 flex items-center justify-center">
-                    <span className="w-12 h-12 bg-[#101114]/85 border border-[#F3F3F3]/30 flex items-center justify-center group-hover:border-[#D6A34A] transition-colors">
-                      <Play className="w-5 h-5 text-[#D6A34A] fill-current" />
-                    </span>
+      {/* 7. MEDIA GALLERY PREVIEW */}
+      <section className="py-24 sm:py-32 bg-[#0C0D10] border-t border-[#F3F3F3]/10">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 space-y-12">
+          <Reveal variant="mask">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <span className="h-[2px] w-10 bg-[#D6A34A]" />
+                  <span className="font-tactical text-xs font-bold tracking-[0.24em] uppercase text-[#D6A34A]">
+                    REELS &amp; KEY VISUALS
                   </span>
-                )}
-                <span className="absolute left-3 bottom-3 right-3 font-display text-lg font-bold uppercase tracking-wide text-[#F3F3F3] truncate">
-                  {m.title}
-                </span>
+                </div>
+                <h2 className="font-display text-5xl sm:text-6xl font-extrabold uppercase leading-[0.88] text-[#F3F3F3]">
+                  MEDIA GALLERY
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('/media')}
+                className="af-btn-secondary h-11 px-6 inline-flex items-center gap-2 text-sm self-start"
+              >
+                OPEN FULL GALLERY
+                <ArrowRight className="w-4 h-4 text-[#D6A34A]" />
               </button>
+            </div>
+          </Reveal>
+
+          <div className="grid md:grid-cols-3 gap-6">
+            {mediaPreview.map((item, idx) => (
+              <Reveal key={item.id} variant="scale" delayMs={idx * 80}>
+                <button
+                  type="button"
+                  onClick={() => onOpenLightbox(mediaPreview, idx)}
+                  className="group w-full text-left bg-[#14161B] border border-[#F3F3F3]/12 hover:border-[#D6A34A]/65 transition-colors overflow-hidden"
+                >
+                  <div className="relative aspect-video overflow-hidden bg-[#0C0D10]">
+                    <img
+                      src={item.thumbnailUrl || item.url}
+                      alt={item.title}
+                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
+                    />
+                    <div className="absolute inset-0 bg-[#0C0D10]/35 group-hover:bg-[#0C0D10]/15 transition-colors flex items-center justify-center">
+                      <span className="w-12 h-12 rounded-full bg-[#0C0D10]/80 border border-[#D6A34A]/70 flex items-center justify-center text-[#EBC06D] group-hover:scale-110 transition-transform">
+                        {item.type === 'video' ? (
+                          <Play className="w-5 h-5 fill-current ml-0.5" />
+                        ) : (
+                          <Maximize2 className="w-5 h-5" />
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="p-5 space-y-1.5">
+                    <div className="font-tactical text-[11px] font-bold uppercase tracking-[0.18em] text-[#D6A34A]">
+                      {item.category}
+                    </div>
+                    <h3 className="font-display text-2xl font-bold uppercase text-[#F3F3F3]">
+                      {item.title}
+                    </h3>
+                    <p className="text-xs text-[#A0A3A8] line-clamp-2">{item.caption}</p>
+                  </div>
+                </button>
+              </Reveal>
             ))}
           </div>
-          {gallery.length === 0 && (
-            <p className="mt-4 text-sm text-[#A0A3A8]">
-              Showing promotional trailers and key art. Uploaded gameplay screenshots appear here once published in the Admin Console.
-            </p>
-          )}
-        </Reveal>
+        </div>
       </section>
 
-      {/* PLATFORMS — Hairline Editorial Table */}
-      <section className="mx-auto max-w-7xl px-5 sm:px-8 py-24 border-t border-[#F3F3F3]/10">
-        <Reveal className="grid lg:grid-cols-12 gap-12">
-          <div className="lg:col-span-5">
-            <h2 className="font-display font-bold uppercase leading-[0.88] text-5xl sm:text-7xl">
-              PLATFORMS
-            </h2>
-          </div>
-
-          <div className="lg:col-span-6 lg:col-start-7 divide-y divide-[#F3F3F3]/10">
-            <div className="py-5 flex items-center justify-between gap-4">
-              <div>
-                <p className="font-display uppercase text-2xl font-bold">Windows Installer (.exe)</p>
-                <p className="text-xs text-[#A0A3A8] mt-0.5">
-                  {builds.pcInstaller.available ? `${builds.pcInstaller.fileName} · ${builds.pcInstaller.sizeLabel}` : 'Standard Windows setup installer'}
-                </p>
+      {/* 8. LATEST UPDATES & VERIFIED ROADMAP */}
+      <section className="py-24 sm:py-32 bg-[#101216] border-t border-[#F3F3F3]/10">
+        <div className="max-w-7xl mx-auto px-5 sm:px-8 grid lg:grid-cols-12 gap-12">
+          {/* Latest Dispatch */}
+          <div className="lg:col-span-6 space-y-6">
+            <Reveal variant="mask">
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <span className="h-[2px] w-10 bg-[#D6A34A]" />
+                  <span className="font-tactical text-xs font-bold tracking-[0.24em] uppercase text-[#D6A34A]">
+                    LATEST DISPATCH
+                  </span>
+                </div>
+                <h2 className="font-display text-5xl font-extrabold uppercase leading-[0.88] text-[#F3F3F3]">
+                  RELEASE NOTES
+                </h2>
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('/download')}
-                className="font-display uppercase text-xl font-bold text-[#D6A34A] hover:text-[#e6b55c]"
-              >
-                {builds.pcInstaller.available ? `v${builds.pcInstaller.version}` : 'Coming soon'}
-              </button>
-            </div>
+            </Reveal>
 
-            <div className="py-5 flex items-center justify-between gap-4">
-              <div>
-                <p className="font-display uppercase text-2xl font-bold">Windows Portable</p>
-                <p className="text-xs text-[#A0A3A8] mt-0.5">
-                  {builds.pcPortable.available ? `${builds.pcPortable.fileName} · ${builds.pcPortable.sizeLabel}` : 'Single-file portable executable'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('/download')}
-                className="font-display uppercase text-xl font-bold text-[#D6A34A] hover:text-[#e6b55c]"
-              >
-                {builds.pcPortable.available ? 'Portable' : 'Coming soon'}
-              </button>
-            </div>
-
-            <div className="py-5 flex items-center justify-between gap-4">
-              <div>
-                <p className="font-display uppercase text-2xl font-bold">Android (.apk)</p>
-                <p className="text-xs text-[#A0A3A8] mt-0.5">
-                  {builds.android.available
-                    ? `${builds.android.fileName} · ${builds.android.sizeLabel}`
-                    : 'Mobile APK build'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('/download')}
-                className="font-display uppercase text-xl font-bold text-[#D6A34A] hover:text-[#e6b55c]"
-              >
-                {builds.android.available ? `v${builds.android.version}` : 'Coming soon'}
-              </button>
-            </div>
-
-            <div className="py-5 flex items-center justify-between gap-4">
-              <div>
-                <p className="font-display uppercase text-2xl font-bold">Browser WebGL2</p>
-                <p className="text-xs text-[#A0A3A8] mt-0.5">Authenticated browser client</p>
-              </div>
-              <button
-                type="button"
-                onClick={onPlayBrowser}
-                className="font-display uppercase text-xl font-bold text-[#D6A34A] hover:text-[#e6b55c]"
-              >
-                Play now
-              </button>
-            </div>
-          </div>
-        </Reveal>
-      </section>
-
-      {/* LATEST UPDATE & CLOSING DEPLOYMENT CTA */}
-      <section className="mx-auto max-w-7xl px-5 sm:px-8 py-20 border-t border-[#F3F3F3]/10">
-        <Reveal className="grid lg:grid-cols-12 gap-12 items-end">
-          <div className="lg:col-span-7 space-y-4">
-            <h2 className="font-display font-bold uppercase leading-[0.88] text-5xl sm:text-6xl">
-              LATEST UPDATE
-            </h2>
-            {latestUpdate ? (
-              <div className="pt-2 space-y-2 max-w-2xl">
-                <p className="font-display uppercase text-2xl font-bold text-[#D6A34A]">
-                  Version {latestUpdate.version} · {latestUpdate.date}
-                </p>
-                <p className="text-base text-[#F3F3F3]/85 leading-relaxed">{latestUpdate.summary}</p>
-                <a
-                  href="/updates"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    onNavigate('/updates');
-                  }}
-                  className="inline-flex items-center gap-2 text-sm font-display uppercase tracking-wider font-bold text-[#F3F3F3] hover:text-[#D6A34A] pt-1"
-                >
-                  READ PATCH NOTES
-                  <ArrowRight className="w-4 h-4" />
-                </a>
-              </div>
-            ) : (
-              <p className="text-[#A0A3A8]">No updates published yet.</p>
+            {latestUpdate && (
+              <Reveal variant="scale">
+                <article className="bg-[#14161B] border border-[#D6A34A]/35 p-7 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="px-2.5 py-1 bg-[#D6A34A]/15 border border-[#D6A34A]/45 font-tactical text-xs font-bold uppercase tracking-[0.18em] text-[#EBC06D]">
+                      v{latestUpdate.version} // {latestUpdate.tag}
+                    </span>
+                    <span className="font-tactical text-xs uppercase tracking-[0.16em] text-[#A0A3A8]">
+                      {latestUpdate.date}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-3xl font-bold uppercase text-[#F3F3F3]">
+                    {latestUpdate.title}
+                  </h3>
+                  <p className="text-sm sm:text-base text-[#D0D3D8] leading-relaxed">
+                    {latestUpdate.summary}
+                  </p>
+                  {latestUpdate.body.length > 0 && (
+                    <ul className="space-y-2 text-sm text-[#A0A3A8] border-t border-[#F3F3F3]/10 pt-4">
+                      {latestUpdate.body.slice(0, 3).map((line, i) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <span className="text-[#D6A34A] mt-0.5">▪</span>
+                          <span>{line}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/updates')}
+                    className="af-btn-secondary h-10 px-5 inline-flex items-center gap-2 text-xs"
+                  >
+                    VIEW ALL UPDATES
+                    <ArrowRight className="w-3.5 h-3.5 text-[#D6A34A]" />
+                  </button>
+                </article>
+              </Reveal>
             )}
           </div>
 
-          <div className="lg:col-span-5 lg:text-right space-y-4">
-            <h2 className="font-display font-bold uppercase leading-[0.9] text-4xl sm:text-5xl">
-              DEPLOY NOW
-            </h2>
-            <div className="flex flex-wrap lg:justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => onNavigate('/download')}
-                className="af-btn-primary h-12 px-8 text-lg inline-flex items-center gap-2"
-              >
-                <Download className="w-4 h-4" />
-                DOWNLOAD GAME
-              </button>
-              <button
-                type="button"
-                onClick={onPlayBrowser}
-                className="af-btn-secondary h-12 px-7 text-lg inline-flex items-center gap-2"
-              >
-                <Play className="w-4 h-4 fill-current text-[#D6A34A]" />
-                PLAY IN BROWSER
-              </button>
+          {/* Verified Development Roadmap */}
+          <div className="lg:col-span-6 space-y-6">
+            <Reveal variant="mask">
+              <div className="space-y-3">
+                <div className="flex items-center gap-3">
+                  <span className="h-[2px] w-10 bg-[#D6A34A]" />
+                  <span className="font-tactical text-xs font-bold tracking-[0.24em] uppercase text-[#D6A34A]">
+                    PRODUCTION TIMELINE
+                  </span>
+                </div>
+                <h2 className="font-display text-5xl font-extrabold uppercase leading-[0.88] text-[#F3F3F3]">
+                  DEVELOPMENT ROADMAP
+                </h2>
+              </div>
+            </Reveal>
+
+            <div className="space-y-4">
+              {VERIFIED_ROADMAP.map((item, idx) => (
+                <Reveal key={item.title} delayMs={idx * 90}>
+                  <div className="bg-[#14161B] border border-[#F3F3F3]/12 p-6 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 font-tactical text-xs font-bold uppercase tracking-[0.18em] text-[#EBC06D]">
+                        {item.status === 'COMPLETED' ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-[#D6A34A]" />
+                        ) : item.status === 'ACTIVE' ? (
+                          <Cpu className="w-3.5 h-3.5 text-[#D6A34A]" />
+                        ) : (
+                          <Clock className="w-3.5 h-3.5 text-[#A0A3A8]" />
+                        )}
+                        {item.tag}
+                      </span>
+                      <span className="font-tactical text-[11px] uppercase tracking-[0.16em] text-[#A0A3A8]">
+                        {item.status}
+                      </span>
+                    </div>
+                    <h3 className="font-display text-2xl font-bold uppercase text-[#F3F3F3]">
+                      {item.title}
+                    </h3>
+                    <p className="text-sm text-[#A0A3A8] leading-relaxed">{item.detail}</p>
+                  </div>
+                </Reveal>
+              ))}
             </div>
           </div>
-        </Reveal>
+        </div>
+      </section>
+
+      {/* 9. FINAL DEPLOYMENT CTA */}
+      <section className="relative py-24 sm:py-28 bg-[#0C0D10] border-t border-[#F3F3F3]/10 overflow-hidden">
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 50%, rgba(214, 163, 74, 0.12) 0%, rgba(12, 13, 16, 0) 65%)',
+          }}
+        />
+        <div className="relative z-10 max-w-4xl mx-auto px-5 sm:px-8 text-center space-y-7">
+          <Reveal variant="mask">
+            <div className="inline-flex items-center gap-2 font-tactical text-xs font-bold uppercase tracking-[0.24em] text-[#D6A34A]">
+              <Shield className="w-4 h-4" />
+              READY FOR DEPLOYMENT
+            </div>
+            <h2 className="font-display text-5xl sm:text-7xl font-extrabold uppercase leading-[0.88] text-[#F3F3F3] mt-3">
+              DROP INTO ASHFALL ISLAND
+            </h2>
+            <p className="text-base sm:text-lg text-[#A0A3A8] max-w-2xl mx-auto mt-4">
+              Play directly in your browser via WebGL2 or download the official Windows (.exe) and Android (.apk) packages.
+            </p>
+          </Reveal>
+          <div className="flex flex-wrap items-center justify-center gap-4 pt-2">
+            <button
+              type="button"
+              onClick={onPlayBrowser}
+              className="af-btn-primary h-13 px-8 inline-flex items-center gap-2.5 text-base"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              PLAY IN BROWSER
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('/download')}
+              className="af-btn-secondary h-13 px-8 inline-flex items-center gap-2.5 text-base"
+            >
+              <Download className="w-4 h-4 text-[#D6A34A]" />
+              DOWNLOAD BUILDS (PC / APK)
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('/about')}
+              className="af-btn-secondary h-13 px-6 inline-flex items-center gap-2 text-base"
+            >
+              <Users className="w-4 h-4 text-[#D6A34A]" />
+              STUDIO BRIEFING
+            </button>
+          </div>
+        </div>
       </section>
     </div>
   );

@@ -8,25 +8,27 @@
 
 @layer base {
   :root {
-    --af-bg-primary: #101114;
-    --af-bg-secondary: #181A1E;
-    --af-text-primary: #F3F3F3;
-    --af-text-secondary: #A0A3A8;
-    --af-accent-amber: #D6A34A;
-    --af-accent-olive: #4B5842;
+    --af-bg-primary: #0c0d10;
+    --af-bg-elevated: #14161b;
+    --af-bg-panel: #191c22;
+    --af-text-primary: #f3f3f3;
+    --af-text-secondary: #a0a3a8;
+    --af-accent-gold: #d6a34a;
+    --af-accent-gold-bright: #ebc06d;
     --af-border-subtle: rgba(243, 243, 243, 0.1);
+    --af-border-gold: rgba(214, 163, 74, 0.35);
   }
 
   html {
-    background-color: #101114;
-    color: #F3F3F3;
+    background-color: #0c0d10;
+    color: #f3f3f3;
     scroll-behavior: smooth;
     font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
 
   body {
-    background-color: #101114;
-    color: #F3F3F3;
+    background-color: #0c0d10;
+    color: #f3f3f3;
     overflow-x: hidden;
   }
 }
@@ -39,20 +41,45 @@
   font-family: "Rajdhani", sans-serif;
 }
 
-/* Sharp tactical action buttons */
+/* Subtle tactical grid texture for editorial sections */
+.af-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(243, 243, 243, 0.03) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(243, 243, 243, 0.03) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+
+/* Champagne gold action buttons */
 .af-btn-primary {
-  background-color: #D6A34A;
-  color: #101114;
+  position: relative;
+  overflow: hidden;
+  background-color: #d6a34a;
+  color: #0c0d10;
   font-family: "Barlow Condensed", sans-serif;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  transition: background-color 180ms ease, transform 180ms ease, opacity 180ms ease;
+  transition: background-color 220ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms ease;
+}
+
+.af-btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.28) 50%, transparent 75%);
+  transform: translateX(-120%);
+  transition: transform 600ms cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.af-btn-primary:hover:not(:disabled)::after {
+  transform: translateX(120%);
 }
 
 .af-btn-primary:hover:not(:disabled) {
-  background-color: #e3b35c;
+  background-color: #ebc06d;
   transform: translate3d(0, -1px, 0);
+  box-shadow: 0 10px 28px rgba(214, 163, 74, 0.22);
 }
 
 .af-btn-primary:active:not(:disabled) {
@@ -61,46 +88,87 @@
 
 .af-btn-primary:focus-visible,
 .af-btn-secondary:focus-visible {
-  outline: 2px solid #D6A34A;
+  outline: 2px solid #d6a34a;
   outline-offset: 2px;
 }
 
 .af-btn-primary:disabled {
-  background-color: #2A2D34;
-  color: #70757D;
+  background-color: #262930;
+  color: #70757d;
   cursor: not-allowed;
 }
 
 .af-btn-secondary {
-  border: 1px solid rgba(243, 243, 243, 0.28);
-  background-color: rgba(24, 26, 30, 0.72);
-  color: #F3F3F3;
+  border: 1px solid rgba(243, 243, 243, 0.24);
+  background-color: rgba(20, 22, 27, 0.78);
+  color: #f3f3f3;
   font-family: "Barlow Condensed", sans-serif;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease, transform 180ms ease;
+  backdrop-filter: blur(8px);
+  transition: border-color 220ms ease, background-color 220ms ease, color 220ms ease, transform 220ms ease;
 }
 
 .af-btn-secondary:hover:not(:disabled) {
-  border-color: #D6A34A;
-  color: #D6A34A;
-  background-color: #181A1E;
+  border-color: #d6a34a;
+  color: #ebc06d;
+  background-color: rgba(25, 28, 34, 0.96);
   transform: translate3d(0, -1px, 0);
 }
 
 .af-btn-secondary:disabled {
   border-color: rgba(243, 243, 243, 0.1);
-  color: #666B73;
+  color: #666b73;
   cursor: not-allowed;
 }
 
-/* Kinetic motion graphics: tactical wipe reveal */
+/* ==========================================================================
+   CINEMATIC MOTION GRAPHICS KEYFRAMES
+   ========================================================================== */
+
+/* Hero background subtle camera push-in */
+@keyframes afHeroPushIn {
+  0% {
+    transform: scale(1.06) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: scale(1.11) translate3d(-0.8%, -0.5%, 0);
+  }
+  100% {
+    transform: scale(1.06) translate3d(0, 0, 0);
+  }
+}
+
+.af-hero-push {
+  animation: afHeroPushIn 26s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Masked editorial text reveal */
+@keyframes afMaskUp {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+    transform: translate3d(0, 22px, 0);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 0 0% 0);
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.af-mask-up {
+  animation: afMaskUp 720ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Tactical horizontal wipe */
 @keyframes afWipeIn {
   from {
     opacity: 0;
-    clip-path: inset(0 18% 0 0);
-    transform: translate3d(-14px, 0, 0);
+    clip-path: inset(0 24% 0 0);
+    transform: translate3d(-16px, 0, 0);
   }
   to {
     opacity: 1;
@@ -110,14 +178,31 @@
 }
 
 .af-wipe-in {
-  animation: afWipeIn 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: afWipeIn 620ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Showcase frame crisp settle on tab switch */
+/* Gold accent rule draw */
+@keyframes afDrawRule {
+  from {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+.af-draw-rule {
+  transform-origin: left center;
+  animation: afDrawRule 800ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Showcase frame settle on media/tab switch */
 @keyframes afFrameSettle {
   from {
     opacity: 0.35;
-    transform: scale(1.035);
+    transform: scale(1.03);
   }
   to {
     opacity: 1;
@@ -125,145 +210,88 @@
   }
 }
 
-.af-frame-in {
-  animation: afFrameSettle 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+.af-frame-settle {
+  animation: afFrameSettle 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* Precision azimuth reticle slow rotation */
-@keyframes afAzimuthSpin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.af-azimuth-spin {
-  animation: afAzimuthSpin 64s linear infinite;
-}
-
-.af-azimuth-counter {
-  animation: afAzimuthSpin 92s linear infinite reverse;
-}
-
-/* Restrained single-line telemetry scan pass */
+/* Subtle tactical scanline sweep for map & hero overlays */
 @keyframes afScanSweep {
   0% {
+    transform: translateY(-100%);
     opacity: 0;
-    transform: translate3d(0, -10%, 0);
   }
-  15% {
-    opacity: 0.35;
+  20% {
+    opacity: 0.5;
   }
-  85% {
-    opacity: 0.25;
+  80% {
+    opacity: 0.5;
   }
   100% {
+    transform: translateY(400%);
     opacity: 0;
-    transform: translate3d(0, 110vh, 0);
   }
 }
 
 .af-scan-sweep {
-  animation: afScanSweep 7.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: afScanSweep 7s linear infinite;
 }
 
-/* Progress ticker inside hero brief selector */
-@keyframes afTickerFill {
+/* SVG route path draw animation */
+@keyframes afPathDraw {
   from {
-    transform: scaleX(0);
+    stroke-dashoffset: 1000;
   }
   to {
-    transform: scaleX(1);
+    stroke-dashoffset: 0;
   }
 }
 
-.af-ticker-fill {
-  transform-origin: left center;
-  animation: afTickerFill 6.5s linear both;
+.af-path-draw {
+  stroke-dasharray: 1000;
+  animation: afPathDraw 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
-/* Scroll cue drop tick */
-@keyframes afScrollTick {
-  0%, 100% {
-    transform: translate3d(0, 0, 0);
-    opacity: 0.45;
-  }
-  50% {
-    transform: translate3d(0, 6px, 0);
-    opacity: 1;
-  }
-}
-
-.af-scroll-tick {
-  animation: afScrollTick 1.9s ease-in-out infinite;
-}
-
-/* Subtle tactical grid pattern overlay */
-.af-tactical-grid {
-  background-image:
-    linear-gradient(to right, rgba(243, 243, 243, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(243, 243, 243, 0.035) 1px, transparent 1px);
-  background-size: 64px 64px;
-}
-
-/* Hover targeting L-brackets for media/showcase tiles */
-.af-target-frame {
-  position: relative;
-}
-
-.af-target-frame::before,
-.af-target-frame::after {
-  content: "";
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  pointer-events: none;
-  z-index: 20;
+/* Scroll-triggered reveal states */
+.af-reveal {
   opacity: 0;
-  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translate3d(0, 24px, 0);
+  transition: opacity 700ms cubic-bezier(0.16, 1, 0.3, 1), transform 700ms cubic-bezier(0.16, 1, 0.3, 1), clip-path 750ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.af-target-frame::before {
-  top: 10px;
-  left: 10px;
-  border-top: 2px solid #D6A34A;
-  border-left: 2px solid #D6A34A;
-  transform: translate3d(-4px, -4px, 0);
+.af-reveal.af-reveal--mask {
+  transform: translate3d(0, 14px, 0);
+  clip-path: inset(0 0 18% 0);
 }
 
-.af-target-frame::after {
-  right: 10px;
-  bottom: 10px;
-  border-right: 2px solid #D6A34A;
-  border-bottom: 2px solid #D6A34A;
-  transform: translate3d(4px, 4px, 0);
+.af-reveal.af-reveal--scale {
+  transform: scale(0.97) translate3d(0, 18px, 0);
 }
 
-.af-target-frame:hover::before,
-.af-target-frame:hover::after,
-.af-target-frame:focus-visible::before,
-.af-target-frame:focus-visible::after {
+.af-reveal.is-visible {
   opacity: 1;
-  transform: translate3d(0, 0, 0);
+  transform: scale(1) translate3d(0, 0, 0);
+  clip-path: inset(0 0 0% 0);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
+  .af-hero-push,
+  .af-mask-up,
   .af-wipe-in,
-  .af-frame-in,
-  .af-azimuth-spin,
-  .af-azimuth-counter,
+  .af-draw-rule,
+  .af-frame-settle,
   .af-scan-sweep,
-  .af-ticker-fill,
-  .af-scroll-tick {
+  .af-path-draw {
     animation: none !important;
   }
-  *, *::before, *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
+
+  .af-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    clip-path: none !important;
+    transition: none !important;
+  }
+
+  html {
+    scroll-behavior: auto;
   }
 }

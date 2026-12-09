@@ -99,7 +99,7 @@ export const App: React.FC = () => {
   const [updates, setUpdates] = useState<UpdatePost[]>(DEFAULT_UPDATES);
 
   const [authModal, setAuthModal] = useState<{ open: boolean; reason?: string }>({ open: false });
-  const [announcementOpen, setAnnouncementOpen] = useState(true);
+  const [announcementOpen, setAnnouncementOpen] = useState(false);
 
   const [lightbox, setLightbox] = useState<{ items: GalleryItem[]; index: number | null }>({
     items: [],

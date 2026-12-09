@@ -24,7 +24,7 @@ export class Assets {
     // sampling bandwidth on the same laptops that need the most headroom. Keep the look crisp while
     // matching the render quality tier selected by Renderer.autoQuality().
     const quality = THREE.MathUtils.clamp(settings?.quality ?? 2, 0, 3);
-    const qualityCap = [4, 8, 12, 16][quality];
+    const qualityCap = [8, 8, 12, 16][quality];
     this.maxAniso = Math.min(qualityCap, renderer.capabilities.getMaxAnisotropy());
   }
 

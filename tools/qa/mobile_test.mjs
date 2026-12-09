@@ -30,23 +30,32 @@ const browser = await chromium.launch({ ...(CHROME ? { executablePath: CHROME } 
 async function open(opts) {
   const ctx = await browser.newContext(opts);
   const page = await ctx.newPage();
+  const isMobileCtx = !!(opts.isMobile || opts.userAgent?.includes('Mobile') || opts.userAgent?.includes('iPhone') || opts.userAgent?.includes('Android'));
+  await page.addInitScript((mob) => {
+    localStorage.setItem('atomicfrontline.guestMode', 'true');
+    if (mob) {
+      window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android' };
+    } else {
+      window.atomicDesktop = { isDesktop: true };
+    }
+  }, isMobileCtx);
   const errors = [];
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 240)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + String(e.message).slice(0, 240)));
-  await page.goto(URL, { waitUntil: 'commit' });
-  // Handle device selection modal if present (first visit or choice not saved)
-  // The modal appears immediately, but wait a bit for it to render
-  await page.waitForTimeout(500);
+  await page.goto(URL, { waitUntil: 'domcontentloaded' });
+  // Handle device selection modal if present (it appears once main.js finishes auth check)
+  await page.waitForFunction(() => {
+    const m = document.getElementById('deviceSelectModal');
+    return !!(window.__game?.menu || (m && getComputedStyle(m).display !== 'none'));
+  }, null, { timeout: 30000 });
   const modalVisible = await page.evaluate(() => {
     const m = document.getElementById('deviceSelectModal');
-    return m && m.style.display !== 'none';
+    return !!(m && getComputedStyle(m).display !== 'none');
   });
   if (modalVisible) {
-    // Auto-select based on user agent / viewport: mobile UA -> Mobile, else PC
     const isMobileUA = opts.userAgent?.includes('Mobile') || opts.userAgent?.includes('iPhone') || opts.userAgent?.includes('Android');
     const choice = isMobileUA ? 'mobile' : 'pc';
     await page.click(`[data-choice="${choice}"]`);
-    // Wait for modal to animate out and be removed
     await page.waitForFunction(() => !document.getElementById('deviceSelectModal'), null, { timeout: 10000 });
   }
   // Wait for game to initialize (menu + renderer exist) and loader to dismiss
@@ -140,14 +149,15 @@ async function hudLayout(page, label) {
   });
   check('phone detected', profile.device?.phone === true && profile.gpu?.mobile === true,
     `phone=${profile.device?.phone} mobile=${profile.gpu?.mobile}`);
-  check('mobile profile: tuned quality (Low AO half-res, bloom, 512 shadow, SMAA) — never the stripped look',
+  check('mobile profile: tuned quality (Low AO half-res, bloom, 1024 shadow, SMAA) — crisp without heavy desktop cost',
     profile.features.ao === 'Low' && profile.features.aoHalf === true && profile.features.bloom === true
-      && profile.features.shadow === 512 && profile.features.smaa === true && profile.features.probe === 0,
+      && profile.features.shadow === 1024 && profile.features.smaa === true && profile.features.probe === 0,
     JSON.stringify({ ao: profile.features.ao, aoHalf: profile.features.aoHalf, bloom: profile.features.bloom, shadow: profile.features.shadow, smaa: profile.features.smaa, probe: profile.features.probe }));
   check('mobile profile: phone draw distance / foliage inside budget',
-    profile.features.viewDist <= 1100 && profile.features.foliageDensity <= 0.35 && profile.features.terrainLodScale <= 0.6,
+    profile.features.viewDist <= 1200 && profile.features.foliageDensity <= 0.4 && profile.features.terrainLodScale <= 0.8,
     `viewDist=${profile.features.viewDist} foliage=${profile.features.foliageDensity} lod=${profile.features.terrainLodScale}`);
-  check('phone canvas capped below CSS resolution', profile.canvas.w < profile.canvas.cssW,
+  check('phone canvas crisp (>1x CSS) and capped below full 3x Retina',
+    profile.canvas.w >= profile.canvas.cssW && profile.canvas.w <= Math.ceil(profile.canvas.cssW * 2.0),
     `${profile.canvas.w}x${profile.canvas.h} for ${profile.canvas.cssW}x${profile.canvas.cssH}`);
   check('BR actor budget capped on phone', profile.actorCap <= 13, `actors=${profile.actorCap}`);
 

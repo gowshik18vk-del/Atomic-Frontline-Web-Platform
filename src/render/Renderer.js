@@ -180,22 +180,23 @@ export const QUALITY_PRESETS = [
 ];
 /** Pixel-ratio cap per quality. With FSR on it caps the *internal* ratio (the expensive part); the output is native. */
 const PR_CAP = [0.75, 1, 1.5, 2];
+/** Mobile phones have small physical screens with high DPR (2x-3x), so capping below 1.0x CSS produces huge blurry pixels. */
+const MOBILE_PR_CAP = [1.45, 1.65, 1.85, 2.0];
 
 /**
- * Mobile overrides. A phone does not need a 1600 m draw distance, a bloom chain, sun shadows and
- * ambient occlusion to be readable; it needs a stable frame. These are merged over whatever quality
- * preset the player picked, so the "Low" preset stays a desktop low while phones get a genuinely
- * cheap profile (no post stack, no shadow pass, a fraction of the actors/foliage).
+ * Mobile overrides. A phone does not need a 3400 m draw distance or heavy full-res AO/shadow maps to be
+ * readable; it needs crisp pixels, clean shadows, and a stable frame. Merged when auto-quality is active
+ * (or scaled up if the player explicitly chooses High / Ultra in Settings).
  */
 const MOBILE_FEATURES = {
   ao: 'Low', aoHalf: true, godRays: 12, bloom: true, bloomLevels: 3, lens: true, shadow: 1024, pcfLite: true,
   probe: 0, vmShadow: 0, lights: 3, unify: 'lite', pip: 256, pipEvery: 2, smaa: true,
-  particles: true, fog: true, viewDist: 1300, terrainLodScale: 0.7, foliageDensity: 0.4,
+  particles: true, fog: true, viewDist: 1350, terrainLodScale: 0.8, foliageDensity: 0.42,
   waterQuality: 1, cloudQuality: 1,
 };
 const PHONE_FEATURES = {
-  shadow: 512, viewDist: 1000, terrainLodScale: 0.55, foliageDensity: 0.28, lights: 3,
-  pip: 256, pipEvery: 3, godRays: 12, bloomLevels: 2, lens: false,
+  shadow: 1024, viewDist: 1150, terrainLodScale: 0.72, foliageDensity: 0.34, lights: 3,
+  pip: 256, pipEvery: 3, godRays: 12, bloomLevels: 3, lens: false,
 };
 
 /** Adaptive quality: cumulative step-downs, in order (src/render/Adaptive.js). */
@@ -395,10 +396,10 @@ export class Renderer {
     if (s.botCountAuto !== false) s.botCount = tier === 0 ? 2 : tier === 1 ? 3 : 4;
     if (s.qualityAuto !== false) s.quality = tier;
     if (s.fxQualityAuto !== false) s.fxQuality = tier;
-    // Phones: the mobile profile already removed the heavy passes, so use balanced FSR rather than
-    // performance — 0.67 internal keeps distant players readable on a 6" screen while still halving
-    // the pixel count. Software renderers keep performance (they need every pixel they can save).
-    if (s.upscalingAuto !== false) s.upscaling = dev.mobile ? 'balanced' : ['performance', 'balanced', 'quality'][tier];
+    // Phones: the mobile profile already trims heavy passes, and small high-DPI screens need crisp
+    // native pixels (upscaling='off' at a smart DPR cap) instead of sub-CSS downscaling that blurs
+    // small phone displays. Dynamic resolution still steps in via FSR if FPS ever dips.
+    if (s.upscalingAuto !== false) s.upscaling = dev.mobile ? 'off' : ['performance', 'balanced', 'quality'][tier];
   }
 
   /** Called by the level once the sun is known. dir = unit vector toward the sun. */
@@ -445,9 +446,15 @@ export class Renderer {
     // Phones/tablets always run the mobile profile: adaptive steps are applied first so a step can never
     // re-enable (or enlarge) a pass the mobile profile removed, e.g. the shadow step raising 0 to 1024.
     const dev = this.device = getEffectiveDevice(detectDevice());
-    if (dev.mobile) {
+    if (dev.mobile && (s.qualityAuto !== false || q <= 1)) {
       Object.assign(f, MOBILE_FEATURES);
       if (dev.phone) Object.assign(f, PHONE_FEATURES);
+    } else if (dev.mobile) {
+      // Player explicitly selected High/Ultra on mobile: keep viewmodel probes off for tile GPU stability,
+      // but preserve their higher shadow/LOD/view-distance choices.
+      f.probe = 0;
+      f.vmShadow = 0;
+      f.pcfLite = true;
     }
     return Object.assign(f, this.bench);
   }
@@ -495,8 +502,9 @@ export class Renderer {
     this.upscaling = mode;
     const sharp = THREE.MathUtils.clamp(s.sharpness ?? 0.8, 0, 1);
     this.fsrPass.sharpness = sharp;
-    this.sharpen.uniforms.get('sharpness').value = sharp * 0.7;
-    this._casBase = sharp * 0.7;
+    const casMult = isMobile ? 0.85 : 0.7;
+    this.sharpen.uniforms.get('sharpness').value = sharp * casMult;
+    this._casBase = sharp * casMult;
     if (s.dynamicRes === false && mode !== 'dynamic') this.dynScale = 1;
     if (mode === 'dynamic' && this._lastMode !== 'dynamic' && !(window.__qaFixedDt || navigator.webdriver)) this.dynScale = 0.77;
     this._lastMode = mode;
@@ -518,7 +526,9 @@ export class Renderer {
   _scaleTarget(outPR) {
     const s = this.settings, q = THREE.MathUtils.clamp(s.quality | 0, 0, 3), mode = this.upscaling;
     const f = this.features;
-    let t = mode === 'off' ? 1 : Math.min(UPSCALING[mode], PR_CAP[q] / outPR);
+    const isMobile = this.device?.mobile ?? this.gpuInfo?.mobile ?? false;
+    const prCap = isMobile ? MOBILE_PR_CAP[q] : PR_CAP[q];
+    let t = mode === 'off' ? 1 : Math.min(UPSCALING[mode], prCap / outPR);
     t *= f.scaleMul ?? 1;
     if (f.renderScale) t *= f.renderScale; // benchmark "render scale 0.5"
     return Math.min(1, t);
@@ -529,10 +539,10 @@ export class Renderer {
     const q = THREE.MathUtils.clamp(s.quality | 0, 0, 3), fsrOn = this.upscaling !== 'off';
     const dpr = devicePixelRatio || 1;
     const isMobile = this.device?.mobile ?? this.gpuInfo?.mobile ?? false;
-    // Output (canvas) ratio: clamp to prevent GPU explosion on Retina and mobile screens while preserving sharpness.
-    // Phones render slightly below CSS resolution (0.9x) — the single biggest mobile win after removing
-    // shadows — and the FSR pass upscales to the panel; tablets sit at native because they have more headroom.
-    const mobileCap = this.device?.phone ? 0.9 : 1.0;
+    // Output (canvas) ratio: high-DPI phones (2x-3x DPR) have small physical screens where <1.0 CSS ratio
+    // produces huge blurry pixels. Cap output at 1.45x-2.0x depending on quality so phones render crisp
+    // ~720p-1080p frames without paying full 3x Retina fillrate.
+    const mobileCap = MOBILE_PR_CAP[q];
     const desktopCap = (q <= 1 || (this.gpuInfo?.integrated && s.qualityAuto !== false)) ? 1.0 : (q === 2 ? 1.25 : 1.5);
     const maxAllowedPR = isMobile ? mobileCap : desktopCap;
     const outPR = Math.min(dpr, maxAllowedPR) * (s.renderScale ?? 1);
@@ -541,8 +551,8 @@ export class Renderer {
     r.setSize(w, h, false);
     const out = r.getDrawingBufferSize(new THREE.Vector2());
     const target = this._scaleTarget(outPR);
-    // Floors for dynamic resolution: 50% of the output with FSR (33% on Retina-class outputs), 55% without.
-    this._effFloor = fsrOn ? (outPR >= 1.5 ? 0.33 : 0.5) : 0.55;
+    // Floors for dynamic resolution: keep mobile above 0.72 so small screens never drop into coarse blocks.
+    this._effFloor = isMobile ? (outPR >= 1.25 ? 0.72 : 0.8) : (fsrOn ? (outPR >= 1.5 ? 0.33 : 0.5) : 0.55);
     this._dynFloor = Math.min(1, this._effFloor / target);
     const eff = THREE.MathUtils.clamp(target * this.dynScale, Math.min(target, this._effFloor), 1);
     const iw = Math.max(1, Math.round(out.x * eff)), ih = Math.max(1, Math.round(out.y * eff));

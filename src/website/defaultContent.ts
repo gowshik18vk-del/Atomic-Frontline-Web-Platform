@@ -160,6 +160,22 @@ export const PROMO_SHOWCASE_MEDIA: GalleryItem[] = [
 
 export const DEFAULT_UPDATES: UpdatePost[] = [
   {
+    id: 'upd-mobile-freefire-hd',
+    tag: 'MOBILE',
+    version: '1.0.1',
+    date: '2026-12-09',
+    title: 'MOBILE HD RENDERING & FREE FIRE-STYLE TOUCH CONTROLS',
+    summary:
+      'Eliminated blurry sub-CSS upscaling on phones and redesigned mobile touch controls around an ergonomic Free Fire-style combat arc and auto-sprint joystick.',
+    body: [
+      'Upgraded mobile pixel-ratio scaling (1.45×–2.0×) with native CAS sharpening, SMAA, 8× texture anisotropy, and 1024-res PCF-lite shadows for crisp visuals on small phone screens without sacrificing smooth FPS.',
+      'Redesigned TouchControls into a Free Fire-style layout: large circular right-thumb Fire trigger (drag-to-aim while firing), curved Scope, Jump, Crouch, Reload, Swap, and contextual Loot/Drive buttons.',
+      'Added Free Fire Auto-Sprint Lock (push joystick straight up or tap RUN), left-edge Medkit & Frag count badges, top-left Pause/Mic/Map bar, and analogue touch vehicle steering.',
+    ],
+    author: 'ATOMIC FRONTLINE COMMAND',
+    createdAt: 1765290000000,
+  },
+  {
     id: 'upd-1-0-0',
     tag: 'RELEASE',
     version: '1.0.0',
@@ -193,8 +209,8 @@ export const EMPTY_BUILDS_STATE: BuildsState = {
       recommended: ['Android 12 or higher', 'Snapdragon 865+ / Adreno 650 class GPU', '6 GB+ RAM', '1 GB free storage'],
     },
     releaseNotes: [
-      'Startup PC / Mobile optimization prompt with tuned Low half-res AO, Bloom, SMAA & 512 shadows for smooth FPS.',
-      'Free Fire-style glass-disc SVG touch controls + Ashfall Island BR, 4v4 Strike Squad, Gunsmith & HUD editor.',
+      'Startup PC / Mobile optimization prompt with crisp high-DPI mobile rendering, Low half-res AO, Bloom, SMAA & 1024 shadows.',
+      'Free Fire-style combat-arc touch controls with Auto-Sprint Lock + Ashfall Island BR, 4v4 Strike Squad, Gunsmith & HUD editor.',
     ],
     downloadUrl: '/api/builds/download/android',
     source: 'github',

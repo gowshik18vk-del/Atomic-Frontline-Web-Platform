@@ -12,7 +12,7 @@
 // -------------------------------------------------------------------------------------------------
 
 import { HUD_ELEMENTS, resolveAnchor, isFactoryPlacement, mobileElementPlacement } from './HudLayout.js';
-import { detectDevice } from '../core/Device.js';
+import { detectDevice, getEffectiveDevice } from '../core/Device.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -136,7 +136,7 @@ export class HudLayoutApplier {
     const vh = window.innerHeight;
     const globalScale = clamp(Number(this.layout.scale) || 1, 0.5, 1.6);
     // Cached: the device never changes at runtime, and this runs on every resize.
-    this._mobile ??= detectDevice().mobile;
+    this._mobile = getEffectiveDevice(detectDevice()).mobile;
 
     for (const def of HUD_ELEMENTS) {
       const node = this._nodes.get(def.id);

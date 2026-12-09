@@ -2662,7 +2662,9 @@ export class Menu {
       s[key] = (key === 'quality' || key === 'fxQuality') ? parseInt(el.dataset.v, 10) : el.dataset.v;
       if (key === 'quality') {
         s.qualityAuto = false; s.adaptiveLevel = 0;
-        if (s.upscalingAuto !== false) s.upscaling = ['performance', 'balanced', 'quality', 'off'][s.quality];
+        const mobileUpscales = ['quality', 'off', 'off', 'off'];
+        const desktopUpscales = ['performance', 'balanced', 'quality', 'off'];
+        if (s.upscalingAuto !== false) s.upscaling = (g.renderer?.device?.mobile ? mobileUpscales : desktopUpscales)[s.quality];
       }
       if (key === 'upscaling') s.upscalingAuto = false;
       if (key === 'fxQuality') s.fxQualityAuto = false;

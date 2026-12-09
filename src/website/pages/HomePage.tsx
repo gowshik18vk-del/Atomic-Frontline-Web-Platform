@@ -60,12 +60,12 @@ const DOSSIER_TABS = [
     id: 'render',
     label: '03 / ADAPTIVE RENDERING',
     title: 'N8AO, SMAA, CAS & MOBILE TOUCH HUD',
-    body: 'Hardware-tuned WebGL2 pipeline featuring N8AO ambient occlusion, SMAA anti-aliasing, contrast-adaptive sharpening, dynamic resolution scaling, and a full custom touch HUD editor on Android.',
+    body: 'Hardware-tuned WebGL2 pipeline featuring N8AO ambient occlusion, SMAA anti-aliasing, contrast-adaptive sharpening, crisp high-DPI phone scaling, and Free Fire-style touch controls with a HUD editor.',
     image: '/brand/key-visual.webp',
     specs: [
       ['Post-Processing', 'N8AO + SMAA + CAS'],
       ['Occlusion', 'PVS Sector Culling'],
-      ['Mobile Controls', 'Dual-Stick + HUD Editor'],
+      ['Mobile Controls', 'Free Fire Arc + Auto-Sprint'],
       ['Packages', 'Windows .exe · Android .apk'],
     ],
   },
@@ -174,7 +174,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                 WINDOWS · ANDROID · WEBGL2
               </div>
               <p className="text-sm text-[#A0A3A8] leading-relaxed">
-                Native Windows x64 (.exe Installer &amp; Portable), Android (.apk) with dual-stick touch HUD editor, and instant browser play.
+                Native Windows x64 (.exe Installer &amp; Portable), Android (.apk) with Free Fire-style touch controls &amp; HUD editor, and instant browser play.
               </p>
             </div>
             <div className="bg-[#14161B] border border-[#F3F3F3]/10 p-6 space-y-2">

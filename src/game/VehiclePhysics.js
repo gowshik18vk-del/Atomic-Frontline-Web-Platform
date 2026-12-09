@@ -358,8 +358,13 @@ export class TacticalVehicle {
 
     let throttle = 0, steer = 0, brake = false, turbo = false;
     if (this.driver && inp) {
-      throttle = (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0);
-      steer = (inp.is('left') ? 1 : 0) - (inp.is('right') ? 1 : 0);
+      if (inp.touchActive && inp.touchMove && (inp.touchMove.x || inp.touchMove.y)) {
+        throttle = inp.touchMove.y;
+        steer = -inp.touchMove.x;
+      } else {
+        throttle = (inp.is('forward') ? 1 : 0) - (inp.is('back') ? 1 : 0);
+        steer = (inp.is('left') ? 1 : 0) - (inp.is('right') ? 1 : 0);
+      }
       brake = inp.is('jump');
       turbo = inp.is('sprint') && throttle > 0.2;
     } else {
@@ -412,7 +417,10 @@ export class TacticalVehicle {
         this._hudAccum = 0;
         const kmh = Math.round(Math.hypot(this.velocity.x, this.velocity.z) * 3.6);
         const tag = this.variant === 'buggy' ? 'RECON BUGGY' : 'ARMORED 4x4';
-        this.game.hud?.prompt(`${tag} · ${kmh} KM/H${this.turbo ? ' · TURBO' : ''} · [WASD] DRIVE · [SHIFT] TURBO · [SPACE] DRIFT · [F] EXIT`);
+        const hint = inp?.touchActive
+          ? `${tag} · ${kmh} KM/H${this.turbo ? ' · TURBO' : ''} · STICK DRIVE · JUMP DRIFT · EXIT`
+          : `${tag} · ${kmh} KM/H${this.turbo ? ' · TURBO' : ''} · [WASD] DRIVE · [SHIFT] TURBO · [SPACE] DRIFT · [F] EXIT`;
+        this.game.hud?.prompt(hint);
       }
     }
   }

@@ -243,6 +243,16 @@ export class HUD {
       e.stopPropagation();
       this.toggleTacticalMap();
     });
+    this.el.mmWrap?.addEventListener('click', (e) => {
+      if (!this.game.input?.touchActive) return;
+      e.stopPropagation();
+      this.toggleTacticalMap();
+    });
+    r.querySelector('#ammo')?.addEventListener('click', (e) => {
+      if (!this.game.input?.touchActive) return;
+      e.stopPropagation();
+      this.game.touchControls?._tap('KeyR');
+    });
     this.el.btnTacticalMapClose?.addEventListener('click', (e) => {
       e.stopPropagation();
       this.toggleTacticalMap(false);

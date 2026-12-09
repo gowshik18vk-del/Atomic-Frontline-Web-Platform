@@ -541,27 +541,30 @@ export function isFactoryPlacement(id, el) {
 export function mobileElementPlacement(id, vw, vh) {
   if (!(vw > 0 && vh > 0)) return null;
   const landscape = vw > vh;
-  // `--tb: clamp(38px, 10.5vmin, 50px)` for short landscape screens, otherwise 46..60 px.
   const compact = landscape && vh <= 440;
   const vmin = Math.min(vw, vh);
-  const tb = Math.min(compact ? 50 : 60, Math.max(compact ? 38 : 46, (compact ? 0.105 : 0.12) * vmin));
-  const gap = compact ? 5 : 6;
+  const tb = compact
+    ? Math.min(48, Math.max(42, 0.116 * vmin))
+    : Math.min(54, Math.max(46, 0.122 * vmin));
+  const tbFire = compact
+    ? Math.min(76, Math.max(66, 0.185 * vmin))
+    : Math.min(86, Math.max(72, 0.195 * vmin));
   const minimapW = compact ? 96 : 108;
   switch (id) {
     case 'minimap':
-      return { anchor: 'top-left', x: 10 / vw, y: (landscape ? 60 : 120) / vh };
+      return { anchor: 'top-left', x: 10 / vw, y: (landscape ? (compact ? 56 : 60) : 120) / vh };
     case 'quickSlots':
-      // Landscape: beside the minimap, clear of the joystick hint below it. Portrait: under it.
+      // Landscape: beside the minimap, clear of the left survival rail below it. Portrait: under minimap.
       return landscape
-        ? { anchor: 'top-left', x: (10 + minimapW + 12) / vw, y: 90 / vh }
+        ? { anchor: 'top-left', x: (10 + minimapW + 12) / vw, y: (compact ? 84 : 90) / vh }
         : { anchor: 'top-left', x: 10 / vw, y: (120 + minimapW + 6) / vh };
     case 'health':
       return { anchor: 'bottom-left', x: 10 / vw, y: -8 / vh };
     case 'ammo':
-      // Left of the action grid in landscape, above it in portrait.
+      // Left of the Free Fire combat arc in landscape, above it in portrait.
       return landscape
-        ? { anchor: 'bottom-right', x: -(8 + 3.45 * tb + 2 * gap + 12) / vw, y: -8 / vh }
-        : { anchor: 'bottom-right', x: -10 / vw, y: -(16 + 4 * tb + 3 * gap) / vh };
+        ? { anchor: 'bottom-right', x: -(24 + tbFire + 2 * tb + 40) / vw, y: -8 / vh }
+        : { anchor: 'bottom-right', x: -10 / vw, y: -(38 + tbFire + 2 * tb + 28) / vh };
     default:
       return null;
   }

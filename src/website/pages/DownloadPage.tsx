@@ -159,12 +159,16 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
           <img
             src="/brand/key-visual.webp"
             alt="Atomic Frontline PC key art"
+            loading="lazy"
+            decoding="async"
             className="w-full aspect-video object-cover object-[50%_20%] bg-[#181A1E]"
           />
         </div>
         <div className="lg:col-span-8 divide-y divide-[#F3F3F3]/10">
-          {renderBuildRow('Windows Installer (.exe)', 'DOWNLOAD INSTALLER (.EXE)', builds.pcInstaller)}
-          {renderBuildRow('Windows Portable (Standalone)', 'DOWNLOAD PORTABLE', builds.pcPortable)}
+          {renderBuildRow('Windows Installer v1.0.2 (Latest · .exe)', 'DOWNLOAD INSTALLER v1.0.2', builds.pcInstaller)}
+          {renderBuildRow('Windows Portable v1.0.2 (Latest · Standalone)', 'DOWNLOAD PORTABLE v1.0.2', builds.pcPortable)}
+          {renderBuildRow('Windows Installer v1.0.0 (Previous · .exe)', 'DOWNLOAD INSTALLER v1.0.0', builds.pcInstallerLegacy)}
+          {renderBuildRow('Windows Portable v1.0.0 (Previous · Standalone)', 'DOWNLOAD PORTABLE v1.0.0', builds.pcPortableLegacy)}
         </div>
       </section>
 
@@ -177,12 +181,15 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
           <img
             src="/assets/loading-firefight-poster.jpg"
             alt="Atomic Frontline Android key art"
+            loading="lazy"
+            decoding="async"
             className="w-full aspect-video object-cover bg-[#181A1E]"
           />
         </div>
         <div className="lg:col-span-8 divide-y divide-[#F3F3F3]/10">
-          {renderBuildRow('Android Package v1.0.1 (Latest · Mobile HD)', 'DOWNLOAD NEW APK (v1.0.1)', builds.android)}
-          {renderBuildRow('Android Package v1.0.0 (Legacy Release)', 'DOWNLOAD OLD APK (v1.0.0)', builds.androidLegacy)}
+          {renderBuildRow('Android Package v1.0.2 (Latest · Free Fire Controller + Q/E Slide)', 'DOWNLOAD NEW APK (v1.0.2)', builds.android)}
+          {renderBuildRow('Android Package v1.0.1 (Previous · Mobile HD)', 'DOWNLOAD APK (v1.0.1)', builds.android101)}
+          {renderBuildRow('Android Package v1.0.0 (Legacy Launch)', 'DOWNLOAD OLD APK (v1.0.0)', builds.androidLegacy)}
         </div>
       </section>
 

@@ -1,14 +1,15 @@
 import { detectDevice, getEffectiveDevice, isTouchPrimary } from '../core/Device.js';
 
+const TOUCH_LAYOUT_STORAGE_KEY = 'atomicfrontline.touchLayout.v1';
+
 /**
- * Free Fire-style mobile touch controls for phones & tablets:
- * - Left thumb zone: dynamic floating virtual joystick with Auto-Sprint Lock (push up past threshold
- *   or tap Sprint Lock to auto-run while aiming freely)
- * - Left edge survival slots: Medkit (with count badge) & Frag Grenade (with count badge)
- * - Top-left compact utility bar: Pause, Voice Mic, Tactical Map
- * - Full-screen look zone (outside left stick & action buttons) with precision speed-weighted drag curve
- * - Right thumb Free Fire combat arc: large circular Fire trigger (drag-to-aim while shooting),
- *   Scope/ADS, Jump/Vault, Crouch/Slide, Reload, Weapon Swap, and contextual Interact/Loot/Vehicle
+ * Free Fire / PUBG-style mobile touch controls for phones & tablets:
+ * - Left thumb zone: dynamic floating virtual joystick with Auto-Sprint Lock
+ * - Top-left compact utility bar: Pause, Voice Mic, Tactical Map, and Move/Edit HUD toggle
+ * - Full-screen look zone (outside stick & buttons) with precision speed-weighted drag curve
+ * - Fixed, customizable Free Fire combat cluster: vibrant orange Fire button (stays anchored,
+ *   never floats like a joystick, and can be freely repositioned in Move HUD mode), Scope,
+ *   Jump/Vault, Crouch/Slide, Reload, Swap, Loot, plus Left/Right quick-turn buttons.
  */
 export class TouchControls {
   constructor(game) {
@@ -33,12 +34,21 @@ export class TouchControls {
     this._sprintLockHoldMs = 0;
     this._lastStickTick = 0;
 
+    // Quick-turn button hold state (-1 left, 0 none, +1 right)
+    this._turnDir = 0;
+    this._lastUpdateTime = performance.now();
+
     // Synced ADS state
     this.adsActive = false;
+
+    // Free Fire / PUBG custom button placement mode
+    this.editMode = false;
+    this.customPositions = this._loadCustomPositions();
 
     this.el = null;
     this._initDom();
     this._bindEvents();
+    this._applyCustomPositions();
 
     if (this.isTouchDevice) {
       this.input.touchActive = true;
@@ -58,12 +68,52 @@ export class TouchControls {
     }
   }
 
+  _loadCustomPositions() {
+    try {
+      const raw = localStorage.getItem(TOUCH_LAYOUT_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  _saveCustomPositions() {
+    try {
+      localStorage.setItem(TOUCH_LAYOUT_STORAGE_KEY, JSON.stringify(this.customPositions));
+    } catch {
+      // localStorage unavailable
+    }
+  }
+
+  _applyCustomPositions() {
+    if (!this.el) return;
+    const buttons = this.el.querySelectorAll('[data-movable="1"]');
+    buttons.forEach((btn) => {
+      const pos = this.customPositions[btn.id];
+      if (pos && typeof pos.xPct === 'number' && typeof pos.yPct === 'number') {
+        btn.style.position = 'fixed';
+        btn.style.left = `${pos.xPct}%`;
+        btn.style.top = `${pos.yPct}%`;
+        btn.style.right = 'auto';
+        btn.style.bottom = 'auto';
+        btn.style.transform = 'translate(-50%, -50%)';
+      } else {
+        btn.style.position = '';
+        btn.style.left = '';
+        btn.style.top = '';
+        btn.style.right = '';
+        btn.style.bottom = '';
+        btn.style.transform = '';
+      }
+    });
+  }
+
   _initDom() {
     const wrap = document.createElement('div');
     wrap.id = 'touchControls';
     wrap.style.display = 'none';
     const ICONS = {
-      fire: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.4" fill="currentColor" stroke="none"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="7.5"/></svg>',
+      fire: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/></svg>',
       crouch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="5.5" r="2"/><path d="M5 13.5c1.2-2.2 3-3.4 5-3.4 1.4 0 2.6.5 3.5 1.4l3 2.8 3.2-1.8"/><path d="M9.5 21l2.6-4.2 3.4 1.4 2.6 2.8"/><path d="M4.5 21l2.4-4.2"/></svg>',
       jump: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.6" r="2"/><path d="M12 8v6"/><path d="M8.5 11.5 12 7.5l3.5 4"/><path d="M7.5 14.5c1.5 1 3 1.4 4.5 1.4s3-.4 4.5-1.4"/><path d="M8.5 20l3.5-3 3.5 3"/></svg>',
       aim: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22"/></svg>',
@@ -76,9 +126,12 @@ export class TouchControls {
       sprint: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="15" cy="4.5" r="2"/><path d="M9 9.5l3.5-1.5 2.8 2.5 3.2-.8"/><path d="M12.5 8l-2 5.5 4 2.5-1.5 5"/><path d="M10.5 13.5l-4 3.5-2.5-.5"/></svg>',
       pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="5" width="3.4" height="14" rx="1"/><rect x="13.6" y="5" width="3.4" height="14" rx="1"/></svg>',
       mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/></svg>',
+      turnLeft: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m14.5 6.5-5.5 5.5 5.5 5.5"/></svg>',
+      turnRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9.5 6.5 5.5 5.5-5.5 5.5"/></svg>',
+      moveHud: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/></svg>',
     };
-    const btn = (cls, id, icon, label, tag = '', badgeId = '') => `
-      <button class="touch-btn ${cls}" id="${id}" aria-label="${label}">
+    const btn = (cls, id, icon, label, tag = '', badgeId = '', movable = true) => `
+      <button class="touch-btn ${cls}" id="${id}" aria-label="${label}"${movable ? ' data-movable="1"' : ''}>
         <span class="touch-ico">${icon}</span>
         ${tag ? `<span class="touch-lbl">${tag}</span>` : ''}
         ${badgeId ? `<span class="touch-badge" id="${badgeId}">0</span>` : ''}
@@ -91,11 +144,17 @@ export class TouchControls {
           <div class="touch-joy-knob" id="touchJoyKnob"></div>
         </div>
       </div>
+      <div class="touch-edit-banner" id="touchEditBanner" hidden>
+        <span>DRAG FIRE OR ANY BUTTON TO MOVE</span>
+        <button type="button" class="touch-edit-pill" id="touchResetLayout">RESET</button>
+        <button type="button" class="touch-edit-pill done" id="touchDoneLayout">DONE</button>
+      </div>
       <div class="touch-btns">
         <div class="touch-top-bar" role="group" aria-label="Match utility controls">
-          ${btn('pause', 'touchPause', ICONS.pause, 'Pause Menu')}
-          ${btn('mic-toggle', 'touchMic', ICONS.mic, 'Toggle Voice Mic')}
-          ${btn('map', 'touchMap', ICONS.map, 'Tactical Map')}
+          ${btn('pause', 'touchPause', ICONS.pause, 'Pause Menu', '', '', false)}
+          ${btn('mic-toggle', 'touchMic', ICONS.mic, 'Toggle Voice Mic', '', '', false)}
+          ${btn('map', 'touchMap', ICONS.map, 'Tactical Map', '', '', false)}
+          ${btn('edit-hud', 'touchEditHud', ICONS.moveHud, 'Move Controller Buttons', 'MOVE', '', false)}
         </div>
         <div class="touch-left-rail" role="group" aria-label="Movement and survival controls">
           ${btn('medkit', 'touchMedkit', ICONS.medkit, 'Use Medkit', 'MED', 'touchMedCount')}
@@ -103,12 +162,14 @@ export class TouchControls {
           ${btn('sprint-lock', 'touchSprint', ICONS.sprint, 'Toggle Auto-Sprint', 'RUN')}
         </div>
         <div class="touch-actions" role="group" aria-label="Combat controls">
+          ${btn('turn-left', 'touchTurnLeft', ICONS.turnLeft, 'Turn Left', 'L')}
+          ${btn('turn-right', 'touchTurnRight', ICONS.turnRight, 'Turn Right', 'R')}
           ${btn('swap', 'touchSwap', ICONS.swap, 'Switch Weapon', 'SWAP')}
           ${btn('reload', 'touchReload', ICONS.reload, 'Reload', 'RELOAD')}
           ${btn('jump', 'touchJump', ICONS.jump, 'Jump / Vault', 'JUMP')}
           ${btn('aim', 'touchAim', ICONS.aim, 'Aim Down Sights', 'SCOPE')}
           ${btn('interact', 'touchInteract', ICONS.loot, 'Interact / Loot', 'LOOT')}
-          ${btn('crouch', 'touchCrouch', ICONS.crouch, 'Crouch / Slide', 'CROUCH')}
+          ${btn('crouch', 'touchCrouch', ICONS.crouch, 'Crouch / Slide', 'SLIDE')}
           ${btn('fire', 'touchFire', ICONS.fire, 'Fire Weapon')}
         </div>
       </div>
@@ -125,6 +186,8 @@ export class TouchControls {
     this.interactBtn = wrap.querySelector('#touchInteract');
     this.reloadBtn = wrap.querySelector('#touchReload');
     this.jumpBtn = wrap.querySelector('#touchJump');
+    this.editBtn = wrap.querySelector('#touchEditHud');
+    this.editBanner = wrap.querySelector('#touchEditBanner');
     this.medCountEl = wrap.querySelector('#touchMedCount');
     this.fragCountEl = wrap.querySelector('#touchFragCount');
   }
@@ -136,6 +199,14 @@ export class TouchControls {
     const mult = this.touchSensitivity * curve;
     this.input.mouseDX += rawDx * mult;
     this.input.mouseDY += rawDy * mult;
+  }
+
+  _setEditMode(on) {
+    this.editMode = !!on;
+    this._resetTouches();
+    this.el.classList.toggle('edit-mode', this.editMode);
+    this.editBtn?.classList.toggle('active', this.editMode);
+    if (this.editBanner) this.editBanner.hidden = !this.editMode;
   }
 
   _bindEvents() {
@@ -151,8 +222,78 @@ export class TouchControls {
     this.el.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
     this.el.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
 
+    // --- Movable Free Fire / PUBG button dragging in Edit Mode ---
+    let dragTarget = null;
+    let dragTouchId = null;
+    this.el.querySelectorAll('[data-movable="1"]').forEach((btn) => {
+      btn.addEventListener('touchstart', (e) => {
+        if (!this.editMode) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const t = e.changedTouches[0];
+        dragTarget = btn;
+        dragTouchId = t.identifier;
+        btn.classList.add('dragging');
+      }, { passive: false });
+    });
+
+    const onDragMove = (e) => {
+      if (!this.editMode || !dragTarget || dragTouchId === null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        const t = e.changedTouches[i];
+        if (t.identifier === dragTouchId) {
+          e.preventDefault();
+          const vw = Math.max(1, window.innerWidth);
+          const vh = Math.max(1, window.innerHeight);
+          const xPct = Math.max(6, Math.min(94, (t.clientX / vw) * 100));
+          const yPct = Math.max(10, Math.min(92, (t.clientY / vh) * 100));
+          this.customPositions[dragTarget.id] = { xPct, yPct };
+          dragTarget.style.position = 'fixed';
+          dragTarget.style.left = `${xPct}%`;
+          dragTarget.style.top = `${yPct}%`;
+          dragTarget.style.right = 'auto';
+          dragTarget.style.bottom = 'auto';
+          dragTarget.style.transform = 'translate(-50%, -50%)';
+          break;
+        }
+      }
+    };
+
+    const onDragEnd = (e) => {
+      if (!dragTarget || dragTouchId === null) return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === dragTouchId) {
+          dragTarget.classList.remove('dragging');
+          dragTarget = null;
+          dragTouchId = null;
+          this._saveCustomPositions();
+          break;
+        }
+      }
+    };
+
+    this.el.addEventListener('touchmove', onDragMove, { passive: false });
+    this.el.addEventListener('touchend', onDragEnd, { passive: false });
+    this.el.addEventListener('touchcancel', onDragEnd, { passive: false });
+
+    const resetLayoutBtn = this.el.querySelector('#touchResetLayout');
+    const doneLayoutBtn = this.el.querySelector('#touchDoneLayout');
+    resetLayoutBtn?.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.customPositions = {};
+      this._saveCustomPositions();
+      this._applyCustomPositions();
+    }, { passive: false });
+    doneLayoutBtn?.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this._setEditMode(false);
+    }, { passive: false });
+
     // --- Left joystick (Analogue movement + Free Fire auto-sprint lock) ---
     this.joyZone.addEventListener('touchstart', (e) => {
+      if (this.editMode) return;
       e.preventDefault();
       if (this.stickTouchId !== null) return;
       const t = e.changedTouches[0];
@@ -169,7 +310,7 @@ export class TouchControls {
     }, { passive: false });
 
     const handleJoyMove = (e) => {
-      if (this.stickTouchId === null) return;
+      if (this.editMode || this.stickTouchId === null) return;
       for (let i = 0; i < e.changedTouches.length; i++) {
         const t = e.changedTouches[i];
         if (t.identifier === this.stickTouchId) {
@@ -269,6 +410,7 @@ export class TouchControls {
 
     // --- Look zone (Full screen behind stick & buttons) ---
     this.lookZone.addEventListener('touchstart', (e) => {
+      if (this.editMode) return;
       e.preventDefault();
       if (this.lookTouchId !== null) return;
       const t = e.changedTouches[0];
@@ -278,7 +420,7 @@ export class TouchControls {
     }, { passive: false });
 
     this.lookZone.addEventListener('touchmove', (e) => {
-      if (this.lookTouchId === null) return;
+      if (this.editMode || this.lookTouchId === null) return;
       for (let i = 0; i < e.changedTouches.length; i++) {
         const t = e.changedTouches[i];
         if (t.identifier === this.lookTouchId) {
@@ -306,11 +448,12 @@ export class TouchControls {
     this.lookZone.addEventListener('touchcancel', handleLookEnd, { passive: false });
 
     // --- Multitouch-safe action button helper (tracks touch.identifier per button) ---
-    const bindBtn = (id, onDown, onUp) => {
+    const bindBtn = (id, onDown, onUp, allowInEdit = false) => {
       const btn = this.el.querySelector(id);
       if (!btn) return;
       let activeTouchId = null;
       btn.addEventListener('touchstart', (e) => {
+        if (this.editMode && !allowInEdit) return;
         e.preventDefault();
         e.stopPropagation();
         if (activeTouchId !== null) return;
@@ -335,12 +478,15 @@ export class TouchControls {
       btn.addEventListener('touchcancel', up, { passive: false });
     };
 
-    // Fire button (hold to auto-fire + drag thumb to track targets while firing)
+    // Free Fire / PUBG Fire button: anchored in place (never floats like a joystick)
+    // and supports aim tracking while holding fire.
     let fireTouchId = null;
-    let lastFireX = 0, lastFireY = 0;
+    let lastFireX = 0;
+    let lastFireY = 0;
     const fireBtn = this.el.querySelector('#touchFire');
     if (fireBtn) {
       fireBtn.addEventListener('touchstart', (e) => {
+        if (this.editMode) return;
         e.preventDefault();
         e.stopPropagation();
         if (fireTouchId !== null) return;
@@ -352,7 +498,7 @@ export class TouchControls {
         input._press('Mouse0');
       }, { passive: false });
       fireBtn.addEventListener('touchmove', (e) => {
-        if (fireTouchId === null) return;
+        if (this.editMode || fireTouchId === null) return;
         for (let i = 0; i < e.changedTouches.length; i++) {
           const t = e.changedTouches[i];
           if (t.identifier === fireTouchId) {
@@ -383,6 +529,20 @@ export class TouchControls {
       fireBtn.addEventListener('touchcancel', fireUp, { passive: false });
     }
 
+    // Left / Right quick-turn buttons (tap turns a little like PC flick, hold turns smoothly)
+    bindBtn('#touchTurnLeft', () => {
+      this._turnDir = -1;
+      input.mouseDX -= 95;
+    }, () => {
+      if (this._turnDir === -1) this._turnDir = 0;
+    });
+    bindBtn('#touchTurnRight', () => {
+      this._turnDir = 1;
+      input.mouseDX += 95;
+    }, () => {
+      if (this._turnDir === 1) this._turnDir = 0;
+    });
+
     // Scope / ADS toggle (synced with player / weapon state)
     bindBtn('#touchAim', () => {
       this.adsActive = !this.adsActive;
@@ -410,8 +570,15 @@ export class TouchControls {
     // Jump / Vault / Parachute
     bindBtn('#touchJump', () => input._press('Space'), () => input._release('Space'));
 
-    // Crouch / Slide
-    bindBtn('#touchCrouch', () => input._press('KeyC'), () => input._release('KeyC'));
+    // Crouch / Easy Slide (triggers tactical slide if moving, crouch otherwise)
+    bindBtn('#touchCrouch', () => {
+      const moving = Math.hypot(input.touchMove?.x || 0, input.touchMove?.y || 0) > 0.15 || this.autoSprint;
+      if (moving) {
+        this._tap('KeyE');
+      } else {
+        input._press('KeyC');
+      }
+    }, () => input._release('KeyC'));
 
     // Reload
     bindBtn('#touchReload', () => input._press('KeyR'), () => input._release('KeyR'));
@@ -435,11 +602,17 @@ export class TouchControls {
 
     // Pause menu
     bindBtn('#touchPause', () => {
+      if (this.editMode) this._setEditMode(false);
       if (game.started && !game.menu?.isOpen) {
         game.paused = true;
         game.menu?.open(true);
       }
-    });
+    }, null, true);
+
+    // Move / customize controller buttons toggle
+    bindBtn('#touchEditHud', () => {
+      this._setEditMode(!this.editMode);
+    }, null, true);
 
     // Microphone toggle
     bindBtn('#touchMic', () => {
@@ -467,13 +640,17 @@ export class TouchControls {
     const next = !!on;
     if (this.suppressed === next) return;
     this.suppressed = next;
-    if (next) this._resetTouches();
+    if (next) {
+      if (this.editMode) this._setEditMode(false);
+      this._resetTouches();
+    }
     this.update();
   }
 
   _resetTouches() {
     this.stickTouchId = null;
     this.lookTouchId = null;
+    this._turnDir = 0;
     this.adsActive = false;
     this.autoSprint = false;
     this._sprintLockHoldMs = 0;
@@ -500,15 +677,27 @@ export class TouchControls {
   }
 
   update() {
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0, (now - this._lastUpdateTime) / 1000));
+    this._lastUpdateTime = now;
+
     const modal = !!this.game.hud?.modalOpen?.();
     const shouldShow = this.isTouchDevice && this.game.started && !this.game.paused
       && !this.game.menu?.isOpen && !this.suppressed && !modal;
     if (this.active !== shouldShow) {
       this.active = shouldShow;
       this.el.style.display = shouldShow ? 'block' : 'none';
-      if (!shouldShow) this._resetTouches();
+      if (!shouldShow) {
+        if (this.editMode) this._setEditMode(false);
+        this._resetTouches();
+      }
     }
     if (!shouldShow) return;
+
+    // Smooth continuous turning while holding Left / Right turn buttons
+    if (this._turnDir !== 0 && !this.editMode) {
+      this.input.mouseDX += this._turnDir * 360 * dt;
+    }
 
     const g = this.game;
     const p = g.player;

@@ -1179,6 +1179,8 @@ export class Game {
           walk: inp.down.has('AltLeft'),
           leanLeft: inp.is('leanLeft'),
           leanRight: inp.is('leanRight'),
+          slideLeftPressed: inp.justPressed('leanLeft'),
+          slideRightPressed: inp.justPressed('leanRight'),
         };
         const ad = this.airdrop;
         if (cmd.jumpPressed && ad?.active) {

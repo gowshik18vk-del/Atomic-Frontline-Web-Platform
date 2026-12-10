@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   DEFAULT_SITE_CONTENT,
@@ -31,19 +31,38 @@ import {
 } from './services/siteService';
 import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
-import { AuthGateModal } from './components/AuthGateModal';
-import { AnnouncementBannerModal } from './components/AnnouncementBannerModal';
 import { WeeklyEngagementBanner } from './components/WeeklyEngagementBanner';
 import { WEEKLY_BANNER_CONFIG } from './bannerConfig';
 import { readBannerDismissed, writeBannerDismissed } from './bannerUtils';
-import { MediaLightbox } from './components/MediaLightbox';
 import { HomePage } from './pages/HomePage';
-import { AboutPage } from './pages/AboutPage';
-import { FeaturesPage } from './pages/FeaturesPage';
-import { MediaPage } from './pages/MediaPage';
-import { UpdatesPage } from './pages/UpdatesPage';
-import { DownloadPage } from './pages/DownloadPage';
-import { AdminPage } from './pages/AdminPage';
+
+const AuthGateModal = lazy(() =>
+  import('./components/AuthGateModal').then((m) => ({ default: m.AuthGateModal })),
+);
+const AnnouncementBannerModal = lazy(() =>
+  import('./components/AnnouncementBannerModal').then((m) => ({ default: m.AnnouncementBannerModal })),
+);
+const MediaLightbox = lazy(() =>
+  import('./components/MediaLightbox').then((m) => ({ default: m.MediaLightbox })),
+);
+const AboutPage = lazy(() =>
+  import('./pages/AboutPage').then((m) => ({ default: m.AboutPage })),
+);
+const FeaturesPage = lazy(() =>
+  import('./pages/FeaturesPage').then((m) => ({ default: m.FeaturesPage })),
+);
+const MediaPage = lazy(() =>
+  import('./pages/MediaPage').then((m) => ({ default: m.MediaPage })),
+);
+const UpdatesPage = lazy(() =>
+  import('./pages/UpdatesPage').then((m) => ({ default: m.UpdatesPage })),
+);
+const DownloadPage = lazy(() =>
+  import('./pages/DownloadPage').then((m) => ({ default: m.DownloadPage })),
+);
+const AdminPage = lazy(() =>
+  import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })),
+);
 
 const VALID_ROUTES = new Set<RoutePath>([
   '/',
@@ -229,9 +248,12 @@ export const App: React.FC = () => {
     if (intent.type === 'download') {
     const map: Record<BuildSlot, BuildArtifact> = {
       android: builds.android,
+      'android-1-0-1': builds.android101,
       'android-legacy': builds.androidLegacy,
       'pc-installer': builds.pcInstaller,
+      'pc-installer-legacy': builds.pcInstallerLegacy,
       'pc-portable': builds.pcPortable,
+      'pc-portable-legacy': builds.pcPortableLegacy,
     };
       const targetBuild = map[intent.slot];
       if (targetBuild.available) {
@@ -301,9 +323,12 @@ export const App: React.FC = () => {
       } else if (intent.type === 'download') {
         const map: Record<BuildSlot, BuildArtifact> = {
           android: builds.android,
+          'android-1-0-1': builds.android101,
           'android-legacy': builds.androidLegacy,
           'pc-installer': builds.pcInstaller,
+          'pc-installer-legacy': builds.pcInstallerLegacy,
           'pc-portable': builds.pcPortable,
+          'pc-portable-legacy': builds.pcPortableLegacy,
         };
         const target = map[intent.slot];
         if (target?.available) {
@@ -342,88 +367,104 @@ export const App: React.FC = () => {
       />
 
       <main className="flex-1">
-        {route === '/' && (
-          <HomePage
-            content={content}
-            builds={builds}
-            updates={updates}
-            gallery={gallery}
-            bannerVisible={bannerVisible}
-            onNavigate={navigate}
-            onPlayBrowser={launchBrowserGame}
-            onOpenLightbox={(items, index) => setLightbox({ items, index })}
-          />
-        )}
-        {route === '/about' && (
-          <AboutPage content={content} onNavigate={navigate} onPlayBrowser={launchBrowserGame} />
-        )}
-        {route === '/features' && <FeaturesPage content={content} />}
-        {route === '/media' && (
-          <MediaPage
-            gallery={gallery}
-            adminAuth={adminAuth}
-            onNavigate={navigate}
-            onOpenLightbox={(items, index) => setLightbox({ items, index })}
-          />
-        )}
-        {route === '/updates' && <UpdatesPage updates={updates} />}
-        {route === '/download' && (
-          <DownloadPage
-            builds={builds}
-            releases={releases}
-            user={user}
-            downloadProgress={downloadProgress}
-            onRequestDownload={handleRequestDownload}
-            onPlayBrowser={launchBrowserGame}
-            onOpenAuth={(reason) => {
-              savePostAuthIntent(null);
-              setAuthModal({ open: true, reason });
-            }}
-          />
-        )}
-        {route === '/admin' && (
-          <AdminPage
-            user={user}
-            adminAuth={adminAuth}
-            builds={builds}
-            gallery={gallery}
-            updates={updates}
-            content={content}
-            onAdminAuthChange={setAdminAuth}
-            onRefreshAll={refreshAll}
-          />
-        )}
+        <Suspense
+          fallback={
+            <div className="min-h-[60vh] flex items-center justify-center font-tactical text-xs tracking-[0.2em] uppercase text-[#A0A3A8]">
+              LOADING SECTOR...
+            </div>
+          }
+        >
+          {route === '/' && (
+            <HomePage
+              content={content}
+              builds={builds}
+              updates={updates}
+              gallery={gallery}
+              bannerVisible={bannerVisible}
+              onNavigate={navigate}
+              onPlayBrowser={launchBrowserGame}
+              onOpenLightbox={(items, index) => setLightbox({ items, index })}
+            />
+          )}
+          {route === '/about' && (
+            <AboutPage content={content} onNavigate={navigate} onPlayBrowser={launchBrowserGame} />
+          )}
+          {route === '/features' && <FeaturesPage content={content} />}
+          {route === '/media' && (
+            <MediaPage
+              gallery={gallery}
+              adminAuth={adminAuth}
+              onNavigate={navigate}
+              onOpenLightbox={(items, index) => setLightbox({ items, index })}
+            />
+          )}
+          {route === '/updates' && <UpdatesPage updates={updates} />}
+          {route === '/download' && (
+            <DownloadPage
+              builds={builds}
+              releases={releases}
+              user={user}
+              downloadProgress={downloadProgress}
+              onRequestDownload={handleRequestDownload}
+              onPlayBrowser={launchBrowserGame}
+              onOpenAuth={(reason) => {
+                savePostAuthIntent(null);
+                setAuthModal({ open: true, reason });
+              }}
+            />
+          )}
+          {route === '/admin' && (
+            <AdminPage
+              user={user}
+              adminAuth={adminAuth}
+              builds={builds}
+              gallery={gallery}
+              updates={updates}
+              content={content}
+              onAdminAuthChange={setAdminAuth}
+              onRefreshAll={refreshAll}
+            />
+          )}
+        </Suspense>
       </main>
 
       <Footer content={content} onNavigate={navigate} onPlayBrowser={launchBrowserGame} />
 
-      <AuthGateModal
-        open={authModal.open}
-        reason={authModal.reason}
-        user={user}
-        adminAuth={adminAuth}
-        onClose={() => {
-          setAuthModal({ open: false });
-          savePostAuthIntent(null);
-        }}
-        onAdminUnlocked={setAdminAuth}
-        onOpenAdminPage={() => navigate('/admin')}
-        onPostSignInAction={handlePostSignIn}
-      />
+      <Suspense fallback={null}>
+        {authModal.open && (
+          <AuthGateModal
+            open={authModal.open}
+            reason={authModal.reason}
+            user={user}
+            adminAuth={adminAuth}
+            onClose={() => {
+              setAuthModal({ open: false });
+              savePostAuthIntent(null);
+            }}
+            onAdminUnlocked={setAdminAuth}
+            onOpenAdminPage={() => navigate('/admin')}
+            onPostSignInAction={handlePostSignIn}
+          />
+        )}
 
-      <MediaLightbox
-        items={lightbox.items}
-        activeIndex={lightbox.index}
-        onClose={() => setLightbox({ items: [], index: null })}
-        onChangeIndex={(index) => setLightbox((prev) => ({ ...prev, index }))}
-      />
+        {lightbox.index !== null && (
+          <MediaLightbox
+            items={lightbox.items}
+            activeIndex={lightbox.index}
+            onClose={() => setLightbox({ items: [], index: null })}
+            onChangeIndex={(index) => setLightbox((prev) => ({ ...prev, index }))}
+          />
+        )}
 
-      <AnnouncementBannerModal
-        open={announcementOpen}
-        onClose={() => setAnnouncementOpen(false)}
-        onNavigate={navigate}
-        onPlayBrowser={launchBrowserGame}
-      />
+        {announcementOpen && (
+          <AnnouncementBannerModal
+            open={announcementOpen}
+            onClose={() => setAnnouncementOpen(false)}
+            onNavigate={navigate}
+            onPlayBrowser={launchBrowserGame}
+          />
+        )}
+      </Suspense>
 
       {!announcementOpen && (
         <button

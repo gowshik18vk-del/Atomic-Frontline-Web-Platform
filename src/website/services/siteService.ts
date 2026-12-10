@@ -57,14 +57,17 @@ export function formatBytes(bytes: number): string {
 }
 
 export function isAndroidSlot(slot: BuildSlot): boolean {
-  return slot === 'android' || slot === 'android-legacy';
+  return slot === 'android' || slot === 'android-1-0-1' || slot === 'android-legacy';
 }
 
 export function buildSlotLabel(slot: BuildSlot): { platform: string; format: '.apk' | '.exe'; fieldKey: keyof BuildsState } {
   if (slot === 'android') return { platform: 'Android (Latest)', format: '.apk', fieldKey: 'android' };
+  if (slot === 'android-1-0-1') return { platform: 'Android (v1.0.1)', format: '.apk', fieldKey: 'android101' };
   if (slot === 'android-legacy') return { platform: 'Android (Legacy v1.0.0)', format: '.apk', fieldKey: 'androidLegacy' };
-  if (slot === 'pc-installer') return { platform: 'Windows PC (Installer)', format: '.exe', fieldKey: 'pcInstaller' };
-  return { platform: 'Windows PC (Portable)', format: '.exe', fieldKey: 'pcPortable' };
+  if (slot === 'pc-installer') return { platform: 'Windows PC (Latest Installer)', format: '.exe', fieldKey: 'pcInstaller' };
+  if (slot === 'pc-installer-legacy') return { platform: 'Windows PC (Legacy Installer)', format: '.exe', fieldKey: 'pcInstallerLegacy' };
+  if (slot === 'pc-portable-legacy') return { platform: 'Windows PC (Legacy Portable)', format: '.exe', fieldKey: 'pcPortableLegacy' };
+  return { platform: 'Windows PC (Latest Portable)', format: '.exe', fieldKey: 'pcPortable' };
 }
 
 interface LocalBuildEntry {
@@ -195,9 +198,12 @@ export async function fetchBuildsState(): Promise<BuildsState> {
 
   return {
     android: mergeBuildArtifact(EMPTY_BUILDS_STATE.android, remoteDoc.android, localBuilds.android),
+    android101: mergeBuildArtifact(EMPTY_BUILDS_STATE.android101, remoteDoc.android101, localBuilds['android-1-0-1']),
     androidLegacy: mergeBuildArtifact(EMPTY_BUILDS_STATE.androidLegacy, remoteDoc.androidLegacy, localBuilds['android-legacy']),
     pcInstaller: mergeBuildArtifact(EMPTY_BUILDS_STATE.pcInstaller, remoteDoc.pcInstaller, localBuilds['pc-installer']),
+    pcInstallerLegacy: mergeBuildArtifact(EMPTY_BUILDS_STATE.pcInstallerLegacy, remoteDoc.pcInstallerLegacy, localBuilds['pc-installer-legacy']),
     pcPortable: mergeBuildArtifact(EMPTY_BUILDS_STATE.pcPortable, remoteDoc.pcPortable, localBuilds['pc-portable']),
+    pcPortableLegacy: mergeBuildArtifact(EMPTY_BUILDS_STATE.pcPortableLegacy, remoteDoc.pcPortableLegacy, localBuilds['pc-portable-legacy']),
   };
 }
 
@@ -217,7 +223,7 @@ export async function fetchReleases(): Promise<ReleaseRecord[]> {
   // Reflect real local official binaries in Version History if Firestore is not yet seeded
   const localBuilds = await fetchLocalBuilds();
   const records: ReleaseRecord[] = [];
-  (['android', 'android-legacy', 'pc-installer', 'pc-portable'] as BuildSlot[]).forEach((slot, idx) => {
+  (['android', 'android-1-0-1', 'android-legacy', 'pc-installer', 'pc-installer-legacy', 'pc-portable', 'pc-portable-legacy'] as BuildSlot[]).forEach((slot, idx) => {
     const b = localBuilds[slot];
     if (!b) return;
     const meta = buildSlotLabel(slot);
@@ -233,10 +239,12 @@ export async function fetchReleases(): Promise<ReleaseRecord[]> {
       releaseDate: b.updatedAt.slice(0, 10),
       releaseNotes:
         slot === 'android'
-          ? ['Updated Android 1.0.1 APK with Mobile HD rendering and Free Fire-style touch controls.']
-          : slot === 'android-legacy'
-            ? ['Initial Android 1.0.0 release APK with touch HUD and Ashfall Island support.']
-            : ['Initial Windows x64 1.0.0 release executable with embedded LAN multiplayer relay.'],
+          ? ['Updated Android 1.0.2 APK with Free Fire/PUBG movable Fire button, quick-turn buttons, and Q/E slides.']
+          : slot === 'android-1-0-1'
+            ? ['Previous Android 1.0.1 APK with Mobile HD rendering and Free Fire-style touch controls.']
+            : slot === 'android-legacy'
+              ? ['Initial Android 1.0.0 release APK with touch HUD and Ashfall Island support.']
+              : ['Windows x64 release executable with embedded LAN multiplayer relay.'],
       downloadUrl: b.downloadUrl,
       createdAt: Date.now() - idx * 1000,
     });

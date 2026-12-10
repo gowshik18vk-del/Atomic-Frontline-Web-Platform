@@ -217,13 +217,19 @@ export class Player {
       this.tacSprintTime = Math.min(MOVE.tacSprintDuration, this.tacSprintTime + dt * (MOVE.tacSprintDuration / MOVE.tacSprintRecharge));
     }
 
-    // --- Crouch / slide ---
+    // --- Crouch / slide (C while sprinting, or E / Q for instant directional tactical slides) ---
     const horizSpeed = Math.hypot(this.velocity.x, this.velocity.z);
+    const canGroundSlide = (this.grounded || this.time - this.lastGroundedTime < 0.14) && this.slideCooldown <= 0;
     // Slide: crouch while sprinting (tolerant of ground-flicker), with crouch-tap slide cancel after 0.18s.
     const slideReady = (this.sprinting || (cmd.sprint && hasMoveInput && !this.crouching))
-      && (this.grounded || this.time - this.lastGroundedTime < 0.14)
-      && horizSpeed > MOVE.walk * 1.15 * (weapon?.mobility() ?? 1) && this.slideCooldown <= 0;
-    if (cmd.crouchPressed && this.sliding && this.slideTimer > 0.18) {
+      && canGroundSlide
+      && horizSpeed > MOVE.walk * 1.15 * (weapon?.mobility() ?? 1);
+    if ((cmd.slideRightPressed || cmd.slideLeftPressed) && canGroundSlide && !this.sliding) {
+      const sideBias = cmd.slideRightPressed ? 0.38 : -0.38;
+      const baseDir = wish.lengthSq() > 0.05 ? wish.clone().normalize() : fwd.clone().normalize();
+      const slideVec = baseDir.addScaledVector(right, sideBias).normalize();
+      this._startSlide(slideVec, true);
+    } else if (cmd.crouchPressed && this.sliding && this.slideTimer > 0.18) {
       this._endSlide();
       if (cmd.sprint && movingForward && this.canStand()) this.crouching = false;
     } else if (cmd.crouchPressed && slideReady) {
@@ -361,14 +367,14 @@ export class Player {
     this.events.onJump?.();
   }
 
-  _startSlide(fwd) {
+  _startSlide(fwd, forceDir = false) {
     this.sliding = true;
     this.crouching = true;
     this.slideTimer = 0;
     this._slideDustT = 0;
     const vh = new THREE.Vector3(this.velocity.x, 0, this.velocity.z);
     const curSp = vh.length();
-    const dir = curSp > 0.2 ? vh.clone().normalize() : fwd.clone().normalize();
+    const dir = !forceDir && curSp > 0.2 ? vh.clone().normalize() : fwd.clone().normalize();
     const baseBoost = this.tacSprint ? MOVE.slideBoost * 1.12 : MOVE.slideBoost;
     const speed = clamp(Math.max(curSp * 1.28, baseBoost), MOVE.slideBoost, 12.2);
     this.velocity.x = dir.x * speed;

@@ -7,9 +7,29 @@ import { resolve } from 'node:path';
 const OWNER = 'gowshik18vk-del';
 const REPO = 'Atomic-Frontline';
 const argTagIdx = process.argv.indexOf('--tag');
-const TAG = argTagIdx !== -1 && process.argv[argTagIdx + 1] ? process.argv[argTagIdx + 1] : 'v1.0.1';
+const TAG = argTagIdx !== -1 && process.argv[argTagIdx + 1] ? process.argv[argTagIdx + 1] : 'v1.0.2';
 
 const RELEASE_SPECS = {
+  'v1.0.2': {
+    body: 'Atomic Frontline v1.0.2: Free Fire/PUBG-style movable phone controller, Left/Right quick-turn buttons, Q/E directional tactical slides across all ports, and website optimizations.',
+    assets: [
+      {
+        name: 'Atomic-Frontline-1.0.2.apk',
+        path: resolve('dist-android/Atomic Frontline-1.0.2.apk'),
+        contentType: 'application/vnd.android.package-archive',
+      },
+      {
+        name: 'Atomic-Frontline-1.0.2-Setup.exe',
+        path: resolve('dist-electron/Atomic Frontline Setup 1.0.2.exe'),
+        contentType: 'application/vnd.microsoft.portable-executable',
+      },
+      {
+        name: 'Atomic-Frontline-1.0.2-Portable.exe',
+        path: resolve('dist-electron/Atomic Frontline-1.0.2-Portable.exe'),
+        contentType: 'application/vnd.microsoft.portable-executable',
+      },
+    ],
+  },
   'v1.0.1': {
     body: 'Atomic Frontline v1.0.1 Mobile HD rendering & Free Fire-style touch controls Android APK.',
     assets: [

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -12,8 +12,12 @@ import {
 } from 'lucide-react';
 import { PROMO_SHOWCASE_MEDIA } from '../defaultContent';
 import type { BuildsState, GalleryItem, RoutePath, SiteContent, UpdatePost } from '../types';
-import { AshfallMapExplorer } from '../components/AshfallMapExplorer';
-import { ArsenalShowcase } from '../components/ArsenalShowcase';
+const AshfallMapExplorer = lazy(() =>
+  import('../components/AshfallMapExplorer').then((m) => ({ default: m.AshfallMapExplorer })),
+);
+const ArsenalShowcase = lazy(() =>
+  import('../components/ArsenalShowcase').then((m) => ({ default: m.ArsenalShowcase })),
+);
 import { HelmetNarrativeStage } from '../motion/HelmetNarrativeStage';
 import { KineticText } from '../motion/KineticText';
 import { Reveal } from '../motion/Reveal';
@@ -196,7 +200,9 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 3. ASHFALL ISLAND 14-SECTOR INTERACTIVE MAP EXPLORER */}
-      <AshfallMapExplorer />
+      <Suspense fallback={<div className="h-96 bg-[#0C0D10]" />}>
+        <AshfallMapExplorer />
+      </Suspense>
 
       {/* 4. GAME MODES SHOWCASE (BATTLE ROYALE & 4V4 STRIKE SQUAD) */}
       <section className="py-24 sm:py-32 bg-[#101216] border-t border-[#F3F3F3]/10">
@@ -223,6 +229,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <img
                     src="/assets/loading-squad.jpg"
                     alt="Battle Royale C-130 Insertion on Ashfall Island"
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#14161B] via-[#14161B]/20 to-transparent" />
@@ -260,6 +268,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                   <img
                     src="/assets/loading-firefight-poster.jpg"
                     alt="4v4 Strike Squad Economy Rounds at Dockyard Harbor"
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#14161B] via-[#14161B]/20 to-transparent" />
@@ -294,7 +304,9 @@ export const HomePage: React.FC<HomePageProps> = ({
       </section>
 
       {/* 5. INTERACTIVE ARSENAL, 6-SLOT GUNSMITH & VEHICLES */}
-      <ArsenalShowcase />
+      <Suspense fallback={<div className="h-96 bg-[#0C0D10]" />}>
+        <ArsenalShowcase />
+      </Suspense>
 
       {/* 6. GAMEPLAY SYSTEMS & RENDERING DOSSIER */}
       <section className="py-24 sm:py-32 bg-[#101216] border-t border-[#F3F3F3]/10">

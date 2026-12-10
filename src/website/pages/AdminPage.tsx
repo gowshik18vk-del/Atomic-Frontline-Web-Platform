@@ -75,8 +75,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   const getArtifactForSlot = (slot: BuildSlot): BuildArtifact => {
     if (slot === 'android') return builds.android;
+    if (slot === 'android-1-0-1') return builds.android101;
     if (slot === 'android-legacy') return builds.androidLegacy;
     if (slot === 'pc-installer') return builds.pcInstaller;
+    if (slot === 'pc-installer-legacy') return builds.pcInstallerLegacy;
+    if (slot === 'pc-portable-legacy') return builds.pcPortableLegacy;
     return builds.pcPortable;
   };
 
@@ -556,10 +559,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <h2 className="font-display text-2xl font-bold uppercase tracking-wider">SELECT BUILD TARGET</h2>
               {(
                 [
-                  { slot: 'android' as BuildSlot, label: 'Android Package v1.0.1 (Latest .apk)', art: builds.android },
+                  { slot: 'android' as BuildSlot, label: 'Android Package v1.0.2 (Latest .apk)', art: builds.android },
+                  { slot: 'android-1-0-1' as BuildSlot, label: 'Android Package v1.0.1 (Previous .apk)', art: builds.android101 },
                   { slot: 'android-legacy' as BuildSlot, label: 'Android Package v1.0.0 (Legacy .apk)', art: builds.androidLegacy },
-                  { slot: 'pc-installer' as BuildSlot, label: 'Windows PC Installer (.exe)', art: builds.pcInstaller },
-                  { slot: 'pc-portable' as BuildSlot, label: 'Windows PC Portable (.exe)', art: builds.pcPortable },
+                  { slot: 'pc-installer' as BuildSlot, label: 'Windows PC Installer v1.0.2 (.exe)', art: builds.pcInstaller },
+                  { slot: 'pc-installer-legacy' as BuildSlot, label: 'Windows PC Installer v1.0.0 (.exe)', art: builds.pcInstallerLegacy },
+                  { slot: 'pc-portable' as BuildSlot, label: 'Windows PC Portable v1.0.2 (.exe)', art: builds.pcPortable },
+                  { slot: 'pc-portable-legacy' as BuildSlot, label: 'Windows PC Portable v1.0.0 (.exe)', art: builds.pcPortableLegacy },
                 ] as const
               ).map((entry) => (
                 <button

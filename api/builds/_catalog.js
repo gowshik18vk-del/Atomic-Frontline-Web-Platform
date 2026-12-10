@@ -5,7 +5,15 @@ export const RELEASE_TAG = process.env.GITHUB_RELEASE_TAG || 'v1.0.0';
 export const BUILD_SLOTS = {
   android: {
     slot: 'android',
-    tag: process.env.GITHUB_ANDROID_RELEASE_TAG || 'v1.0.1',
+    tag: process.env.GITHUB_LATEST_RELEASE_TAG || 'v1.0.2',
+    assetName: 'Atomic-Frontline-1.0.2.apk',
+    fileName: 'Atomic-Frontline-1.0.2.apk',
+    sizeBytes: 115594672,
+    contentType: 'application/vnd.android.package-archive',
+  },
+  'android-1-0-1': {
+    slot: 'android-1-0-1',
+    tag: 'v1.0.1',
     assetName: 'Atomic-Frontline-1.0.1.apk',
     fileName: 'Atomic-Frontline-1.0.1.apk',
     sizeBytes: 115580259,
@@ -21,6 +29,14 @@ export const BUILD_SLOTS = {
   },
   'pc-installer': {
     slot: 'pc-installer',
+    tag: process.env.GITHUB_LATEST_RELEASE_TAG || 'v1.0.2',
+    assetName: 'Atomic-Frontline-1.0.2-Setup.exe',
+    fileName: 'Atomic-Frontline-1.0.2-Setup.exe',
+    sizeBytes: 216017394,
+    contentType: 'application/vnd.microsoft.portable-executable',
+  },
+  'pc-installer-legacy': {
+    slot: 'pc-installer-legacy',
     tag: RELEASE_TAG,
     assetName: 'Atomic-Frontline-1.0.0-Setup.exe',
     fileName: 'Atomic-Frontline-1.0.0-Setup.exe',
@@ -29,6 +45,14 @@ export const BUILD_SLOTS = {
   },
   'pc-portable': {
     slot: 'pc-portable',
+    tag: process.env.GITHUB_LATEST_RELEASE_TAG || 'v1.0.2',
+    assetName: 'Atomic-Frontline-1.0.2-Portable.exe',
+    fileName: 'Atomic-Frontline-1.0.2-Portable.exe',
+    sizeBytes: 204453035,
+    contentType: 'application/vnd.microsoft.portable-executable',
+  },
+  'pc-portable-legacy': {
+    slot: 'pc-portable-legacy',
     tag: RELEASE_TAG,
     assetName: 'Atomic-Frontline-1.0.0-Portable.exe',
     fileName: 'Atomic-Frontline-1.0.0-Portable.exe',

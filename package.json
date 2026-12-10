@@ -1,6 +1,6 @@
 {
   "name": "atomic-frontline",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "description": "3D tactical FPS with LAN multiplayer and WebRTC voice",
   "main": "electron/main.cjs",
   "author": "",

@@ -7,7 +7,14 @@ export type RoutePath =
   | '/download'
   | '/admin';
 
-export type BuildSlot = 'android' | 'android-legacy' | 'pc-installer' | 'pc-portable';
+export type BuildSlot =
+  | 'android'
+  | 'android-1-0-1'
+  | 'android-legacy'
+  | 'pc-installer'
+  | 'pc-installer-legacy'
+  | 'pc-portable'
+  | 'pc-portable-legacy';
 
 export interface BuildArtifact {
   slot: BuildSlot;
@@ -32,9 +39,12 @@ export interface BuildArtifact {
 
 export interface BuildsState {
   android: BuildArtifact;
+  android101: BuildArtifact;
   androidLegacy: BuildArtifact;
   pcInstaller: BuildArtifact;
+  pcInstallerLegacy: BuildArtifact;
   pcPortable: BuildArtifact;
+  pcPortableLegacy: BuildArtifact;
 }
 
 export interface ReleaseRecord {

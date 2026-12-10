@@ -28,7 +28,7 @@ const QUIET = process.argv.includes('--quiet');
 /** Globals that legitimately exist in the browser / Node runtime. */
 const BROWSER_GLOBALS = new Set([
   'window', 'document', 'navigator', 'location', 'history', 'screen', 'self', 'top', 'parent',
-  'console', 'performance', 'fetch', 'Headers', 'Request', 'Response', 'AbortController',
+  'console', 'performance', 'fetch', 'Headers', 'Request', 'Response', 'AbortController', 'AbortSignal',
   'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'queueMicrotask', 'requestAnimationFrame',
   'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback',
   'localStorage', 'sessionStorage', 'indexedDB', 'crypto', 'structuredClone', 'TextEncoder', 'TextDecoder',
@@ -63,7 +63,7 @@ const NODE_GLOBALS = new Set([
   'process', 'Buffer', 'global', 'globalThis', 'require', 'module', 'exports', '__dirname', '__filename',
   'console', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate',
   'queueMicrotask', 'structuredClone', 'TextEncoder', 'TextDecoder', 'URL', 'URLSearchParams',
-  'fetch', 'Headers', 'Request', 'Response', 'AbortController', 'crypto', 'Buffer', 'WebSocket',
+  'fetch', 'Headers', 'Request', 'Response', 'AbortController', 'AbortSignal', 'crypto', 'Buffer', 'WebSocket',
   'MessageChannel', 'MessagePort', 'Event', 'EventTarget', 'CustomEvent', 'performance',
   'atob', 'btoa', 'Blob', 'File',
 ]);

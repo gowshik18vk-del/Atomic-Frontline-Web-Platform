@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X, Shield, LogOut, KeyRound, Mail, AlertCircle, CheckCircle2, Copy, ExternalLink, RefreshCw } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { AdminAuthState } from '../types';
@@ -14,6 +14,7 @@ import {
 } from '../services/firebaseClient';
 import type { FirebaseDomainDiagnostic } from '../../auth/firebase';
 import { clearLocalAdminSession, unlockAdminWithCode } from '../services/siteService';
+import { useModalA11y } from './useModalA11y';
 
 interface AuthGateModalProps {
   open: boolean;
@@ -46,6 +47,9 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
   const [adminCode, setAdminCode] = useState('');
   const [domainDiag, setDomainDiag] = useState<FirebaseDomainDiagnostic | null>(null);
   const [copiedDomain, setCopiedDomain] = useState(false);
+
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalA11y(panelRef, open, onClose);
 
   useEffect(() => {
     if (!open) {
@@ -171,8 +175,15 @@ export const AuthGateModal: React.FC<AuthGateModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#181A1E] border border-[#F3F3F3]/15 shadow-2xl">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="w-full max-w-md max-h-[90vh] overflow-y-auto bg-[#181A1E] border border-[#F3F3F3]/15 shadow-2xl focus:outline-none"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-[#F3F3F3]/10 bg-[#101114]">
           <div>

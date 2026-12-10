@@ -14,5 +14,7 @@ tools
 *.apk
 *.exe
 *.zip
-*.webm
-*.mp4
+# NOTE: do NOT ignore *.mp4 / *.webm globally - public/assets/atomic-frontline-loading.mp4
+# and public/assets/loading-firefight.webm are shipped site media (hero + gallery videos).
+# QA recordings under tools/ and build copies under android/ stay excluded via their
+# directory entries above.

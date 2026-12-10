@@ -18,9 +18,9 @@ export const KineticText: React.FC<KineticTextProps> = ({
   const words = text.split(/\s+/).filter(Boolean);
 
   return (
-    <Tag className={className}>
+    <Tag className={className} aria-label={text}>
       {words.map((word, idx) => (
-        <span key={`${word}-${idx}`} className="inline-block overflow-hidden align-bottom mr-[0.26em] last:mr-0">
+        <span key={`${word}-${idx}`} aria-hidden="true" className="inline-block overflow-hidden align-bottom mr-[0.26em] last:mr-0">
           <span
             className="inline-block af-mask-up"
             style={{ animationDelay: `${delayMs + idx * stepMs}ms` }}

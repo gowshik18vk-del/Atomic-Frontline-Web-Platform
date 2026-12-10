@@ -130,7 +130,7 @@ export const Footer: React.FC<FooterProps> = ({ content, onNavigate, onPlayBrows
         </div>
       </div>
 
-      <div className="max-w-7xl mx-auto px-5 sm:px-8 pb-10 text-xs text-[#A0A3A8]/75 flex flex-col sm:flex-row justify-between gap-2">
+      <div className="max-w-7xl mx-auto px-5 sm:px-8 pb-28 sm:pb-24 text-xs text-[#A0A3A8]/75 flex flex-col sm:flex-row justify-between gap-2">
         <span>{content.copyrightText}</span>
         <span>WINDOWS PC · ANDROID · BROWSER WEBGL2</span>
       </div>

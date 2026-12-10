@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ArrowRight, CalendarClock, Crosshair, Play, Sparkles, X, Zap } from 'lucide-react';
 import { WEEKLY_BANNER_CONFIG } from '../bannerConfig';
 import { executeBannerCta, getNextSaturdayIstCountdown } from '../bannerUtils';
 import type { RoutePath } from '../types';
+import { useModalA11y } from './useModalA11y';
 
 interface AnnouncementBannerModalProps {
   open: boolean;
@@ -20,6 +21,8 @@ export const AnnouncementBannerModal: React.FC<AnnouncementBannerModalProps> = (
   onPlayBrowser,
 }) => {
   const [countdown, setCountdown] = useState(() => getNextSaturdayIstCountdown());
+  const panelRef = useRef<HTMLDivElement>(null);
+  useModalA11y(panelRef, open, onClose);
 
   useEffect(() => {
     if (!open) return;
@@ -27,17 +30,8 @@ export const AnnouncementBannerModal: React.FC<AnnouncementBannerModalProps> = (
     const timer = window.setInterval(() => {
       setCountdown(getNextSaturdayIstCountdown());
     }, 30000);
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open, onClose]);
+    return () => window.clearInterval(timer);
+  }, [open]);
 
   if (!open) return null;
 
@@ -51,7 +45,11 @@ export const AnnouncementBannerModal: React.FC<AnnouncementBannerModalProps> = (
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-3xl bg-[#14161A] border border-[#D6A34A]/50 shadow-[0_24px_90px_rgba(0,0,0,0.9)] overflow-hidden af-wipe-in">
+      <div
+        ref={panelRef}
+        tabIndex={-1}
+        className="relative w-full max-w-3xl bg-[#14161A] border border-[#D6A34A]/50 shadow-[0_24px_90px_rgba(0,0,0,0.9)] overflow-hidden af-wipe-in focus:outline-none"
+      >
         {/* Top Amber Accent Bar */}
         <div className="h-1 w-full bg-gradient-to-r from-[#D6A34A] via-[#F0C46E] to-[#D6A34A]" />
 

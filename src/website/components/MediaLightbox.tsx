@@ -1,6 +1,7 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import type { GalleryItem } from '../types';
+import { useModalA11y } from './useModalA11y';
 
 interface MediaLightboxProps {
   items: GalleryItem[];
@@ -16,11 +17,12 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = ({
   onChangeIndex,
 }) => {
   const item = activeIndex !== null ? items[activeIndex] : null;
+  const containerRef = useRef<HTMLDivElement>(null);
+  useModalA11y(containerRef, activeIndex !== null, onClose);
 
   useEffect(() => {
     if (activeIndex === null) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
       if (e.key === 'ArrowRight') onChangeIndex((activeIndex + 1) % items.length);
       if (e.key === 'ArrowLeft') onChangeIndex((activeIndex - 1 + items.length) % items.length);
     };
@@ -32,10 +34,15 @@ export const MediaLightbox: React.FC<MediaLightboxProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/95 flex flex-col justify-between p-4 sm:p-8"
+      ref={containerRef}
+      tabIndex={-1}
+      className="fixed inset-0 z-50 bg-black/95 flex flex-col justify-between p-4 sm:p-8 focus:outline-none"
       role="dialog"
       aria-modal="true"
       aria-label={item.title}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div className="flex items-center justify-between gap-4 border-b border-[#F3F3F3]/10 pb-4">
         <div className="min-w-0">

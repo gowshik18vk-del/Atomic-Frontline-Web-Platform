@@ -850,11 +850,18 @@ export async function executeRealDownload(
       error: null,
     });
 
-    let head = await fetch(finalUrl, { method: 'HEAD' });
+    // Send the Firebase bearer alongside the ticket so the download endpoints can
+    // authorize via either credential (ticket match or signed-in user fallback).
+    const headBuild = async (url: string, forceRefresh: boolean) => {
+      const idToken = await user.getIdToken(forceRefresh);
+      return fetch(url, { method: 'HEAD', headers: { authorization: `Bearer ${idToken}` } });
+    };
+
+    let head = await headBuild(finalUrl, false);
     if (head.status === 401) {
       ticket = await requestTicket(true);
       finalUrl = ticket.downloadUrl;
-      head = await fetch(finalUrl, { method: 'HEAD' });
+      head = await headBuild(finalUrl, true);
     }
     if (!head.ok) {
       const reason = head.headers.get('x-auth-reason');

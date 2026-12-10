@@ -31,6 +31,36 @@
     color: #f3f3f3;
     overflow-x: hidden;
   }
+
+  /* Consistent gold focus indicator for keyboard users (utility-layer
+     outline-none rules still win where a component sets its own ring). */
+  :focus-visible {
+    outline: 2px solid var(--af-accent-gold);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--af-accent-gold);
+    color: #101114;
+  }
+}
+
+/* Thin tactical scrollbar for roster / panel overflow regions */
+.af-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(214, 163, 74, 0.45) transparent;
+}
+
+.af-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.af-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(214, 163, 74, 0.45);
+}
+
+.af-scroll::-webkit-scrollbar-track {
+  background-color: transparent;
 }
 
 .font-display {

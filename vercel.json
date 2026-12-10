@@ -6,6 +6,7 @@
     { "source": "/media", "destination": "/index.html" },
     { "source": "/updates", "destination": "/index.html" },
     { "source": "/download", "destination": "/index.html" },
-    { "source": "/admin", "destination": "/index.html" }
+    { "source": "/admin", "destination": "/index.html" },
+    { "source": "/:path*", "destination": "/index.html" }
   ]
 }

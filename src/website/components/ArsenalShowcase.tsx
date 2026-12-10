@@ -1,11 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Crosshair, Shield, Sliders, Truck } from 'lucide-react';
+import { ChevronRight, Crosshair, Shield, Sliders, Truck } from 'lucide-react';
 import { Reveal } from '../motion/Reveal';
 import { Gun3DViewer } from './Gun3DViewer';
 
 interface WeaponSpec {
   id: string;
   model: string;
+  /** Display name of the 3D platform shown in the viewer (some roster weapons share a platform mesh). */
+  platform: string;
   name: string;
   cls: string;
   modes: string;
@@ -17,18 +19,18 @@ interface WeaponSpec {
 
 // Verified firearms from src/game/weapons/WeaponDefs.js
 const VERIFIED_WEAPONS: WeaponSpec[] = [
-  { id: 'ar7', model: 'm4a1', name: 'AR-7 Ranger', cls: 'Assault Rifle', modes: 'Auto / Semi', rpm: 800, damage: [29, 22], range: [36, 78], headMult: 1.55 },
-  { id: 'mcx7', model: 'scarl', name: 'MCX-7 Spearhead', cls: 'Assault Rifle', modes: 'Auto / Semi', rpm: 820, damage: [33, 25], range: [42, 90], headMult: 1.65 },
-  { id: 'kr47', model: 'ak47', name: 'KR-47 Redline', cls: 'Assault Rifle', modes: 'Auto / Semi', rpm: 600, damage: [34, 24], range: [25, 55], headMult: 1.5 },
-  { id: 'mk16', model: 'scarl', name: 'MK-16 Scarab', cls: 'Battle Rifle', modes: 'Burst / Auto / Semi', rpm: 625, damage: [33, 25], range: [35, 70], headMult: 1.5 },
-  { id: 'vx9', model: 'mp5a5', name: 'VX-9 Hornet SMG', cls: 'SMG', modes: 'Auto / Burst / Semi', rpm: 850, damage: [25, 16], range: [12, 30], headMult: 1.5 },
-  { id: 'sv9', model: 'vss', name: 'SV-9 Whisper', cls: 'Marksman SMG', modes: 'Semi / Auto', rpm: 750, damage: [38, 28], range: [25, 55], headMult: 1.8 },
-  { id: 'pr24', model: 'm24', name: 'PR-24 Phantom', cls: 'Marksman Rifle', modes: 'Bolt', rpm: 60, damage: [95, 80], range: [50, 120], headMult: 2.5 },
-  { id: 'wm338', model: 'awm', name: 'WM-338 Apex', cls: 'Sniper Rifle', modes: 'Bolt', rpm: 45, damage: [130, 105], range: [70, 160], headMult: 3.0 },
-  { id: 'rk74', model: 'ak47', name: 'RK-74 Titan LMG', cls: 'LMG', modes: 'Auto', rpm: 650, damage: [32, 24], range: [35, 70], headMult: 1.5 },
-  { id: 'br870', model: 'shotgun', name: 'BR-870 Breacher', cls: 'Shotgun (8 Pellets)', modes: 'Pump', rpm: 70, damage: [144, 48], range: [6, 20], headMult: 1.4 },
-  { id: 'kp26', model: 'p226', name: 'KP-26 Sidearm', cls: 'Pistol', modes: 'Semi', rpm: 420, damage: [34, 22], range: [15, 35], headMult: 1.6 },
-  { id: 'at45', model: 'm1911', name: 'AT-45 Enforcer', cls: 'Pistol', modes: 'Semi', rpm: 360, damage: [42, 30], range: [14, 32], headMult: 1.7 },
+  { id: 'ar7', model: 'm4a1', platform: 'M4A1 platform', name: 'AR-7 Ranger', cls: 'Assault Rifle', modes: 'Auto / Semi', rpm: 800, damage: [29, 22], range: [36, 78], headMult: 1.55 },
+  { id: 'mcx7', model: 'scarl', platform: 'SCAR-L platform', name: 'MCX-7 Spearhead', cls: 'Assault Rifle', modes: 'Auto / Semi', rpm: 820, damage: [33, 25], range: [42, 90], headMult: 1.65 },
+  { id: 'kr47', model: 'ak47', platform: 'AK-47 platform', name: 'KR-47 Redline', cls: 'Assault Rifle', modes: 'Auto / Semi', rpm: 600, damage: [34, 24], range: [25, 55], headMult: 1.5 },
+  { id: 'mk16', model: 'scarl', platform: 'SCAR-L platform', name: 'MK-16 Scarab', cls: 'Battle Rifle', modes: 'Burst / Auto / Semi', rpm: 625, damage: [33, 25], range: [35, 70], headMult: 1.5 },
+  { id: 'vx9', model: 'mp5a5', platform: 'MP5A5 platform', name: 'VX-9 Hornet SMG', cls: 'SMG', modes: 'Auto / Burst / Semi', rpm: 850, damage: [25, 16], range: [12, 30], headMult: 1.5 },
+  { id: 'sv9', model: 'vss', platform: 'VSS platform', name: 'SV-9 Whisper', cls: 'Marksman SMG', modes: 'Semi / Auto', rpm: 750, damage: [38, 28], range: [25, 55], headMult: 1.8 },
+  { id: 'pr24', model: 'm24', platform: 'M24 platform', name: 'PR-24 Phantom', cls: 'Marksman Rifle', modes: 'Bolt', rpm: 60, damage: [95, 80], range: [50, 120], headMult: 2.5 },
+  { id: 'wm338', model: 'awm', platform: 'AWM platform', name: 'WM-338 Apex', cls: 'Sniper Rifle', modes: 'Bolt', rpm: 45, damage: [130, 105], range: [70, 160], headMult: 3.0 },
+  { id: 'rk74', model: 'ak47', platform: 'AK-47 platform', name: 'RK-74 Titan LMG', cls: 'LMG', modes: 'Auto', rpm: 650, damage: [32, 24], range: [35, 70], headMult: 1.5 },
+  { id: 'br870', model: 'shotgun', platform: 'Pump shotgun platform', name: 'BR-870 Breacher', cls: 'Shotgun (8 Pellets)', modes: 'Pump', rpm: 70, damage: [144, 48], range: [6, 20], headMult: 1.4 },
+  { id: 'kp26', model: 'p226', platform: 'P226 platform', name: 'KP-26 Sidearm', cls: 'Pistol', modes: 'Semi', rpm: 420, damage: [34, 22], range: [15, 35], headMult: 1.6 },
+  { id: 'at45', model: 'm1911', platform: 'M1911 platform', name: 'AT-45 Enforcer', cls: 'Pistol', modes: 'Semi', rpm: 360, damage: [42, 30], range: [14, 32], headMult: 1.7 },
 ];
 
 // Verified 6 Gunsmith attachment slots from src/game/weapons/WeaponDefs.js
@@ -127,9 +129,11 @@ export const ArsenalShowcase: React.FC = () => {
               </p>
             </div>
 
-            <div className="inline-flex border border-[#F3F3F3]/15 bg-[#14161B] p-1 self-start">
+            <div className="inline-flex border border-[#F3F3F3]/15 bg-[#14161B] p-1 self-start" role="tablist" aria-label="Arsenal showcase">
               <button
                 type="button"
+                role="tab"
+                aria-selected={tab === 'weapons'}
                 onClick={() => setTab('weapons')}
                 className={`px-4 py-2 font-tactical text-xs font-bold uppercase tracking-[0.18em] inline-flex items-center gap-2 transition-colors ${
                   tab === 'weapons' ? 'bg-[#D6A34A] text-[#0C0D10]' : 'text-[#A0A3A8] hover:text-[#F3F3F3]'
@@ -140,6 +144,8 @@ export const ArsenalShowcase: React.FC = () => {
               </button>
               <button
                 type="button"
+                role="tab"
+                aria-selected={tab === 'vehicles'}
                 onClick={() => setTab('vehicles')}
                 className={`px-4 py-2 font-tactical text-xs font-bold uppercase tracking-[0.18em] inline-flex items-center gap-2 transition-colors ${
                   tab === 'vehicles' ? 'bg-[#D6A34A] text-[#0C0D10]' : 'text-[#A0A3A8] hover:text-[#F3F3F3]'
@@ -155,7 +161,7 @@ export const ArsenalShowcase: React.FC = () => {
         {tab === 'weapons' ? (
           <div className="grid lg:grid-cols-12 gap-8 items-start">
             {/* Weapon Roster Selector */}
-            <div className="lg:col-span-4 bg-[#14161B] border border-[#F3F3F3]/10 p-4 space-y-2 max-h-[540px] overflow-y-auto">
+            <div className="lg:col-span-4 bg-[#14161B] border border-[#F3F3F3]/10 p-4 space-y-2 max-h-[540px] overflow-y-auto af-scroll">
               <div className="px-2 pb-2 border-b border-[#F3F3F3]/10 flex items-center justify-between text-[11px] font-tactical uppercase tracking-[0.2em] text-[#A0A3A8]">
                 <span>FIREARM ROSTER (12)</span>
                 <span>+ COMBAT KNIFE</span>
@@ -166,6 +172,8 @@ export const ArsenalShowcase: React.FC = () => {
                   <button
                     key={w.id}
                     type="button"
+                    aria-pressed={active}
+                    aria-label={`View ${w.name}, ${w.cls}, ${w.rpm} RPM`}
                     onClick={() => setSelectedId(w.id)}
                     className={`w-full text-left px-3.5 py-3 border transition-colors flex items-center justify-between ${
                       active
@@ -215,6 +223,9 @@ export const ArsenalShowcase: React.FC = () => {
                 weaponName={weapon.name}
                 attachments={attachments}
               />
+              <p className="-mt-4 font-tactical text-[11px] uppercase tracking-[0.18em] text-[#A0A3A8]/80">
+                Showcase model // {weapon.platform} — {weapon.name} ballistic profile
+              </p>
 
               {/* Animated Ballistic Stat Bars */}
               <div className="grid sm:grid-cols-2 gap-5">
@@ -224,7 +235,15 @@ export const ArsenalShowcase: React.FC = () => {
                       <span className="text-[#A0A3A8]">{bar.label}</span>
                       <span className="font-bold text-[#EBC06D] tabular-nums">{bar.value}</span>
                     </div>
-                    <div className="h-2 bg-[#0C0D10] border border-[#F3F3F3]/10 overflow-hidden">
+                    <div
+                      className="h-2 bg-[#0C0D10] border border-[#F3F3F3]/10 overflow-hidden"
+                      role="progressbar"
+                      aria-label={bar.label}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={Math.max(8, Math.round(bar.pct))}
+                      aria-valuetext={bar.value}
+                    >
                       <div
                         className="h-full bg-gradient-to-r from-[#D6A34A] to-[#EBC06D] transition-all duration-500 ease-out"
                         style={{ width: `${Math.max(8, Math.round(bar.pct))}%` }}
@@ -247,16 +266,20 @@ export const ArsenalShowcase: React.FC = () => {
                       <button
                         key={g.slot}
                         type="button"
+                        aria-label={`${g.slot} attachment, current selection ${label}. Activate to cycle to the next option.`}
                         onClick={() =>
                           setAttachments((prev) => ({
                             ...prev,
                             [g.slot]: ((prev[g.slot] ?? 0) + 1) % g.options.length,
                           }))
                         }
-                        className="text-left p-3 bg-[#0C0D10] border border-[#F3F3F3]/12 hover:border-[#D6A34A]/70 transition-colors"
+                        className="group text-left p-3 bg-[#0C0D10] border border-[#F3F3F3]/12 hover:border-[#D6A34A]/70 transition-colors"
                       >
-                        <div className="font-tactical text-[10px] uppercase tracking-[0.2em] text-[#A0A3A8]">
-                          {g.slot}
+                        <div className="flex items-center justify-between">
+                          <span className="font-tactical text-[10px] uppercase tracking-[0.2em] text-[#A0A3A8]">
+                            {g.slot}
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 text-[#D6A34A]/50 transition-transform group-hover:translate-x-0.5 group-hover:text-[#D6A34A]" aria-hidden="true" />
                         </div>
                         <div className="font-display text-lg font-bold uppercase text-[#F3F3F3] mt-0.5 truncate">
                           {label}

@@ -98,13 +98,32 @@ function readPostAuthIntent(): PostAuthIntent | null {
   }
 }
 
+const ROUTE_TITLES: Record<RoutePath, string> = {
+  '/': 'ATOMIC FRONTLINE — Official Tactical Shooter | PC, Android & Web',
+  '/about': 'About the Game | ATOMIC FRONTLINE',
+  '/features': 'Features | ATOMIC FRONTLINE',
+  '/media': 'Media | ATOMIC FRONTLINE',
+  '/updates': 'Updates | ATOMIC FRONTLINE',
+  '/download': 'Download Centre | ATOMIC FRONTLINE',
+  '/admin': 'Administrator Console | ATOMIC FRONTLINE',
+};
+
+function normalizePathname(pathname: string): string {
+  return pathname === '' || pathname === '/index.html' ? '/' : pathname;
+}
+
+function isKnownPathname(pathname: string): boolean {
+  return VALID_ROUTES.has(normalizePathname(pathname) as RoutePath);
+}
+
 function readCurrentRoute(): RoutePath {
-  const path = window.location.pathname as RoutePath;
+  const path = normalizePathname(window.location.pathname) as RoutePath;
   return VALID_ROUTES.has(path) ? path : '/';
 }
 
 export const App: React.FC = () => {
   const [route, setRoute] = useState<RoutePath>(readCurrentRoute);
+  const [notFound, setNotFound] = useState(() => !isKnownPathname(window.location.pathname));
   const [user, setUser] = useState<User | null>(auth?.currentUser ?? null);
   const [authHydrated, setAuthHydrated] = useState(false);
   const [adminAuth, setAdminAuth] = useState<AdminAuthState>({
@@ -264,7 +283,12 @@ export const App: React.FC = () => {
   }, [authHydrated, user, builds, enterBrowserGame, startBuildDownload]);
 
   useEffect(() => {
+    document.title = notFound ? 'Page Not Found | ATOMIC FRONTLINE' : ROUTE_TITLES[route];
+  }, [route, notFound]);
+
+  useEffect(() => {
     const onPopState = () => {
+      setNotFound(!isKnownPathname(window.location.pathname));
       setRoute(readCurrentRoute());
       window.scrollTo({ top: 0 });
     };
@@ -276,6 +300,7 @@ export const App: React.FC = () => {
     if (window.location.pathname !== path) {
       window.history.pushState({}, '', path);
     }
+    setNotFound(false);
     setRoute(path);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -374,7 +399,36 @@ export const App: React.FC = () => {
             </div>
           }
         >
-          {route === '/' && (
+          {notFound && (
+            <section className="mx-auto max-w-7xl px-5 sm:px-8 pt-44 pb-28 text-center">
+              <p className="font-tactical text-xs font-bold tracking-[0.24em] uppercase text-[#D6A34A]">
+                404 // Sector Not Found
+              </p>
+              <h1 className="font-display font-bold uppercase leading-[0.9] text-6xl sm:text-8xl mt-4">
+                PAGE NOT FOUND
+              </h1>
+              <p className="text-[#A0A3A8] mt-5 max-w-xl mx-auto">
+                This sector does not exist — the address may have moved or the link may be mistyped.
+              </p>
+              <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => navigate('/')}
+                  className="af-btn-primary h-11 px-6 text-sm inline-flex items-center justify-center"
+                >
+                  RETURN HOME
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/download')}
+                  className="af-btn-secondary h-11 px-6 text-sm inline-flex items-center justify-center"
+                >
+                  DOWNLOAD GAME
+                </button>
+              </div>
+            </section>
+          )}
+          {!notFound && route === '/' && (
             <HomePage
               content={content}
               builds={builds}
@@ -386,11 +440,11 @@ export const App: React.FC = () => {
               onOpenLightbox={(items, index) => setLightbox({ items, index })}
             />
           )}
-          {route === '/about' && (
+          {!notFound && route === '/about' && (
             <AboutPage content={content} onNavigate={navigate} onPlayBrowser={launchBrowserGame} />
           )}
-          {route === '/features' && <FeaturesPage content={content} />}
-          {route === '/media' && (
+          {!notFound && route === '/features' && <FeaturesPage content={content} />}
+          {!notFound && route === '/media' && (
             <MediaPage
               gallery={gallery}
               adminAuth={adminAuth}
@@ -398,8 +452,8 @@ export const App: React.FC = () => {
               onOpenLightbox={(items, index) => setLightbox({ items, index })}
             />
           )}
-          {route === '/updates' && <UpdatesPage updates={updates} />}
-          {route === '/download' && (
+          {!notFound && route === '/updates' && <UpdatesPage updates={updates} />}
+          {!notFound && route === '/download' && (
             <DownloadPage
               builds={builds}
               releases={releases}
@@ -413,7 +467,7 @@ export const App: React.FC = () => {
               }}
             />
           )}
-          {route === '/admin' && (
+          {!notFound && route === '/admin' && (
             <AdminPage
               user={user}
               adminAuth={adminAuth}

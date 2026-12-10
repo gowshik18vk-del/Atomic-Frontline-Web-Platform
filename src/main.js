@@ -10,12 +10,52 @@ import { Menu, loadSettings, saveSettings } from './ui/Menu.js';
 import { TouchControls } from './ui/TouchControls.js';
 import { HudEditor } from './ui/HudEditor.js';
 import { HudLayoutService } from './services/hudLayoutService.js';
-import { detectDevice } from './core/Device.js';
+import { detectDevice, isTouchPrimary } from './core/Device.js';
 import { auth, firebaseApp, firebaseConfigured, prepareAuth, watchAuth } from './auth/firebase.js';
 import { getFunctions, httpsCallable } from 'firebase/functions';
 import pkg from '../package.json';
 
 const settings = loadSettings();
+
+async function tryLockLandscape() {
+  try {
+    if (document.fullscreenElement == null && document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    }
+    if (screen.orientation?.lock) {
+      await screen.orientation.lock('landscape').catch(() => {});
+    }
+  } catch {
+    // Browser blocked fullscreen/orientation lock outside gesture or unsupported (e.g. iOS Safari)
+  }
+}
+
+function initAutoLandscape() {
+  if (isNativeGameShell()) return;
+  const guard = document.getElementById('landscapeGuard');
+  const rotateBtn = document.getElementById('btnRotateLandscape');
+  const updateGuard = () => {
+    const dev = detectDevice();
+    const isMobileTouch = isTouchPrimary(dev) || localStorage.getItem('atomicfrontline.deviceChoice') === 'mobile';
+    const isVertical = window.innerHeight > window.innerWidth;
+    if (guard) guard.hidden = !(isMobileTouch && isVertical);
+  };
+  const onGesture = () => {
+    const dev = detectDevice();
+    if (isTouchPrimary(dev) || localStorage.getItem('atomicfrontline.deviceChoice') === 'mobile') {
+      void tryLockLandscape();
+    }
+  };
+  window.addEventListener('pointerdown', onGesture, { passive: true, once: true });
+  window.addEventListener('resize', updateGuard, { passive: true });
+  window.addEventListener('orientationchange', updateGuard, { passive: true });
+  rotateBtn?.addEventListener('click', () => {
+    void tryLockLandscape().finally(updateGuard);
+  });
+  updateGuard();
+}
+
+initAutoLandscape();
 
 // ---- Device Selection Modal (runs before anything else) ----
 /**
@@ -63,6 +103,7 @@ function showDeviceSelection() {
       } else {
         localStorage.removeItem('atomicfrontline.rememberDevice');
       }
+      if (choice === 'mobile') void tryLockLandscape();
       modal.style.animation = 'deviceSelectIn 0.2s reverse both';
       setTimeout(() => { modal.remove(); resolve(choice); }, 200);
     };

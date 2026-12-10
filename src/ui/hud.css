@@ -1084,6 +1084,49 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   }
 }
 
+.landscape-guard[hidden] { display: none; }
+.landscape-guard {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(8, 11, 15, 0.94);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+  color: #f3f3f3;
+}
+.landscape-guard-card {
+  max-width: 340px;
+  padding: 24px 20px;
+  background: #14171e;
+  border: 1.5px solid #ff7a18;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.8);
+}
+.landscape-guard-icon { font-size: 36px; margin-bottom: 10px; }
+.landscape-guard-card h2 {
+  font: 800 22px/1.1 var(--font2);
+  letter-spacing: 0.08em;
+  color: #ffd080;
+  margin: 0 0 8px;
+}
+.landscape-guard-card p {
+  font: 500 13px/1.45 var(--font);
+  color: #c2c6ce;
+  margin: 0 0 16px;
+}
+.landscape-guard-btn {
+  border: 1px solid #ffd080;
+  background: linear-gradient(135deg, #ff7a18, #e04800);
+  color: #fff;
+  padding: 10px 18px;
+  font: 800 13px/1 var(--font);
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
 /* ---------- Touch HUD: compact readouts, placed in the strips the controls leave free -------------
    Where the elements *go* is decided in HudLayout.mobileElementPlacement() (the layout applier owns
    positioning); this block only owns what CSS owns: sizes, typography and the quick-slot stacking.

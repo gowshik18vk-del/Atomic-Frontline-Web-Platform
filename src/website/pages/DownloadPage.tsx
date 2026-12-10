@@ -198,8 +198,19 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
         <h2 className="lg:col-span-4 font-display font-bold uppercase leading-[0.88] text-5xl">
           BROWSER
         </h2>
-        <div className="lg:col-span-5 text-sm text-[#A0A3A8]">
-          Play Atomic Frontline directly in WebGL2 without downloading any installer.
+        <div className="lg:col-span-5 text-sm text-[#A0A3A8] space-y-1.5">
+          <p>Play Atomic Frontline directly in WebGL2 (auto-horizontal on mobile) without downloading any installer.</p>
+          <p className="text-xs font-mono text-[#D6A34A] break-all">
+            URL:{' '}
+            <a
+              href="https://atomic-frontline.vercel.app/play.html"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline hover:text-[#EBC06D]"
+            >
+              https://atomic-frontline.vercel.app/play.html
+            </a>
+          </p>
         </div>
         <div className="lg:col-span-3 lg:text-right">
           <button

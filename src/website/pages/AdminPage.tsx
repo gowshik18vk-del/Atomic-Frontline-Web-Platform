@@ -634,7 +634,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   type="url"
                   value={githubReleaseUrl}
                   onChange={(e) => setGithubReleaseUrl(e.target.value)}
-                  placeholder={`https://github.com/gowshik18vk-del/atomic-frontline-site/releases/download/v1.0.0/AtomicFrontline${isAndroidSlot(selectedSlot) ? '.apk' : '.exe'}`}
+                  placeholder={`https://github.com/gowshik18vk-del/Atomic-Frontline/releases/download/v1.0.2/Atomic-Frontline-1.0.2${isAndroidSlot(selectedSlot) ? '.apk' : '-Setup.exe'}`}
                   className="w-full bg-[#101114] border border-[#F3F3F3]/15 px-3 py-2.5 text-sm placeholder:text-[#A0A3A8]/40"
                 />
               </div>

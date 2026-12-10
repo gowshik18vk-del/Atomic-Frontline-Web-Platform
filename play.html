@@ -66,7 +66,7 @@
         </div>
         <div class="loader-detail" id="loaderStageDetail">Preparing the battlefield…</div>
       </section>
-      <span class="lf-version" id="loaderVersion" aria-hidden="true">VER 1.0.0</span>
+      <span class="lf-version" id="loaderVersion" aria-hidden="true">VER 1.0.2</span>
 
       <!-- Error state with retry -->
       <div class="lf-error" id="loaderErrorBox" style="display:none">
@@ -76,6 +76,16 @@
         </div>
         <button type="button" class="lf-retry" id="btnRetryInit">RETRY</button>
       </div>
+    </div>
+  </div>
+
+  <!-- Auto-Horizontal (Landscape) Enforcement for Mobile/Tablet Browsers -->
+  <div id="landscapeGuard" class="landscape-guard" hidden role="dialog" aria-modal="true" aria-label="Landscape orientation recommended">
+    <div class="landscape-guard-card">
+      <div class="landscape-guard-icon" aria-hidden="true">📱↻</div>
+      <h2>HORIZONTAL MODE REQUIRED</h2>
+      <p>Atomic Frontline plays in horizontal (landscape) mode on phones &amp; tablets.</p>
+      <button type="button" id="btnRotateLandscape" class="landscape-guard-btn">SWITCH TO HORIZONTAL</button>
     </div>
   </div>
 

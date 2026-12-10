@@ -56,8 +56,13 @@ export function formatBytes(bytes: number): string {
   return `${val.toFixed(idx >= 2 ? 2 : 0)} ${units[idx]}`;
 }
 
+export function isAndroidSlot(slot: BuildSlot): boolean {
+  return slot === 'android' || slot === 'android-legacy';
+}
+
 export function buildSlotLabel(slot: BuildSlot): { platform: string; format: '.apk' | '.exe'; fieldKey: keyof BuildsState } {
-  if (slot === 'android') return { platform: 'Android', format: '.apk', fieldKey: 'android' };
+  if (slot === 'android') return { platform: 'Android (Latest)', format: '.apk', fieldKey: 'android' };
+  if (slot === 'android-legacy') return { platform: 'Android (Legacy v1.0.0)', format: '.apk', fieldKey: 'androidLegacy' };
   if (slot === 'pc-installer') return { platform: 'Windows PC (Installer)', format: '.exe', fieldKey: 'pcInstaller' };
   return { platform: 'Windows PC (Portable)', format: '.exe', fieldKey: 'pcPortable' };
 }
@@ -130,7 +135,7 @@ function mergeBuildArtifact(
       releaseNotes:
         Array.isArray(remote?.releaseNotes) && remote.releaseNotes.length
           ? remote.releaseNotes
-          : base.slot === 'android'
+          : isAndroidSlot(base.slot)
             ? [
                 'Native Android APK packaged with Capacitor 9 and automated mobile render profile.',
                 'Includes dual-stick touch controls, HUD layout editor, and Ashfall Island BR / Strike Squad.',
@@ -190,6 +195,7 @@ export async function fetchBuildsState(): Promise<BuildsState> {
 
   return {
     android: mergeBuildArtifact(EMPTY_BUILDS_STATE.android, remoteDoc.android, localBuilds.android),
+    androidLegacy: mergeBuildArtifact(EMPTY_BUILDS_STATE.androidLegacy, remoteDoc.androidLegacy, localBuilds['android-legacy']),
     pcInstaller: mergeBuildArtifact(EMPTY_BUILDS_STATE.pcInstaller, remoteDoc.pcInstaller, localBuilds['pc-installer']),
     pcPortable: mergeBuildArtifact(EMPTY_BUILDS_STATE.pcPortable, remoteDoc.pcPortable, localBuilds['pc-portable']),
   };
@@ -211,7 +217,7 @@ export async function fetchReleases(): Promise<ReleaseRecord[]> {
   // Reflect real local official binaries in Version History if Firestore is not yet seeded
   const localBuilds = await fetchLocalBuilds();
   const records: ReleaseRecord[] = [];
-  (['pc-installer', 'pc-portable', 'android'] as BuildSlot[]).forEach((slot, idx) => {
+  (['android', 'android-legacy', 'pc-installer', 'pc-portable'] as BuildSlot[]).forEach((slot, idx) => {
     const b = localBuilds[slot];
     if (!b) return;
     const meta = buildSlotLabel(slot);
@@ -227,8 +233,10 @@ export async function fetchReleases(): Promise<ReleaseRecord[]> {
       releaseDate: b.updatedAt.slice(0, 10),
       releaseNotes:
         slot === 'android'
-          ? ['Initial Android 1.0.0 release APK with touch HUD and Ashfall Island support.']
-          : ['Initial Windows x64 1.0.0 release executable with embedded LAN multiplayer relay.'],
+          ? ['Updated Android 1.0.1 APK with Mobile HD rendering and Free Fire-style touch controls.']
+          : slot === 'android-legacy'
+            ? ['Initial Android 1.0.0 release APK with touch HUD and Ashfall Island support.']
+            : ['Initial Windows x64 1.0.0 release executable with embedded LAN multiplayer relay.'],
       downloadUrl: b.downloadUrl,
       createdAt: Date.now() - idx * 1000,
     });
@@ -399,7 +407,7 @@ export async function uploadBuildBinary(
   adminAuth: AdminAuthState,
   onProgress: (percent: number) => void,
 ): Promise<BuildArtifact> {
-  const expectedExt = slot === 'android' ? '.apk' : '.exe';
+  const expectedExt = isAndroidSlot(slot) ? '.apk' : '.exe';
   if (!file.name.toLowerCase().endsWith(expectedExt)) {
     throw new Error(`Invalid file format. Expected a ${expectedExt} file.`);
   }
@@ -416,7 +424,7 @@ export async function uploadBuildBinary(
     downloadUrl = await new Promise<string>((resolve, reject) => {
       const task = uploadBytesResumable(fileRef, file, {
         contentType:
-          slot === 'android'
+          isAndroidSlot(slot)
             ? 'application/vnd.android.package-archive'
             : 'application/vnd.microsoft.portable-executable',
       });
@@ -531,7 +539,7 @@ export async function publishGitHubReleaseBuild(
     throw new Error('Use a valid GitHub release file URL: https://github.com/OWNER/REPO/releases/download/TAG/FILE');
   }
   const [, owner, repo, tag, rawFile] = match;
-  const expectedExt = slot === 'android' ? '.apk' : '.exe';
+  const expectedExt = isAndroidSlot(slot) ? '.apk' : '.exe';
   const decodedName = decodeURIComponent(rawFile);
   if (!decodedName.toLowerCase().endsWith(expectedExt)) {
     throw new Error(`Invalid file format. Expected a ${expectedExt} asset.`);
@@ -872,7 +880,7 @@ export async function executeRealDownload(
   // Trigger native browser download directly (no 200MB+ JS RAM Blob buffering stall)
   const link = document.createElement('a');
   link.href = finalUrl;
-  link.download = build.fileName || (build.slot === 'android' ? 'Atomic-Frontline.apk' : 'Atomic-Frontline.exe');
+  link.download = build.fileName || (isAndroidSlot(build.slot) ? 'Atomic-Frontline.apk' : 'Atomic-Frontline.exe');
   link.rel = 'noopener';
   document.body.appendChild(link);
   link.click();

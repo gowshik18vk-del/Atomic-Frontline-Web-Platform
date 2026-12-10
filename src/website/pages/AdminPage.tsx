@@ -34,6 +34,7 @@ import {
   deleteUpdatePost,
   disableBuildSlot,
   formatBytes,
+  isAndroidSlot,
   publishGitHubReleaseBuild,
   publishUpdatePost,
   saveBuildMetadataOnly,
@@ -72,14 +73,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  const getArtifactForSlot = (slot: BuildSlot): BuildArtifact => {
+    if (slot === 'android') return builds.android;
+    if (slot === 'android-legacy') return builds.androidLegacy;
+    if (slot === 'pc-installer') return builds.pcInstaller;
+    return builds.pcPortable;
+  };
+
   // Build upload state
   const [selectedSlot, setSelectedSlot] = useState<BuildSlot>('android');
-  const currentArtifact: BuildArtifact =
-    selectedSlot === 'android'
-      ? builds.android
-      : selectedSlot === 'pc-installer'
-        ? builds.pcInstaller
-        : builds.pcPortable;
+  const currentArtifact: BuildArtifact = getArtifactForSlot(selectedSlot);
 
   const [buildFile, setBuildFile] = useState<File | null>(null);
   const [githubReleaseUrl, setGithubReleaseUrl] = useState('');
@@ -118,12 +121,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   }, [content]);
 
   useEffect(() => {
-    const art =
-      selectedSlot === 'android'
-        ? builds.android
-        : selectedSlot === 'pc-installer'
-          ? builds.pcInstaller
-          : builds.pcPortable;
+    const art = getArtifactForSlot(selectedSlot);
     setBuildVersion(art.version || '1.0.0');
     setBuildDate(
       art.releaseDate && art.releaseDate !== 'Pending Upload'
@@ -140,12 +138,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     setSelectedSlot(slot);
     setBuildFile(null);
     setGithubReleaseUrl('');
-    const art =
-      slot === 'android'
-        ? builds.android
-        : slot === 'pc-installer'
-          ? builds.pcInstaller
-          : builds.pcPortable;
+    const art = getArtifactForSlot(slot);
     setBuildVersion(art.version || '1.0.0');
     setBuildDate(
       art.releaseDate && art.releaseDate !== 'Pending Upload'
@@ -563,7 +556,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <h2 className="font-display text-2xl font-bold uppercase tracking-wider">SELECT BUILD TARGET</h2>
               {(
                 [
-                  { slot: 'android' as BuildSlot, label: 'Android Package (.apk)', art: builds.android },
+                  { slot: 'android' as BuildSlot, label: 'Android Package v1.0.1 (Latest .apk)', art: builds.android },
+                  { slot: 'android-legacy' as BuildSlot, label: 'Android Package v1.0.0 (Legacy .apk)', art: builds.androidLegacy },
                   { slot: 'pc-installer' as BuildSlot, label: 'Windows PC Installer (.exe)', art: builds.pcInstaller },
                   { slot: 'pc-portable' as BuildSlot, label: 'Windows PC Portable (.exe)', art: builds.pcPortable },
                 ] as const
@@ -611,11 +605,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
               <div className="space-y-2">
                 <label className="block font-tactical text-xs tracking-[0.16em] uppercase text-[#A0A3A8]">
-                  BUILD BINARY FILE ({selectedSlot === 'android' ? '.APK ONLY' : '.EXE ONLY'})
+                  BUILD BINARY FILE ({isAndroidSlot(selectedSlot) ? '.APK ONLY' : '.EXE ONLY'})
                 </label>
                 <input
                   type="file"
-                  accept={selectedSlot === 'android' ? '.apk' : '.exe'}
+                  accept={isAndroidSlot(selectedSlot) ? '.apk' : '.exe'}
                   onChange={(e) => setBuildFile(e.target.files?.[0] || null)}
                   className="block w-full text-sm text-[#A0A3A8] file:mr-4 file:py-2.5 file:px-4 file:border-0 file:bg-[#D6A34A] file:text-[#101114] file:font-tactical file:font-bold file:uppercase file:tracking-wider hover:file:bg-[#e3b35c] bg-[#101114] border border-[#F3F3F3]/15 p-2"
                 />
@@ -634,7 +628,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   type="url"
                   value={githubReleaseUrl}
                   onChange={(e) => setGithubReleaseUrl(e.target.value)}
-                  placeholder={`https://github.com/gowshik18vk-del/atomic-frontline-site/releases/download/v1.0.0/AtomicFrontline${selectedSlot === 'android' ? '.apk' : '.exe'}`}
+                  placeholder={`https://github.com/gowshik18vk-del/atomic-frontline-site/releases/download/v1.0.0/AtomicFrontline${isAndroidSlot(selectedSlot) ? '.apk' : '.exe'}`}
                   className="w-full bg-[#101114] border border-[#F3F3F3]/15 px-3 py-2.5 text-sm placeholder:text-[#A0A3A8]/40"
                 />
               </div>

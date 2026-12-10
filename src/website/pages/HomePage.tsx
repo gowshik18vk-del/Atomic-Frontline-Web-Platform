@@ -24,6 +24,7 @@ interface HomePageProps {
   builds: BuildsState;
   updates: UpdatePost[];
   gallery: GalleryItem[];
+  bannerVisible?: boolean;
   onNavigate: (path: RoutePath) => void;
   onPlayBrowser: () => void;
   onOpenLightbox: (items: GalleryItem[], index: number) => void;
@@ -100,6 +101,7 @@ export const HomePage: React.FC<HomePageProps> = ({
   builds,
   updates,
   gallery,
+  bannerVisible = false,
   onNavigate,
   onPlayBrowser,
   onOpenLightbox,
@@ -123,6 +125,7 @@ export const HomePage: React.FC<HomePageProps> = ({
         content={content}
         builds={builds}
         latestUpdate={latestUpdate}
+        bannerVisible={bannerVisible}
         onNavigate={onNavigate}
         onPlayBrowser={onPlayBrowser}
         onExploreClick={scrollToOverview}

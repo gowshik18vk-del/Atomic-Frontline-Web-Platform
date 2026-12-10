@@ -9,6 +9,7 @@ interface HelmetNarrativeStageProps {
   content: SiteContent;
   builds: BuildsState;
   latestUpdate?: UpdatePost;
+  bannerVisible?: boolean;
   onNavigate: (path: RoutePath) => void;
   onPlayBrowser: () => void;
   onExploreClick: () => void;
@@ -29,6 +30,7 @@ export const HelmetNarrativeStage: React.FC<HelmetNarrativeStageProps> = ({
   content,
   builds,
   latestUpdate,
+  bannerVisible = false,
   onNavigate,
   onPlayBrowser,
   onExploreClick,
@@ -130,7 +132,9 @@ export const HelmetNarrativeStage: React.FC<HelmetNarrativeStageProps> = ({
       onPointerLeave={handlePointerLeave}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      className="relative min-h-[96vh] lg:min-h-screen w-full overflow-hidden bg-[#0C0D10] pt-24 pb-14 flex flex-col justify-between border-b border-[#F3F3F3]/10"
+      className={`relative min-h-[96vh] lg:min-h-screen w-full overflow-hidden bg-[#0C0D10] ${
+        bannerVisible ? 'pt-10 sm:pt-12' : 'pt-24'
+      } pb-14 flex flex-col justify-between border-b border-[#F3F3F3]/10`}
     >
       {/* Layer 1: Looping deployment video + subtle camera push-in backdrop */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">

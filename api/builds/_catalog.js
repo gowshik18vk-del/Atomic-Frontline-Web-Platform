@@ -5,6 +5,15 @@ export const RELEASE_TAG = process.env.GITHUB_RELEASE_TAG || 'v1.0.0';
 export const BUILD_SLOTS = {
   android: {
     slot: 'android',
+    tag: process.env.GITHUB_ANDROID_RELEASE_TAG || 'v1.0.1',
+    assetName: 'Atomic-Frontline-1.0.1.apk',
+    fileName: 'Atomic-Frontline-1.0.1.apk',
+    sizeBytes: 115580259,
+    contentType: 'application/vnd.android.package-archive',
+  },
+  'android-legacy': {
+    slot: 'android-legacy',
+    tag: RELEASE_TAG,
     assetName: 'Atomic-Frontline-1.0.0.apk',
     fileName: 'Atomic-Frontline-1.0.0.apk',
     sizeBytes: 115556987,
@@ -12,6 +21,7 @@ export const BUILD_SLOTS = {
   },
   'pc-installer': {
     slot: 'pc-installer',
+    tag: RELEASE_TAG,
     assetName: 'Atomic-Frontline-1.0.0-Setup.exe',
     fileName: 'Atomic-Frontline-1.0.0-Setup.exe',
     sizeBytes: 215988523,
@@ -19,6 +29,7 @@ export const BUILD_SLOTS = {
   },
   'pc-portable': {
     slot: 'pc-portable',
+    tag: RELEASE_TAG,
     assetName: 'Atomic-Frontline-1.0.0-Portable.exe',
     fileName: 'Atomic-Frontline-1.0.0-Portable.exe',
     sizeBytes: 204444735,
@@ -28,6 +39,7 @@ export const BUILD_SLOTS = {
 
 export async function resolveReleaseAsset(slotSpec) {
   const token = process.env.GITHUB_RELEASE_TOKEN || '';
+  const tag = slotSpec.tag || RELEASE_TAG;
   const headers = {
     Accept: 'application/vnd.github+json',
     'User-Agent': 'AtomicFrontline-Vercel-Builds',
@@ -35,7 +47,7 @@ export async function resolveReleaseAsset(slotSpec) {
   };
 
   const relRes = await fetch(
-    `https://api.github.com/repos/${RELEASE_OWNER}/${RELEASE_REPO}/releases/tags/${RELEASE_TAG}`,
+    `https://api.github.com/repos/${RELEASE_OWNER}/${RELEASE_REPO}/releases/tags/${tag}`,
     { headers },
   );
   if (!relRes.ok) {
@@ -46,7 +58,7 @@ export async function resolveReleaseAsset(slotSpec) {
     ? rel.assets.find((item) => item?.name === slotSpec.assetName)
     : null;
   if (!asset?.id) {
-    throw Object.assign(new Error(`Release binary ${slotSpec.assetName} is missing from ${RELEASE_TAG}.`), { status: 404 });
+    throw Object.assign(new Error(`Release binary ${slotSpec.assetName} is missing from ${tag}.`), { status: 404 });
   }
   return { asset, token };
 }

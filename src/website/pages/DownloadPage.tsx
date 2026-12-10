@@ -181,7 +181,8 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
           />
         </div>
         <div className="lg:col-span-8 divide-y divide-[#F3F3F3]/10">
-          {renderBuildRow('Android Package (.apk)', 'DOWNLOAD APK', builds.android)}
+          {renderBuildRow('Android Package v1.0.1 (Latest · Mobile HD)', 'DOWNLOAD NEW APK (v1.0.1)', builds.android)}
+          {renderBuildRow('Android Package v1.0.0 (Legacy Release)', 'DOWNLOAD OLD APK (v1.0.0)', builds.androidLegacy)}
         </div>
       </section>
 

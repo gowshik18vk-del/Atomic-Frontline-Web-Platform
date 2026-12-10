@@ -7,7 +7,7 @@ export type RoutePath =
   | '/download'
   | '/admin';
 
-export type BuildSlot = 'android' | 'pc-installer' | 'pc-portable';
+export type BuildSlot = 'android' | 'android-legacy' | 'pc-installer' | 'pc-portable';
 
 export interface BuildArtifact {
   slot: BuildSlot;
@@ -32,6 +32,7 @@ export interface BuildArtifact {
 
 export interface BuildsState {
   android: BuildArtifact;
+  androidLegacy: BuildArtifact;
   pcInstaller: BuildArtifact;
   pcPortable: BuildArtifact;
 }
@@ -138,4 +139,34 @@ export interface AdminAuthState {
   isAdmin: boolean;
   via: 'firebase' | 'local-session' | 'none';
   localSessionToken: string | null;
+}
+
+export interface BannerHighlight {
+  tag: string;
+  title: string;
+  detail: string;
+  metric: string;
+}
+
+export interface BannerCta {
+  label: string;
+  action: 'play' | 'navigate';
+  route?: RoutePath;
+}
+
+export interface WeeklyBannerConfig {
+  id: string;
+  edition: string;
+  updatedAtLabel: string;
+  badge: string;
+  pillLabel: string;
+  headline: string;
+  accentHeadline: string;
+  summary: string;
+  tickerItems: string[];
+  backdropImageUrl: string;
+  primaryCta: BannerCta;
+  secondaryCta: BannerCta;
+  highlights: BannerHighlight[];
+  footerNote: string;
 }

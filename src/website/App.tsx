@@ -33,6 +33,9 @@ import { Navbar } from './components/Navbar';
 import { Footer } from './components/Footer';
 import { AuthGateModal } from './components/AuthGateModal';
 import { AnnouncementBannerModal } from './components/AnnouncementBannerModal';
+import { WeeklyEngagementBanner } from './components/WeeklyEngagementBanner';
+import { WEEKLY_BANNER_CONFIG } from './bannerConfig';
+import { readBannerDismissed, writeBannerDismissed } from './bannerUtils';
 import { MediaLightbox } from './components/MediaLightbox';
 import { HomePage } from './pages/HomePage';
 import { AboutPage } from './pages/AboutPage';
@@ -100,6 +103,10 @@ export const App: React.FC = () => {
 
   const [authModal, setAuthModal] = useState<{ open: boolean; reason?: string }>({ open: false });
   const [announcementOpen, setAnnouncementOpen] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(() =>
+    readBannerDismissed(WEEKLY_BANNER_CONFIG.id),
+  );
+  const bannerVisible = !bannerDismissed;
 
   const [lightbox, setLightbox] = useState<{ items: GalleryItem[]; index: number | null }>({
     items: [],
@@ -220,11 +227,12 @@ export const App: React.FC = () => {
     }
 
     if (intent.type === 'download') {
-      const map: Record<BuildSlot, BuildArtifact> = {
-        android: builds.android,
-        'pc-installer': builds.pcInstaller,
-        'pc-portable': builds.pcPortable,
-      };
+    const map: Record<BuildSlot, BuildArtifact> = {
+      android: builds.android,
+      'android-legacy': builds.androidLegacy,
+      'pc-installer': builds.pcInstaller,
+      'pc-portable': builds.pcPortable,
+    };
       const targetBuild = map[intent.slot];
       if (targetBuild.available) {
         savePostAuthIntent(null);
@@ -293,6 +301,7 @@ export const App: React.FC = () => {
       } else if (intent.type === 'download') {
         const map: Record<BuildSlot, BuildArtifact> = {
           android: builds.android,
+          'android-legacy': builds.androidLegacy,
           'pc-installer': builds.pcInstaller,
           'pc-portable': builds.pcPortable,
         };
@@ -321,6 +330,17 @@ export const App: React.FC = () => {
         logoUrl={content.logoUrl}
       />
 
+      <WeeklyEngagementBanner
+        visible={bannerVisible}
+        onDismiss={() => {
+          writeBannerDismissed(WEEKLY_BANNER_CONFIG.id);
+          setBannerDismissed(true);
+        }}
+        onOpenBriefing={() => setAnnouncementOpen(true)}
+        onPlayBrowser={launchBrowserGame}
+        onNavigate={navigate}
+      />
+
       <main className="flex-1">
         {route === '/' && (
           <HomePage
@@ -328,6 +348,7 @@ export const App: React.FC = () => {
             builds={builds}
             updates={updates}
             gallery={gallery}
+            bannerVisible={bannerVisible}
             onNavigate={navigate}
             onPlayBrowser={launchBrowserGame}
             onOpenLightbox={(items, index) => setLightbox({ items, index })}
@@ -400,19 +421,23 @@ export const App: React.FC = () => {
       <AnnouncementBannerModal
         open={announcementOpen}
         onClose={() => setAnnouncementOpen(false)}
-        onViewUpdates={() => navigate('/updates')}
+        onNavigate={navigate}
+        onPlayBrowser={launchBrowserGame}
       />
 
       {!announcementOpen && (
         <button
           type="button"
           onClick={() => setAnnouncementOpen(true)}
-          className="fixed bottom-4 right-4 z-40 flex items-center gap-2.5 px-3.5 py-2 bg-[#14161A]/95 border border-[#D6A34A]/50 text-[#F3F3F3] hover:border-[#D6A34A] hover:text-[#D6A34A] shadow-lg backdrop-blur-sm transition-colors"
-          aria-label="Open development status notice"
+          className="fixed bottom-4 right-4 z-40 flex items-center gap-2.5 px-3.5 py-2 bg-[#14161A]/95 border border-[#D6A34A]/55 text-[#F3F3F3] hover:border-[#D6A34A] hover:text-[#D6A34A] shadow-lg backdrop-blur-sm transition-colors"
+          aria-label="Open featured weekend briefing banner"
         >
-          <span className="h-2 w-2 rounded-full bg-[#D6A34A]" aria-hidden="true" />
+          <span className="relative flex h-2 w-2" aria-hidden="true">
+            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#D6A34A] opacity-75" />
+            <span className="relative inline-flex rounded-full h-2 w-2 bg-[#D6A34A]" />
+          </span>
           <span className="font-tactical text-xs font-bold tracking-[0.14em] uppercase">
-            DEV NOTICE · MARCH 10 UPDATE
+            {WEEKLY_BANNER_CONFIG.pillLabel}
           </span>
         </button>
       )}

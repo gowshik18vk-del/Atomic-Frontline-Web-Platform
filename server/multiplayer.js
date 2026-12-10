@@ -202,9 +202,10 @@ const DEFAULT_ADMIN_CODE_HASH = 'b4e5359e6bc03c9587aaa3d100ba22d92664c1fde934e83
 const LOCAL_ADMIN_HMAC_SECRET = process.env.LOCAL_ADMIN_SECRET || randomBytes(32).toString('hex');
 const localBuildsMetaPath = resolve('data/local-builds.json');
 const OFFICIAL_BUILD_SLOTS = {
-  android: { dir: resolve('dist-android'), defaultFile: 'Atomic Frontline-1.0.0.apk', ext: '.apk', contentType: 'application/vnd.android.package-archive' },
-  'pc-installer': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline Setup 1.0.0.exe', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
-  'pc-portable': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline-1.0.0-Portable.exe', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
+  android: { dir: resolve('dist-android'), defaultFile: 'Atomic Frontline-1.0.1.apk', defaultVersion: '1.0.1', ext: '.apk', contentType: 'application/vnd.android.package-archive' },
+  'android-legacy': { dir: resolve('dist-android'), defaultFile: 'Atomic Frontline-1.0.0.apk', defaultVersion: '1.0.0', ext: '.apk', contentType: 'application/vnd.android.package-archive' },
+  'pc-installer': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline Setup 1.0.0.exe', defaultVersion: '1.0.0', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
+  'pc-portable': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline-1.0.0-Portable.exe', defaultVersion: '1.0.0', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
 };
 
 async function readLocalBuildsMeta() {
@@ -241,7 +242,7 @@ async function resolveOfficialBuildFile(slot) {
       fullPath,
       sizeBytes: info.size,
       updatedAt: info.mtime.toISOString(),
-      version: entry?.version || '1.0.0',
+      version: entry?.version || spec.defaultVersion || '1.0.0',
       contentType: spec.contentType,
       downloadUrl: `/api/builds/download/${encodeURIComponent(slot)}`,
     };

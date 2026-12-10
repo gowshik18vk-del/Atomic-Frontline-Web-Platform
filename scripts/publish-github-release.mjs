@@ -6,25 +6,47 @@ import { resolve } from 'node:path';
 
 const OWNER = 'gowshik18vk-del';
 const REPO = 'Atomic-Frontline';
-const TAG = 'v1.0.0';
+const argTagIdx = process.argv.indexOf('--tag');
+const TAG = argTagIdx !== -1 && process.argv[argTagIdx + 1] ? process.argv[argTagIdx + 1] : 'v1.0.1';
 
-const ASSETS = [
-  {
-    name: 'Atomic-Frontline-1.0.0.apk',
-    path: resolve('dist-android/Atomic Frontline-1.0.0.apk'),
-    contentType: 'application/vnd.android.package-archive',
+const RELEASE_SPECS = {
+  'v1.0.1': {
+    body: 'Atomic Frontline v1.0.1 Mobile HD rendering & Free Fire-style touch controls Android APK.',
+    assets: [
+      {
+        name: 'Atomic-Frontline-1.0.1.apk',
+        path: resolve('dist-android/Atomic Frontline-1.0.1.apk'),
+        contentType: 'application/vnd.android.package-archive',
+      },
+    ],
   },
-  {
-    name: 'Atomic-Frontline-1.0.0-Setup.exe',
-    path: resolve('dist-electron/Atomic Frontline Setup 1.0.0.exe'),
-    contentType: 'application/vnd.microsoft.portable-executable',
+  'v1.0.0': {
+    body: 'Official Atomic Frontline v1.0.0 builds for Android (.apk), Windows 11 Installer (.exe), and Windows 11 Portable (.exe).',
+    assets: [
+      {
+        name: 'Atomic-Frontline-1.0.0.apk',
+        path: resolve('dist-android/Atomic Frontline-1.0.0.apk'),
+        contentType: 'application/vnd.android.package-archive',
+      },
+      {
+        name: 'Atomic-Frontline-1.0.0-Setup.exe',
+        path: resolve('dist-electron/Atomic Frontline Setup 1.0.0.exe'),
+        contentType: 'application/vnd.microsoft.portable-executable',
+      },
+      {
+        name: 'Atomic-Frontline-1.0.0-Portable.exe',
+        path: resolve('dist-electron/Atomic Frontline-1.0.0-Portable.exe'),
+        contentType: 'application/vnd.microsoft.portable-executable',
+      },
+    ],
   },
-  {
-    name: 'Atomic-Frontline-1.0.0-Portable.exe',
-    path: resolve('dist-electron/Atomic Frontline-1.0.0-Portable.exe'),
-    contentType: 'application/vnd.microsoft.portable-executable',
-  },
-];
+};
+
+const SPEC = RELEASE_SPECS[TAG];
+if (!SPEC) {
+  throw new Error(`Unsupported release tag "${TAG}". Expected one of: ${Object.keys(RELEASE_SPECS).join(', ')}`);
+}
+const ASSETS = SPEC.assets;
 
 function getToken() {
   const out = execFileSync('git', ['credential', 'fill'], {
@@ -100,7 +122,7 @@ async function ensureRelease(token) {
       tag_name: TAG,
       target_commitish: 'main',
       name: `Atomic Frontline ${TAG}`,
-      body: 'Official Atomic Frontline builds for Android (.apk), Windows 11 Installer (.exe), and Windows 11 Portable (.exe).',
+      body: SPEC.body,
       draft: false,
       prerelease: false,
     }),

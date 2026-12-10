@@ -75,8 +75,15 @@ export const AIRCRAFT_PROFILES = {
 export class FlightPhysics {
   static FIXED_DT = 1 / 60;
 
-  constructor(profileKey = 'c130') {
+  constructor(profileKey = 'c130', settings = null) {
     this.profile = AIRCRAFT_PROFILES[profileKey] || AIRCRAFT_PROFILES.c130;
+    // Ultra: 120–144 Hz flight integration with faster, smoother control-surface actuators.
+    const hz = Math.min(240, Math.max(60, Number(settings?.physicsHz) || 60));
+    this.fixedDt = 1 / hz;
+    this.maxSteps = Math.max(8, Math.ceil(hz / 7.5));
+    this.highQuality = hz >= 120;
+    this.controlRate = this.highQuality ? 14 : 10;
+    this.rollControlRate = this.highQuality ? 16 : 12;
     this.position = new THREE.Vector3();
     this.velocity = new THREE.Vector3();
     this.orientation = new THREE.Quaternion();
@@ -146,9 +153,9 @@ export class FlightPhysics {
   step(dt, ctrl, wind, groundSampler) {
     const clampedDt = Math.min(Math.max(dt, 0), 0.1);
     this._accum += clampedDt;
-    const h = FlightPhysics.FIXED_DT;
+    const h = this.fixedDt;
     let steps = 0;
-    while (this._accum >= h && steps < 8) {
+    while (this._accum >= h && steps < this.maxSteps) {
       this._substep(h, ctrl, wind, groundSampler);
       this._accum -= h;
       steps++;
@@ -170,9 +177,9 @@ export class FlightPhysics {
     const pitchIn = clamp(ctrl.pitch || 0, -1, 1);
     const rollIn = clamp(ctrl.roll || 0, -1, 1);
     const yawIn = clamp(ctrl.yaw || 0, -1, 1);
-    this.surfaces.elevator += (pitchIn - this.surfaces.elevator) * Math.min(1, dt * 10);
-    this.surfaces.aileron += (rollIn - this.surfaces.aileron) * Math.min(1, dt * 12);
-    this.surfaces.rudder += (yawIn - this.surfaces.rudder) * Math.min(1, dt * 10);
+    this.surfaces.elevator += (pitchIn - this.surfaces.elevator) * Math.min(1, dt * this.controlRate);
+    this.surfaces.aileron += (rollIn - this.surfaces.aileron) * Math.min(1, dt * this.rollControlRate);
+    this.surfaces.rudder += (yawIn - this.surfaces.rudder) * Math.min(1, dt * this.controlRate);
 
     // Body basis vectors
     this._forward.set(0, 0, -1).applyQuaternion(this.orientation).normalize();
@@ -226,8 +233,15 @@ export class FlightPhysics {
     }
     cl = clamp(cl, -1.3, 1.75);
 
-    // Induced + parasitic drag
-    const cdInduced = (cl * cl) / (Math.PI * P.aspectRatio * P.oswaldE);
+    // Induced + parasitic drag. Ultra adds ground effect within one wingspan of the surface:
+    // slightly more lift and less induced drag, which makes low passes and runway flight feel heavier.
+    let groundEffect = 0;
+    if (this.highQuality && groundSampler) {
+      const sample = groundSampler(this.position.x, this.position.z);
+      const agl = Math.max(0, this.position.y - (sample?.height ?? 0));
+      if (agl < 12) groundEffect = clamp(1 - agl / 12, 0, 1) * 0.12;
+    }
+    const cdInduced = ((cl * cl) / (Math.PI * P.aspectRatio * P.oswaldE)) * (1 - groundEffect * 0.5);
     const cd = P.cd0 + cdInduced + this.gearDeploy * 0.028 + this.flapsActual * 0.055 + this.brakes * 0.04 + stallDrag;
 
     // Force accumulation in world space
@@ -251,7 +265,7 @@ export class FlightPhysics {
       // Lift direction: cross(right, vDir) points perpendicular to airflow and wing span
       const liftDir = new THREE.Vector3().crossVectors(vDir, this._right).normalize();
       if (liftDir.dot(this._up) < 0) liftDir.negate();
-      const liftMag = dynP * P.wingArea * cl;
+      const liftMag = dynP * P.wingArea * cl * (1 + groundEffect);
       F.addScaledVector(liftDir, liftMag);
       this.gLoad = clamp((liftMag + (this.grounded ? P.mass * 9.81 : 0)) / (P.mass * 9.81), -3, 6);
 

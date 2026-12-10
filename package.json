@@ -18,6 +18,10 @@
     "app:dev": "npm run build && electron .",
     "app:pack": "npm run build && node scripts/bundle-desktop-server.mjs && electron-builder --win --dir",
     "app:build": "npm run build && node scripts/bundle-desktop-server.mjs && electron-builder --win",
+    "app:pack:ultra": "npm run build && node scripts/bundle-desktop-server.mjs && electron-builder --win --dir --config electron-builder.ultra.yml",
+    "app:build:ultra": "npm run build && node scripts/bundle-desktop-server.mjs && electron-builder --win --config electron-builder.ultra.yml",
+    "ultra:hd": "python scripts/build-ultra-hd-pack.py",
+    "ultra:release": "node scripts/package-ultra-release.mjs",
     "apk:sync": "npm run build && cap sync android",
     "apk:build": "npm run apk:sync && cd android && gradlew.bat assembleRelease"
   },

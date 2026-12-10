@@ -12,22 +12,46 @@ export const G = {
 export const groups = (member, filter) => ((member & 0xffff) << 16) | (filter & 0xffff);
 
 export class Physics {
-  static async create() {
+  static async create(settings = null) {
     await RAPIER.init();
-    return new Physics();
+    return new Physics(settings);
   }
 
-  constructor() {
+  constructor(settings = null) {
     this.R = RAPIER;
+    this.settings = settings;
     this.world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
-    this.world.timestep = 1 / 60;
     this.accum = 0;
+    // Ultra edition: a higher simulation rate and more solver iterations. The standard game keeps
+    // the original 60 Hz / default-solver behaviour because its settings never set these keys.
+    this.setRate(settings?.physicsHz ?? 60, settings?.physicsIterations ?? 4);
     this.colliderData = new Map(); // collider handle -> { material, object }
     this.dynamicLinks = []; // { body, object }
+    this.debrisBodies = []; // { body, collider, object, ttl }
     this.mapColliders = []; // Static map geometry toggled with the selected map.
     this.mapKey = null;
     this._ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
     this._initTrace();
+  }
+
+  /**
+   * Change the simulation rate / solver quality at runtime (Ultra presets).
+   * 60 Hz is the original behaviour; 120–144 Hz gives finer collision response and more stable
+   * stacks at the cost of CPU. The accumulator already handles sub-stepping, so only the timestep
+   * and the per-frame step cap need to change.
+   */
+  setRate(hz = 60, iterations = 4) {
+    const rate = Math.min(240, Math.max(60, Number(hz) || 60));
+    this.world.timestep = 1 / rate;
+    const it = Math.min(16, Math.max(1, Math.round(Number(iterations) || 4)));
+    // Rapier exposes these on the World in 0.21. More solver iterations = more rigid, realistic
+    // contacts; internal PGS iterations add stability at a lower cost than solver iterations.
+    this.world.numSolverIterations = it;
+    this.world.numInternalPgsIterations = Math.max(1, Math.round(it / 2));
+    // At 60 Hz the original cap of 8 sub-steps is 133 ms of catch-up; keep at least that much
+    // wall-clock coverage at higher rates instead of shrinking the catch-up window.
+    this._maxSteps = Math.max(8, Math.ceil(rate / 7.5));
+    return rate;
   }
 
   // ---------------------------------------------------------------- hang forensics
@@ -172,7 +196,7 @@ export class Physics {
     if (rec && this._ck) {
       // Exact replay log: the only world mutation between steps is the player collider's pose/height.
       let a = this.accum, n = 0;
-      const maxN = this.nSimBodies === 0 ? 1 : 8;
+      const maxN = this.nSimBodies === 0 ? 1 : this._maxSteps;
       while (a >= this.world.timestep && n < maxN) { a -= this.world.timestep; n++; }
       if (n > 0) {
         const e = tr.pc ? [...tr.pc, n] : [null, null, null, null, n];
@@ -181,7 +205,7 @@ export class Physics {
       }
     }
     let steps = 0;
-    const maxSteps = this.nSimBodies === 0 ? 1 : 8;
+    const maxSteps = this.nSimBodies === 0 ? 1 : this._maxSteps;
     while (this.accum >= this.world.timestep && steps < maxSteps) {
       tr.steps = steps + 1; // written before the call: a hang shows which sub-step never returned
       this.world.step();
@@ -207,6 +231,68 @@ export class Physics {
       l.object.position.set(p.x, p.y, p.z);
       l.object.quaternion.set(q.x, q.y, q.z, q.w);
     }
+    if (this.debrisBodies.length) {
+      for (let i = this.debrisBodies.length - 1; i >= 0; i--) {
+        const d = this.debrisBodies[i];
+        d.ttl -= dt;
+        if (d.ttl <= 0) {
+          if (d.object?.parent) d.object.parent.remove(d.object);
+          if (d.collider) this.world.removeCollider(d.collider, false);
+          if (d.body) this.world.removeRigidBody(d.body);
+          this.debrisBodies.splice(i, 1);
+          continue;
+        }
+        const p = d.body.translation();
+        const q = d.body.rotation();
+        d.object?.position.set(p.x, p.y, p.z);
+        d.object?.quaternion.set(q.x, q.y, q.z, q.w);
+      }
+    }
+  }
+
+  /** Spawn a dynamic Rapier rigid-body debris chunk with linear + angular impulse and auto-cleanup. */
+  spawnDebrisBox(pos, half = { x: 0.12, y: 0.12, z: 0.12 }, vel = { x: 0, y: 4, z: 0 }, object = null, ttl = 5) {
+    if (this.debrisBodies.length >= 48) {
+      const oldest = this.debrisBodies.shift();
+      if (oldest.object?.parent) oldest.object.parent.remove(oldest.object);
+      if (oldest.collider) this.world.removeCollider(oldest.collider, false);
+      if (oldest.body) this.world.removeRigidBody(oldest.body);
+    }
+    const body = this.world.createRigidBody(
+      this.R.RigidBodyDesc.dynamic()
+        .setTranslation(pos.x, pos.y, pos.z)
+        .setLinvel(vel.x, vel.y, vel.z)
+        .setAngvel({ x: (Math.random() - 0.5) * 10, y: (Math.random() - 0.5) * 10, z: (Math.random() - 0.5) * 10 })
+        .setLinearDamping(0.15)
+        .setAngularDamping(0.25),
+    );
+    const collider = this.world.createCollider(
+      this.R.ColliderDesc.cuboid(half.x, half.y, half.z)
+        .setRestitution(0.35)
+        .setFriction(0.75)
+        .setCollisionGroups(groups(G.DEBRIS, G.WORLD | G.DEBRIS)),
+      body,
+    );
+    this.debrisBodies.push({ body, collider, object, ttl });
+    return body;
+  }
+
+  /** Apply radial physics impulse to all dynamic Rapier bodies within radius. */
+  applyExplosionImpulse(center, radius = 8, strength = 18) {
+    const r2 = radius * radius;
+    const apply = (body) => {
+      if (!body || body.isFixed()) return;
+      const p = body.translation();
+      const dx = p.x - center.x, dy = p.y - center.y + 0.35, dz = p.z - center.z;
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > r2 || d2 < 1e-5) return;
+      const d = Math.sqrt(d2);
+      const falloff = 1 - d / radius;
+      const mag = strength * falloff;
+      body.applyImpulse({ x: (dx / d) * mag, y: (dy / d) * mag + mag * 0.35, z: (dz / d) * mag }, true);
+    };
+    for (const l of this.dynamicLinks) apply(l.body);
+    for (const d of this.debrisBodies) apply(d.body);
   }
 
   tag(collider, data) {

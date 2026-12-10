@@ -13,9 +13,11 @@ import { HudLayoutService } from './services/hudLayoutService.js';
 import { detectDevice, isTouchPrimary } from './core/Device.js';
 import { auth, firebaseApp, firebaseConfigured, prepareAuth, watchAuth } from './auth/firebase.js';
 import { getFunctions, httpsCallable } from 'firebase/functions';
+import { applyEditionDefaults, IS_ULTRA } from './config/edition.js';
 import pkg from '../package.json';
 
-const settings = loadSettings();
+const settings = applyEditionDefaults(loadSettings());
+if (IS_ULTRA) document.documentElement.classList.add('is-ultra');
 
 async function tryLockLandscape() {
   try {
@@ -209,6 +211,11 @@ async function verifyBrowserPlayAuth() {
 // Enforce browser authentication BEFORE initializing device modal or game engine
 verifyBrowserPlayAuth().then((allowed) => {
   if (!allowed) return;
+  // The Ultra desktop EXE is a PC product: skip the platform picker and boot the desktop profile.
+  if (IS_ULTRA && isNativeGameShell()) {
+    bootGame('pc');
+    return;
+  }
   showDeviceSelection().then((userChoice) => {
     bootGame(userChoice);
   });
@@ -327,8 +334,8 @@ async function bootGame(userChoice) {
   }
 
   // Build identity from the actual package manifest.
-  if (versionEl) versionEl.textContent = `VER ${pkg.version}`;
-  if (buildEl) buildEl.textContent = pkg.version;
+  if (versionEl) versionEl.textContent = IS_ULTRA ? 'ULTRA 1.0.0' : `VER ${pkg.version}`;
+  if (buildEl) buildEl.textContent = IS_ULTRA ? '1.0.0-ultra' : pkg.version;
 
   // Cinematic key art: fade in when decoded; fall back to the dark grade if absent.
   if (cineImg && loading) {

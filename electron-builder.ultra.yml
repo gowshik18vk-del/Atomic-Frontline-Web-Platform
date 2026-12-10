@@ -1,0 +1,58 @@
+# Atomic Frontline Ultra — separate desktop target.
+# Build with: npm run app:build:ultra
+appId: com.atomicfrontline.ultra
+productName: Atomic Frontline Ultra
+copyright: Copyright © 2026 Atomic Frontline
+
+directories:
+  buildResources: build
+  output: dist-electron-ultra
+
+# Use a clean local Electron runtime (the node_modules copy can be locked by the OS).
+electronDist: electron-dist-clean
+
+asar: true
+asarUnpack:
+  - electron/server-bundle.mjs
+  - dist/assets/*.mp4
+  - dist/assets/*.webm
+
+extraResources:
+  - from: ultra-assets
+    to: ultra-assets
+
+files:
+  - dist/**/*
+  - electron/**/*
+  - build/icon.*
+  - package.json
+  - "!node_modules/**/*"
+
+extraMetadata:
+  main: electron/main-ultra.cjs
+  version: 1.0.0
+
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+
+nsis:
+  oneClick: true
+  perMachine: false
+  allowElevation: false
+  runAfterFinish: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Atomic Frontline Ultra
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  artifactName: Atomic Frontline Ultra Setup 1.0.0.exe
+
+portable:
+  artifactName: Atomic Frontline Ultra-1.0.0-Portable.exe

@@ -3,6 +3,7 @@ import { AlertCircle, CheckCircle2, Download, Lock, Play } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { BuildArtifact, BuildsState, DownloadProgressState, ReleaseRecord } from '../types';
 import { formatBytes } from '../services/siteService';
+import { UltraEditionCard } from '../components/UltraEditionCard';
 
 interface DownloadPageProps {
   builds: BuildsState;
@@ -150,8 +151,11 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
         </div>
       )}
 
+      {/* PAID PC EDITION — separate Ultra build, gated by a server-verified license. */}
+      <UltraEditionCard user={user} onOpenAuth={onOpenAuth} />
+
       {/* WINDOWS PC (.EXE) */}
-      <section className="grid lg:grid-cols-12 gap-10 border-t border-[#F3F3F3]/10 pt-12">
+      <section className="grid lg:grid-cols-12 gap-10 border-t border-[#F3F3F3]/10 pt-12 mt-16">
         <div className="lg:col-span-4 space-y-4">
           <h2 className="font-display font-bold uppercase leading-[0.88] text-5xl sm:text-6xl">
             WINDOWS PC

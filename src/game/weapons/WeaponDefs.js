@@ -176,6 +176,51 @@ export const WEAPONS = {
     attachments: ['irons', 'reddot', 'suppressor', 'compensator', 'extmag', 'laser'],
     defaults: { optic: 'irons' },
   },
+  deagle: {
+    name: 'DE-50 Apex', cls: 'Heavy Pistol', slot: 'secondary', model: 'p226', pose: 'p226',
+    modes: ['semi'], rpm: 210, damage: [56, 38], range: [22, 50], headMult: 2.0,
+    mag: 7, reserve: 49, tacReload: 1.65, emptyReload: 2.1, ads: 0.2, sprintToFire: 0.13, equip: 0.42,
+    hipSpread: 2.1, adsSpread: 0.08, spreadPerShot: 1.35, spreadMax: 4.5, spreadRecovery: 5.5,
+    rc: { up: 2.7, first: 1.15, tail: 1.15, h: 0.22, wa: 0.14, wp: 4, ph: 0.4, jit: 0.35, vj: 0.2, recS: 0.86, recL: 0.42 }, kick: 2.5, mobility: 1.01,
+    velocity: 470, penetration: 3.0, closedBolt: true, pistol: true, sample: 'deserteagle',
+    sound: { punch: 105, crack: 1200, body: 1.65, tail: 0.42 },
+    attachments: ['irons', 'reddot', 'holo', 'compensator', 'brake', 'extmag', 'laser'],
+    defaults: { optic: 'irons', muzzle: 'compensator' },
+  },
+  vector: {
+    name: 'VX-45 Vector', cls: 'SMG', slot: 'primary', model: 'mp5a5', pose: 'mp5a5',
+    modes: ['auto', 'burst', 'semi'], burst: 2, burstRpm: 1200, burstDelay: 0.14, rpm: 1100, damage: [23, 15], range: [14, 34], headMult: 1.5,
+    mag: 33, reserve: 264, tacReload: 1.85, emptyReload: 2.35, ads: 0.18, sprintToFire: 0.11, equip: 0.38,
+    hipSpread: 1.75, adsSpread: 0.06, spreadPerShot: 0.2, spreadMax: 3.2, spreadRecovery: 8.8,
+    rc: { up: 0.15, first: 1.05, tail: 0.72, h: 0.04, wa: 0.06, wp: 12, ph: 0.4, jit: 0.08, vj: 0.08, recS: 0.94, recL: 0.5 }, kick: 0.32, mobility: 1.01, adsMove: 0.68,
+    velocity: 380, penetration: 1.4, closedBolt: true, sample: 'mp5a5', samplePitch: 1.08,
+    sound: { punch: 185, crack: 2100, body: 0.8, tail: 0.2 },
+    attachments: ['irons', 'reddot', 'holo', 'suppressor', 'compensator', 'flashhider', 'shortbarrel', 'longbarrel', 'vgrip', 'agrip', 'extmag', 'fastmag', 'laser'],
+    defaults: { optic: 'reddot', muzzle: 'compensator', underbarrel: 'agrip', magazine: 'extmag' },
+  },
+  spas12: {
+    name: 'SP-12 Combat', cls: 'Shotgun', slot: 'primary', model: 'shotgun', pose: 'shotgun',
+    modes: ['semi', 'pump'], rpm: 185, damage: [16, 5.5], range: [7, 22], headMult: 1.4, pellets: 10, pelletSpread: 4.6,
+    mag: 8, reserve: 48, shellReload: 0.52, rackTime: 0.44, ads: 0.25, sprintToFire: 0.15, equip: 0.55,
+    hipSpread: 1.1, adsSpread: 0.55, spreadPerShot: 0.45, spreadMax: 2.4, spreadRecovery: 7,
+    rc: { up: 3.8, first: 1.1, tail: 1.05, h: 0.38, wa: 0, wp: 1, ph: 0, jit: 0.55, vj: 0.14, recS: 0.88, recL: 0.85 }, kick: 3.0, mobility: 0.94,
+    velocity: 420, penetration: 1.2, closedBolt: false, tube: true, sample: 'shotgun', samplePitch: 0.94,
+    sound: { punch: 72, crack: 780, body: 2.1, tail: 0.58 },
+    attachments: ['irons', 'reddot', 'holo', 'suppressor', 'brake', 'laser'],
+    defaults: { optic: 'reddot', muzzle: 'brake' },
+  },
+  barrett: {
+    name: 'M82-X Anti-Materiel', cls: 'Sniper Rifle', slot: 'primary', model: 'awm', pose: 'awm',
+    modes: ['semi'], rpm: 110, damage: [155, 125], range: [90, 220], headMult: 2.8, legMult: 0.75,
+    mag: 10, reserve: 40, tacReload: 3.1, emptyReload: 3.9, ads: 0.52, sprintToFire: 0.4, equip: 0.8,
+    hipSpread: 7, adsSpread: 0.0, spreadPerShot: 1.2, spreadMax: 4, spreadRecovery: 5,
+    rc: { up: 5.2, first: 1.1, tail: 1.0, h: 0.32, wa: 0, wp: 1, ph: 0, jit: 0.35, vj: 0.14, recS: 0.9, recL: 0.88 }, kick: 5.2, mobility: 0.82, adsMove: 0.35,
+    velocity: 1050, penetration: 6.5, closedBolt: true, sample: 'awm', samplePitch: 0.78,
+    sound: { punch: 55, crack: 720, body: 2.8, tail: 0.95 },
+    attachments: ['sniper', 'acog', 'suppressor', 'brake', 'bipod', 'extmag'],
+    defaults: { optic: 'sniper', muzzle: 'brake', underbarrel: 'bipod' }, fixedOptic: 'sniper',
+    sway: 0.65,
+  },
   knife: {
     name: 'Combat Knife', cls: 'Melee', slot: 'melee', model: 'knife', pose: 'p226',
     modes: ['melee'], rpm: 120, damage: [55, 55], range: [2.2, 2.2], headMult: 1.5, pellets: 1,
@@ -188,8 +233,8 @@ export const WEAPONS = {
   },
 };
 
-export const PRIMARY_LIST = ['m4', 'mcx', 'ak', 'scar', 'mp5', 'vss', 'rpk', 'm870', 'm24', 'awm'];
-export const SECONDARY_LIST = ['p226', 'm1911'];
+export const PRIMARY_LIST = ['m4', 'mcx', 'ak', 'scar', 'mp5', 'vector', 'vss', 'rpk', 'm870', 'spas12', 'm24', 'awm', 'barrett'];
+export const SECONDARY_LIST = ['p226', 'm1911', 'deagle'];
 
 /** Compute final stats for a weapon + attachment selection. */
 export function computeStats(id, loadout) {

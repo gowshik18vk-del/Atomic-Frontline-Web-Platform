@@ -61,6 +61,11 @@ export class TacticalVehicle {
     this.game = game;
     this.scene = game.renderer.scene;
     this.variant = variant;
+    // Ultra: 120–144 Hz vehicle integration with load-sensitive tire grip. Standard stays 60 Hz.
+    const hz = Math.min(240, Math.max(60, Number(game?.settings?.physicsHz) || 60));
+    this.fixedDt = 1 / hz;
+    this.maxSteps = Math.max(8, Math.ceil(hz / 7.5));
+    this.highQuality = hz >= 120;
 
     const isBuggy = variant === 'buggy';
     this.mass = isBuggy ? 1180 : 1780;
@@ -298,8 +303,9 @@ export class TacticalVehicle {
 
   _buildWheelAssembly(matTire, matChrome, matFrame, diameter) {
     const grp = new THREE.Group();
-    const tyre = buildNormalizedProp(this.game.level?.props?.tyre, diameter, 'wheel');
-    const rim = buildNormalizedProp(this.game.level?.props?.wheelRim, diameter * 0.64, 'wheel', matChrome);
+    const propTris = this.highQuality ? 900 : 420;
+    const tyre = buildNormalizedProp(this.game.level?.props?.tyre, diameter, 'wheel', null, propTris);
+    const rim = buildNormalizedProp(this.game.level?.props?.wheelRim, diameter * 0.64, 'wheel', matChrome, propTris);
     if (tyre) {
       grp.add(tyre);
       if (rim) grp.add(rim);
@@ -353,7 +359,7 @@ export class TacticalVehicle {
     const clampedDt = Math.min(Math.max(dt, 0), 0.1);
     this._accum += clampedDt;
     this._hitCooldown = Math.max(0, this._hitCooldown - clampedDt);
-    const h = TacticalVehicle.FIXED_DT;
+    const h = this.fixedDt;
     let steps = 0;
 
     let throttle = 0, steer = 0, brake = false, turbo = false;
@@ -373,7 +379,7 @@ export class TacticalVehicle {
     this.braking = brake || throttle < -0.1;
     this.turbo = turbo;
 
-    while (this._accum >= h && steps < 8) {
+    while (this._accum >= h && steps < this.maxSteps) {
       this._substep(h, throttle, steer, brake, turbo);
       this._accum -= h;
       steps++;
@@ -429,7 +435,7 @@ export class TacticalVehicle {
     // Speed-sensitive Ackermann steering (sharp low-speed turns, stable high-speed lines)
     const maxSteer = clamp(0.52 / (1 + Math.abs(this.speed) * 0.032), 0.16, 0.52);
     const targetSteer = steerInput * maxSteer;
-    this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, dt * 9.5);
+    this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, dt * (this.highQuality ? 11.5 : 9.5));
 
     const fwd = _v1.set(0, 0, -1).applyQuaternion(this.orientation).normalize();
     const up = _v2.set(0, 1, 0).applyQuaternion(this.orientation).normalize();
@@ -487,8 +493,9 @@ export class TacticalVehicle {
         w.spin += (vLong / this.wheelRadius) * dt;
 
         let fLong = 0;
+        const gripScale = this.highQuality ? 1.08 : 1.0;
         if (brake) {
-          fLong = clamp(-vLong * (w.front ? 1400 : 2400), -fn * 0.95, fn * 0.95);
+          fLong = clamp(-vLong * (w.front ? 1400 : 2400) * gripScale, -fn * 0.95, fn * 0.95);
         } else if (Math.abs(throttle) > 0.05) {
           const maxSpd = throttle > 0 ? this.maxSpeedFwd * (turbo ? 1.24 : 1.0) : 13;
           const fade = clamp(1 - Math.abs(vLong) / maxSpd, 0, 1);
@@ -498,8 +505,8 @@ export class TacticalVehicle {
         }
 
         // Handbrake releases rear lateral bite for responsive drift; normal driving keeps strong cornering grip
-        const latGrip = brake && !w.front ? 520 : 3200;
-        const maxLatF = brake && !w.front ? fn * 0.42 : fn * 1.22;
+        const latGrip = (brake && !w.front ? 520 : 3200) * gripScale;
+        const maxLatF = (brake && !w.front ? fn * 0.42 : fn * 1.22) * gripScale;
         const fLat = clamp(-vLat * latGrip, -maxLatF, maxLatF);
         const fWheel = up.clone().multiplyScalar(fn)
           .addScaledVector(wFwd, fLong)

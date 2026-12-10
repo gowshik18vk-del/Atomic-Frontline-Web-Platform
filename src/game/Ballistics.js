@@ -7,6 +7,8 @@ import { fxFor } from '../config/WeaponFx.js';
 const PEN_COST = { wood: 10, plaster: 8, metal: 30, glass: 2, concrete: Infinity, dirt: Infinity, brick: Infinity, foliage: 0.5, fabric: 2 };
 const _dir = new THREE.Vector3();
 const _end = new THREE.Vector3();
+const _refl = new THREE.Vector3();
+const WIND_X = 1.4, WIND_Z = -0.9; // subtle environmental crosswind (m/s)
 
 /**
  * Projectile bullets with gravity drop + travel time. Each frame the segment travelled is
@@ -55,7 +57,9 @@ export class Ballistics {
     if (b.life > 2 || b.travelled > 700) return false;
     const start = b.pos.clone();
     b.vel.y -= 9.81 * dt;
-    b.vel.multiplyScalar(Math.max(0.85, 1 - 0.11 * dt)); // aerodynamic supersonic drag
+    b.vel.x += (WIND_X - b.vel.x * 0.11) * dt;
+    b.vel.z += (WIND_Z - b.vel.z * 0.11) * dt;
+    b.vel.y *= Math.max(0.85, 1 - 0.11 * dt); // aerodynamic supersonic drag
     const step = b.vel.clone().multiplyScalar(dt);
     let remaining = step.length();
     const dir = step.divideScalar(remaining);
@@ -76,6 +80,23 @@ export class Ballistics {
       b.travelled += worldHit.distance;
       const surface = worldHit.data.surface || 'concrete';
       this.game.onBulletImpact(worldHit.point, worldHit.normal, surface, dir, b);
+      // Angled ricochet off hard surfaces (metal / concrete) at shallow grazing angles (< ~20 deg).
+      const incidence = Math.abs(dir.dot(worldHit.normal));
+      const canRicochet = (surface === 'metal' || surface === 'concrete') && incidence < 0.34
+        && (b.ricochets || 0) < 2 && b.vel.lengthSq() > 140 * 140 && !b.pellet;
+      if (canRicochet) {
+        b.ricochets = (b.ricochets || 0) + 1;
+        const energyKeep = surface === 'metal' ? 0.68 : 0.52;
+        _refl.copy(dir).reflect(worldHit.normal).normalize();
+        const speed = b.vel.length() * energyKeep;
+        b.vel.copy(_refl).multiplyScalar(speed);
+        b.dmgMul *= 0.6;
+        this.game.effects?.ricochet?.(worldHit.point, worldHit.normal);
+        remaining = Math.max(0, remaining - worldHit.distance) * energyKeep;
+        dir.copy(_refl);
+        origin = worldHit.point.clone().addScaledVector(worldHit.normal, 0.02);
+        continue;
+      }
       // Penetration.
       const cost = PEN_COST[surface] ?? Infinity;
       if (!isFinite(cost) || b.pellet) { b.dead = true; this._finishTracer(b, worldHit.point); return false; }

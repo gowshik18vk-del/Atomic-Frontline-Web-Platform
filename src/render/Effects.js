@@ -613,6 +613,16 @@ export class Effects {
     this.applySettings();
   }
 
+  /** Spark shower + tracer flash when a round ricochets off angled metal or concrete. */
+  ricochet(pos, normal) {
+    if (!this.on('fxImpacts') || !this.q.sparks) return;
+    const n = Math.max(4, Math.round(9 * this.particleScale * this.intensity));
+    this.sparks.emitBurst(pos, normal, n, {
+      speed: [5, 13], spread: 0.45, size: [0.028, 0.055], sizeEnd: 0.005, life: [0.14, 0.35],
+      color: [1.5, 0.9, 0.45], grav: 12, drag: 1.4, collide: true,
+    });
+  }
+
   /** Re-read the Visual Effects quality + toggles (live, no shader rebuild). */
   applySettings() {
     const s = this.game.settings || {};
@@ -629,6 +639,7 @@ export class Effects {
     this.decals?.scorch.setMax(Math.round(n * 0.05));
     this.decals?.blood.setMax(0);
     this.shells?.setMax(q.casings);
+    if (this.shells?.mesh) this.shells.mesh.castShadow = (s.quality ?? 2) >= 3;
     for (let i = this.activeLights; i < this.lights.length; i++) this.lights[i].light.intensity = 0;
   }
 

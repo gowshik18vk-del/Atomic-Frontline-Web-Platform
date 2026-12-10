@@ -11,6 +11,8 @@ import { HudLayoutService } from '../services/hudLayoutService.js';
 import { LOBBY_CONFIG, WEEKLY_EVENT, isBattleRoyaleMap } from '../config/lobby.js';
 import { ICONS } from './Icons.js';
 import { detectDevice, getSavedDeviceChoice } from '../core/Device.js';
+import { IS_ULTRA, ULTRA_PRESETS, ULTRA_PRICE, applyUltraPreset } from '../config/edition.js';
+import { hasUltraLicense, openUltraStoreModal } from './UltraStore.js';
 
 const isNativeGameShell = () => !!(
   window.atomicDesktop?.isDesktop ||
@@ -34,6 +36,7 @@ export const DEFAULT_SETTINGS = {
   fxQuality: 2, fxQualityAuto: true, fxIntensity: 1, fxTracers: true, fxMuzzle: true, fxCasings: true, fxShake: true,
   fxTeamColors: false, fxNearMiss: true,
   qualityAuto: true,
+  physicsHz: 60, physicsIterations: 4, ultraPreset: null, ultraHdTier: 0,
   upscaling: 'off', upscalingAuto: true, sharpness: 0.8, adaptiveQuality: true, adaptiveLevel: 0,
   loadout: { primary: 'm4', secondary: 'p226', attachments: {} },
   career: { xp: 0, matches: 0, wins: 0, kills: 0, deaths: 0, score: 0, gold: 25000 },
@@ -69,6 +72,10 @@ export function loadSettings() {
       if (!WEAPONS[merged.loadout.secondary]) merged.loadout.secondary = 'p226';
       if (merged.cursorMode !== 'toggle') merged.cursorMode = 'hold';
       if (!CURSOR_KEYS.some((k) => k.code === merged.cursorKey)) merged.cursorKey = 'AltLeft';
+      if (!['cinematic', 'performance', 'realism'].includes(merged.ultraPreset)) merged.ultraPreset = null;
+      merged.physicsHz = Math.min(240, Math.max(60, Number(merged.physicsHz) || 60));
+      merged.physicsIterations = Math.min(16, Math.max(1, Number(merged.physicsIterations) || 4));
+      merged.ultraHdTier = Math.min(2, Math.max(0, Number(merged.ultraHdTier) || 0));
       merged.cursorSensitivity = Math.min(3, Math.max(0.25, Number(merged.cursorSensitivity) || 1));
       merged.cursorSize = Math.min(2, Math.max(0.5, Number(merged.cursorSize) || 1));
       return merged;
@@ -593,6 +600,8 @@ export class Menu {
       window.atomicDesktop?.toggleFullscreen?.();
     } else if (act === 'quit-desktop') {
       window.atomicDesktop?.quitApp?.();
+    } else if (act === 'ultra-store') {
+      openUltraStoreModal(() => this.renderPage(), this.authUser?.uid || g.multiplayer?.playerUid || 'guest');
     } else if (act === 'gunsmith' && g.started) { return;
     } else if (['settings', 'controls', 'gunsmith', 'credits', 'home', 'social', 'events', 'pass', 'lucky-royale'].includes(act)) {
       if (act === 'lucky-royale') {
@@ -892,6 +901,8 @@ export class Menu {
             </div>
           </div>
         </div>
+
+        <div class="ff-ultra-badge" data-act="ultra-store" role="button" tabindex="0" style="cursor:pointer;" title="Atomic Frontline Ultra — ₹${ULTRA_PRICE.inr} / USD"><b>${hasUltraLicense() ? 'ULTRA ✓' : 'ULTRA PACK'}</b><span>₹${ULTRA_PRICE.inr} / $${ULTRA_PRICE.usd}+</span></div>
 
         <div class="ff-currencies">
           <div class="ff-curr-item ff-gold" title="Combat Gold">
@@ -2020,6 +2031,7 @@ export class Menu {
         ${c('Audio & Foley', 'The Free Firearm Sound Library & Kenney — CC0')}
         ${c('Upscaling & Graphics', 'AMD FidelityFX FSR 1 (EASU/RCAS) — MIT')}
         ${c('Fonts', 'Rajdhani, Barlow Condensed — SIL OFL')}
+        ${IS_ULTRA ? c('Edition', `Atomic Frontline Ultra — ₹${ULTRA_PRICE.inr} / $${ULTRA_PRICE.usd}`) : ''}
       </div></div>
     </div>`;
   }
@@ -2050,6 +2062,12 @@ export class Menu {
         ${range('fov', 'Field of view', 70, 120, 1)}${range('viewmodelFov', 'Viewmodel FOV', 40, 70, 1)}
         ${sel('quality', 'Quality', [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']])}
         ${sel('fxQuality', 'Visual effects', [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']])}
+        ${IS_ULTRA ? sel('ultraPreset', 'Ultra preset', Object.entries(ULTRA_PRESETS).map(([k, p]) => [k, p.label])) : ''}
+        ${IS_ULTRA ? `<label>Edition</label><span class="val">ULTRA · ₹${ULTRA_PRICE.inr} / $${ULTRA_PRICE.usd}</span><span></span>` : ''}
+        ${IS_ULTRA ? sel('physicsHz', 'Physics rate', [[60, '60 Hz'], [120, '120 Hz'], [144, '144 Hz']]) : ''}
+        ${IS_ULTRA ? sel('physicsIterations', 'Solver iterations', [[4, '4'], [8, '8'], [12, '12']]) : ''}
+        ${IS_ULTRA ? sel('ultraHdTier', 'Texture pack', [[0, 'Standard'], [1, '4K HD'], [2, '8K Cinematic']]) : ''}
+        ${IS_ULTRA ? `<label>HD pack</label><span class="val">Applies on restart</span><span></span>` : ''}
         ${range('fxIntensity', 'Effects intensity', 0, 1.5, 0.05, (v) => Math.round(v * 100) + '%')}
         ${check('fxTracers', 'Bullet tracers')}${check('fxMuzzle', 'Muzzle flash')}${check('fxCasings', 'Shell casings')}
         ${check('fxShake', 'Screen shake')}${check('fxTeamColors', 'Team-coloured tracers')}${check('fxNearMiss', 'Near-miss indicator')}
@@ -2659,7 +2677,28 @@ export class Menu {
         saveSettings(s);
         return;
       }
-      s[key] = (key === 'quality' || key === 'fxQuality') ? parseInt(el.dataset.v, 10) : el.dataset.v;
+      s[key] = (key === 'quality' || key === 'fxQuality' || key === 'physicsHz' || key === 'physicsIterations' || key === 'ultraHdTier')
+        ? parseInt(el.dataset.v, 10)
+        : el.dataset.v;
+      if (key === 'ultraPreset') {
+        applyUltraPreset(s, s.ultraPreset);
+        g.renderer?.applySettings();
+        g.effects?.applySettings();
+        g.physics?.setRate(s.physicsHz, s.physicsIterations);
+        g.audio.ui('click');
+        saveSettings(s);
+        this.persistSettingsToCloud();
+        this.renderPage();
+        return;
+      }
+      if (key === 'physicsHz' || key === 'physicsIterations') {
+        g.physics?.setRate(s.physicsHz, s.physicsIterations);
+        el.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === el));
+        g.audio.ui('click');
+        saveSettings(s);
+        this.persistSettingsToCloud();
+        return;
+      }
       if (key === 'quality') {
         s.qualityAuto = false; s.adaptiveLevel = 0;
         const mobileUpscales = ['quality', 'off', 'off', 'off'];

@@ -173,9 +173,9 @@ export const QUALITY_PRESETS = [
     viewDist: 2800, terrainLodScale: 1.35, foliageDensity: 1.0, waterQuality: 2, cloudQuality: 2,
   },
   {
-    name: 'Ultra', ao: 'High', aoHalf: false, godRays: 48, bloom: true, bloomLevels: 7, lens: true, shadow: 4096, pcfLite: false,
-    probe: 2, vmShadow: 1024, lights: 8, unify: 'full', pip: 768, pipEvery: 1, smaa: true, particles: true, fog: true,
-    viewDist: 3400, terrainLodScale: 1.6, foliageDensity: 1.25, waterQuality: 2, cloudQuality: 2,
+    name: 'Ultra', ao: 'High', aoHalf: false, godRays: 64, bloom: true, bloomLevels: 7, lens: true, shadow: 4096, pcfLite: false,
+    probe: 1, vmShadow: 2048, lights: 12, unify: 'full', pip: 1024, pipEvery: 1, smaa: true, particles: true, fog: true,
+    viewDist: 3800, terrainLodScale: 1.8, foliageDensity: 1.4, waterQuality: 2, cloudQuality: 2,
   },
 ];
 /** Pixel-ratio cap per quality. With FSR on it caps the *internal* ratio (the expensive part); the output is native. */
@@ -302,7 +302,7 @@ export class Renderer {
     this.noise = new NoiseEffect({ blendFunction: BlendFunction.OVERLAY, premultiply: false });
     this.noise.blendMode.opacity.value = 0.02;
     this.gradePass = new EffectPass(this.camera, this.toneMap, this.grade, this.vignette, this.chroma, this.noise);
-    this.smaa = new SMAAEffect({ preset: SMAAPreset.MEDIUM });
+    this.smaa = new SMAAEffect({ preset: SMAAPreset.ULTRA });
     this.aaPass = new EffectPass(this.camera, this.smaa);
     this.sharpen = new SharpenEffect(0.55);
     this.sharpenPass = new EffectPass(this.camera, this.sharpen);
@@ -543,7 +543,7 @@ export class Renderer {
     // produces huge blurry pixels. Cap output at 1.45x-2.0x depending on quality so phones render crisp
     // ~720p-1080p frames without paying full 3x Retina fillrate.
     const mobileCap = MOBILE_PR_CAP[q];
-    const desktopCap = (q <= 1 || (this.gpuInfo?.integrated && s.qualityAuto !== false)) ? 1.0 : (q === 2 ? 1.25 : 1.5);
+    const desktopCap = (q <= 1 || (this.gpuInfo?.integrated && s.qualityAuto !== false)) ? 1.0 : (q === 2 ? 1.5 : 2.0);
     const maxAllowedPR = isMobile ? mobileCap : desktopCap;
     const outPR = Math.min(dpr, maxAllowedPR) * (s.renderScale ?? 1);
     const r = this.renderer;

@@ -45,7 +45,7 @@ import { SpawnManager } from './SpawnManager.js';
 import { ZoneCircle } from './ZoneCircle.js';
 import { isBattleRoyaleMap } from '../config/lobby.js';
 
-const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun'];
+const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun', 'deserteagle'];
 // Grenades are short-lived and visually identical: share the sphere/material so throwing one never creates GPU
 // resources that outlive the mesh (the old per-throw material + geometry were never disposed).
 const GRENADE_GEO = new THREE.SphereGeometry(0.05, 12, 8);
@@ -98,7 +98,7 @@ export class Game {
     this.input = new Input(this.canvas);
     this.audio = new Audio();
     onProgress?.(0.08, 'INITIALIZING GAME ENGINE', 'Compiling Rapier physics WASM & collision solvers...');
-    this.physics = await Physics.create();
+    this.physics = await Physics.create(this.settings);
     this.perf.mark('physics');
     onProgress?.(0.15, 'INITIALIZING GAME ENGINE', 'Core engine & audio DSP initialized.');
 
@@ -995,6 +995,26 @@ export class Game {
   explode(pos, owner) {
     this.effects.explosion(pos);
     this.audio.explosion(pos);
+    if (this.physics?.spawnDebrisBox && this.renderer?.scene) {
+      for (let i = 0; i < 5; i++) {
+        const angle = (i / 5) * Math.PI * 2 + Math.random() * 0.6;
+        const speed = 4 + Math.random() * 7;
+        const mesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.16, 0.12, 0.18),
+          new THREE.MeshStandardMaterial({ color: 0x3b3834, roughness: 0.85, metalness: 0.2 }),
+        );
+        mesh.castShadow = true;
+        this.renderer.scene.add(mesh);
+        this.physics.spawnDebrisBox(
+          { x: pos.x + Math.cos(angle) * 0.25, y: pos.y + 0.35, z: pos.z + Math.sin(angle) * 0.25 },
+          { x: 0.08, y: 0.06, z: 0.09 },
+          { x: Math.cos(angle) * speed, y: 4.5 + Math.random() * 5.5, z: Math.sin(angle) * speed },
+          mesh,
+          4.5,
+        );
+      }
+      this.physics.applyExplosionImpulse(pos, 10, 22);
+    }
     const pd = pos.distanceTo(this.player.position);
     const near = clamp(1 - pd / 25, 0, 1);
     this.fpcam.addTrauma(near * 0.9);

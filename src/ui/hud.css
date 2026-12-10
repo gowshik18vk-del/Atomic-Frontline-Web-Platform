@@ -3747,6 +3747,27 @@ kbd { display: inline-block; min-width: 20px; padding: 0 5px; margin-right: 6px;
   gap: 16px;
 }
 
+/* Ultra edition badge (only rendered by the Ultra build) */
+.ff-ultra-badge {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 6px 12px;
+  border: 1px solid rgba(214, 163, 74, 0.7);
+  background: linear-gradient(180deg, rgba(214, 163, 74, 0.18), rgba(8, 11, 14, 0.9));
+  color: #f3d08a;
+  font-family: 'Rajdhani', 'Barlow Condensed', sans-serif;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  box-shadow: 0 0 18px rgba(214, 163, 74, 0.18);
+  pointer-events: none;
+}
+.ff-ultra-badge b { font-size: 13px; font-weight: 800; color: #fff; }
+.ff-ultra-badge span { font-size: 9px; font-weight: 700; color: #d6a34a; }
+
 /* Operator Profile Card */
 .ff-profile-card {
   display: flex;

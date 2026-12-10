@@ -5,6 +5,14 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 
 const BASE = './assets/';
 
+// Ultra HD texture tiers. Only the most visible material sets are uploaded to the GPU; the rest of
+// the pack stays on disk so the installed edition reaches the requested ~2 GB without exhausting
+// VRAM on an 8 GB card.
+const HD_4K_SETS = new Set([
+  'Ground110', 'Asphalt031', 'Concrete034', 'Bricks097', 'Plaster003',
+]);
+const HD_8K_SETS = new Set(['Ground110', 'Asphalt031', 'Concrete034', 'Bricks097', 'Plaster003']);
+
 /** Central asset cache + loading progress. */
 export class Assets {
   constructor(renderer, settings = null) {
@@ -26,6 +34,8 @@ export class Assets {
     const quality = THREE.MathUtils.clamp(settings?.quality ?? 2, 0, 3);
     const qualityCap = [8, 8, 12, 16][quality];
     this.maxAniso = Math.min(qualityCap, renderer.capabilities.getMaxAnisotropy());
+    // 0 = bundled 1K/2K set, 1 = 4K HD pack, 2 = 8K cinematic pack (hero sets only).
+    this.hdTier = Math.min(2, Math.max(0, Number(settings?.ultraHdTier) || 0));
   }
 
   _tick(label) {
@@ -59,29 +69,36 @@ export class Assets {
     } finally { this._tick(path); }
   }
 
-  async texture(path, srgb = true, repeat = true) {
+  async texture(path, srgb = true, repeat = true, fallbackPath = null, base = BASE) {
     if (this.textures[path]) return this.textures[path];
     this.total++;
     try {
-      const t = await this.tex.loadAsync(BASE + path);
+      const t = await this.tex.loadAsync(base + path);
       if (srgb) t.colorSpace = THREE.SRGBColorSpace;
       if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = this.maxAniso;
       this.textures[path] = t;
       return t;
     } catch (e) {
+      if (fallbackPath) return this.texture(fallbackPath, srgb, repeat, null, BASE);
       console.error('texture failed', path, e);
       return null;
     } finally { this._tick(path); }
   }
 
-  /** PBR set from textures/<name>/{Color,NormalGL,Roughness}.webp */
+  /** PBR set from textures/<name>/{Color,NormalGL,Roughness}.webp (or the Ultra HD pack). */
   async materialSet(name) {
     if (this.materialsets[name]) return this.materialsets[name];
+    const use8k = this.hdTier === 2 && HD_8K_SETS.has(name);
+    const use4k = this.hdTier >= 1 && HD_4K_SETS.has(name);
+    const hd = use8k || use4k;
+    const base = hd ? (use8k ? './ultra-assets/textures-hd-8k/' : './ultra-assets/textures-hd-4k/') : BASE;
+    const prefix = hd ? name : `textures/${name}`;
+    const ext = hd ? 'png' : 'webp';
     const [map, normalMap, roughnessMap] = await Promise.all([
-      this.texture(`textures/${name}/Color.webp`, true),
-      this.texture(`textures/${name}/NormalGL.webp`, false),
-      this.texture(`textures/${name}/Roughness.webp`, false),
+      this.texture(`${prefix}/Color.${ext}`, true, true, `textures/${name}/Color.webp`, base),
+      this.texture(`${prefix}/NormalGL.${ext}`, false, true, `textures/${name}/NormalGL.webp`, base),
+      this.texture(`${prefix}/Roughness.${ext}`, false, true, `textures/${name}/Roughness.webp`, base),
     ]);
     const set = { map, normalMap, roughnessMap };
     this.materialsets[name] = set;

@@ -335,7 +335,7 @@ export async function savePlayerSettings(uid, settings) {
 }
 
 function serializePlayerSettings(settings) {
-  const keys = ['sensitivity', 'adsSensMult', 'invertY', 'fov', 'viewmodelFov', 'quality', 'renderScale', 'volume', 'fpsCounter', 'dynamicRes', 'crosshairColor', 'holdCrouch', 'toggleAds', 'reduceMotion', 'botDifficulty', 'botCount', 'botCountAuto', 'godMode', 'qualityAuto', 'upscaling', 'upscalingAuto', 'sharpness', 'adaptiveQuality', 'adaptiveLevel', 'loadout'];
+  const keys = ['sensitivity', 'adsSensMult', 'invertY', 'fov', 'viewmodelFov', 'quality', 'renderScale', 'volume', 'fpsCounter', 'dynamicRes', 'crosshairColor', 'holdCrouch', 'toggleAds', 'reduceMotion', 'botDifficulty', 'botCount', 'botCountAuto', 'godMode', 'qualityAuto', 'upscaling', 'upscalingAuto', 'sharpness', 'adaptiveQuality', 'adaptiveLevel', 'physicsHz', 'physicsIterations', 'ultraPreset', 'ultraHdTier', 'loadout'];
   const saved = {};
   for (const key of keys) if (settings[key] !== undefined) saved[key] = structuredClone(settings[key]);
   return saved;

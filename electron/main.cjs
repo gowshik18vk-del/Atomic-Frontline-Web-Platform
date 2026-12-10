@@ -6,6 +6,11 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, Menu, session, shell, ipcMain } = require('electron');
 
+const APP_NAME = process.env.ATOMIC_APP_NAME || 'Atomic Frontline';
+const APP_ENTRY = process.env.ATOMIC_ENTRY || 'play.html';
+const APP_TITLE = process.env.ATOMIC_WINDOW_TITLE || 'Atomic Frontline';
+app.setName(APP_NAME);
+
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -74,6 +79,7 @@ function resolveUnpackedPath(targetPath) {
 }
 
 function safeResolveDistFile(distDir, urlPathname) {
+  const resolvedDist = path.resolve(distDir);
   let cleanPath = '/';
   try {
     cleanPath = decodeURIComponent(urlPathname || '/');
@@ -81,10 +87,9 @@ function safeResolveDistFile(distDir, urlPathname) {
     cleanPath = '/';
   }
   if (cleanPath === '/' || cleanPath === '') {
-    cleanPath = fs.existsSync(path.join(resolvedDist, 'play.html')) ? '/play.html' : '/index.html';
+    cleanPath = fs.existsSync(path.join(resolvedDist, APP_ENTRY)) ? `/${APP_ENTRY}` : '/index.html';
   }
   const rel = cleanPath.replace(/^\/+/, '');
-  const resolvedDist = path.resolve(distDir);
   const target = path.resolve(resolvedDist, rel);
   if (target !== resolvedDist && !target.startsWith(resolvedDist + path.sep)) {
     return null;
@@ -94,8 +99,8 @@ function safeResolveDistFile(distDir, urlPathname) {
   }
   // SPA / query route fallback only when no file extension was requested
   if (!path.extname(rel)) {
-    const playFallback = path.join(resolvedDist, 'play.html');
-    if (fs.existsSync(playFallback)) return resolveUnpackedPath(playFallback);
+    const entryFallback = path.join(resolvedDist, APP_ENTRY);
+    if (fs.existsSync(entryFallback)) return resolveUnpackedPath(entryFallback);
     const indexFallback = path.join(resolvedDist, 'index.html');
     if (fs.existsSync(indexFallback)) return resolveUnpackedPath(indexFallback);
   }
@@ -147,7 +152,7 @@ function serveStaticFile(req, res, filePath) {
 async function startDesktopServer() {
   const appRoot = getAppRoot();
   const distDir = path.join(appRoot, 'dist');
-  if (!fs.existsSync(path.join(distDir, 'play.html')) && !fs.existsSync(path.join(distDir, 'index.html'))) {
+  if (!fs.existsSync(path.join(distDir, APP_ENTRY)) && !fs.existsSync(path.join(distDir, 'index.html'))) {
     throw new Error(`Built frontend not found at ${distDir}. Run "npm run build" first.`);
   }
 
@@ -192,6 +197,28 @@ async function startDesktopServer() {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Method Not Allowed');
+        return;
+      }
+
+      // Ultra HD texture pack: shipped as an Electron extraResource (not inside app.asar) so the
+      // 1.5 GB pack is streamed from disk and the asar stays small.
+      if (reqUrl.pathname.startsWith('/ultra-assets/')) {
+        const rel = decodeURIComponent(reqUrl.pathname.slice('/ultra-assets/'.length));
+        const base = app.isPackaged
+          ? path.join(process.resourcesPath, 'ultra-assets')
+          : path.join(getAppRoot(), 'ultra-assets');
+        const target = path.resolve(base, rel);
+        if (target !== base && !target.startsWith(base + path.sep)) {
+          res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Forbidden');
+          return;
+        }
+        if (fs.existsSync(target) && fs.statSync(target).isFile()) {
+          serveStaticFile(req, res, target);
+          return;
+        }
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Not Found');
         return;
       }
 
@@ -291,7 +318,7 @@ function createMainWindow(port) {
   const isSmoke = process.env.ATOMIC_SMOKE === '1';
 
   const win = new BrowserWindow({
-    title: 'Atomic Frontline',
+    title: APP_TITLE,
     width: 1440,
     height: 900,
     minWidth: 1024,
@@ -345,7 +372,7 @@ function createMainWindow(port) {
     if (mainWindow === win) mainWindow = null;
   });
 
-  const targetUrl = `http://127.0.0.1:${port}/`;
+  const targetUrl = `http://127.0.0.1:${port}/${APP_ENTRY}`;
   console.log(`ATOMIC_DESKTOP_READY ${targetUrl}`);
   win.loadURL(targetUrl);
   mainWindow = win;
@@ -356,6 +383,7 @@ const allowMultiple = process.argv.includes('--multi') || process.env.ATOMIC_ALL
 if (!allowMultiple && !app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  app.setAppUserModelId(process.env.ATOMIC_APP_ID || 'com.atomicfrontline.game');
   app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
   app.commandLine.appendSwitch('disable-renderer-backgrounding');

@@ -27,6 +27,8 @@ ui-debug.log
 npm-debug.log*
 dist
 dist-electron
+dist-electron-ultra
+ultra-assets
 dist-android
 electron/server-bundle.mjs
 android/local.properties
@@ -45,3 +47,5 @@ tools/qa/build
 tools/qa/running
 __pycache__/
 .env*
+
+electron-dist-clean/

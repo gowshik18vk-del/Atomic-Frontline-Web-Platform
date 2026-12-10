@@ -48,7 +48,7 @@ export class Airdrop {
     this._promptText = '';
 
     // Flight physics & detailed 3D C-130J model
-    this.flightPhys = new FlightPhysics('c130');
+    this.flightPhys = new FlightPhysics('c130', this.game.settings);
     this.aircraftModel = new AircraftModel('c130', (m) => game.materials?.applyUnify?.(m, 'prop'));
     this.plane = this.aircraftModel.root;
     this.plane.visible = false;
@@ -60,7 +60,7 @@ export class Airdrop {
     this.strobes = this.aircraftModel.strobes;
 
     // Flyable AF-29 Peregrine parked at Northstar Airport (spawned on Ashfall map)
-    this.reconPhys = new FlightPhysics('recon');
+    this.reconPhys = new FlightPhysics('recon', this.game.settings);
     this.reconModel = new AircraftModel('recon', (m) => game.materials?.applyUnify?.(m, 'prop'));
     this.reconModel.root.visible = false;
     this.scene.add(this.reconModel.root);

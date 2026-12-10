@@ -34,6 +34,8 @@ export const Footer: React.FC<FooterProps> = ({ content, onNavigate, onPlayBrows
               { path: '/features' as RoutePath, label: 'Features' },
               { path: '/media' as RoutePath, label: 'Media' },
               { path: '/updates' as RoutePath, label: 'Updates' },
+              { path: '/terms' as RoutePath, label: 'Terms & Conditions' },
+              { path: '/privacy' as RoutePath, label: 'Privacy Policy' },
             ].map((item) => (
               <li key={item.path}>
                 <a

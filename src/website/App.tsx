@@ -63,6 +63,12 @@ const DownloadPage = lazy(() =>
 const AdminPage = lazy(() =>
   import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })),
 );
+const TermsPage = lazy(() =>
+  import('./pages/TermsPage').then((m) => ({ default: m.TermsPage })),
+);
+const PrivacyPage = lazy(() =>
+  import('./pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })),
+);
 
 const VALID_ROUTES = new Set<RoutePath>([
   '/',
@@ -72,6 +78,8 @@ const VALID_ROUTES = new Set<RoutePath>([
   '/updates',
   '/download',
   '/admin',
+  '/terms',
+  '/privacy',
 ]);
 
 const POST_AUTH_INTENT_KEY = 'atomicfrontline.postAuthIntent';
@@ -106,10 +114,14 @@ const ROUTE_TITLES: Record<RoutePath, string> = {
   '/updates': 'Updates | ATOMIC FRONTLINE',
   '/download': 'Download Centre | ATOMIC FRONTLINE',
   '/admin': 'Administrator Console | ATOMIC FRONTLINE',
+  '/terms': 'Terms & Conditions | ATOMIC FRONTLINE',
+  '/privacy': 'Privacy Policy | ATOMIC FRONTLINE',
 };
 
 function normalizePathname(pathname: string): string {
-  return pathname === '' || pathname === '/index.html' ? '/' : pathname;
+  if (pathname === '' || pathname === '/index.html') return '/';
+  const trimmed = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  return trimmed || '/';
 }
 
 function isKnownPathname(pathname: string): boolean {
@@ -479,6 +491,8 @@ export const App: React.FC = () => {
               onRefreshAll={refreshAll}
             />
           )}
+          {!notFound && route === '/terms' && <TermsPage />}
+          {!notFound && route === '/privacy' && <PrivacyPage />}
         </Suspense>
       </main>
 

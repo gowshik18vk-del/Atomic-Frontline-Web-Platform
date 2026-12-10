@@ -5,7 +5,9 @@ export type RoutePath =
   | '/media'
   | '/updates'
   | '/download'
-  | '/admin';
+  | '/admin'
+  | '/terms'
+  | '/privacy';
 
 export type BuildSlot =
   | 'android'

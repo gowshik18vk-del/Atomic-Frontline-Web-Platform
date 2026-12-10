@@ -538,14 +538,14 @@ export const App: React.FC = () => {
         <button
           type="button"
           onClick={() => setAnnouncementOpen(true)}
-          className="fixed bottom-4 right-4 z-40 flex items-center gap-2.5 px-3.5 py-2 bg-[#14161A]/95 border border-[#D6A34A]/55 text-[#F3F3F3] hover:border-[#D6A34A] hover:text-[#D6A34A] shadow-lg backdrop-blur-sm transition-colors"
+          className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-40 flex items-center gap-2 sm:gap-2.5 px-3 py-2.5 sm:px-3.5 sm:py-2 bg-[#14161A]/95 border border-[#D6A34A]/55 text-[#F3F3F3] hover:border-[#D6A34A] hover:text-[#D6A34A] shadow-lg backdrop-blur-sm transition-colors"
           aria-label="Open featured weekend briefing banner"
         >
           <span className="relative flex h-2 w-2" aria-hidden="true">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#D6A34A] opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-[#D6A34A]" />
           </span>
-          <span className="font-tactical text-xs font-bold tracking-[0.14em] uppercase">
+          <span className="hidden sm:inline font-tactical text-xs font-bold tracking-[0.14em] uppercase">
             {WEEKLY_BANNER_CONFIG.pillLabel}
           </span>
         </button>

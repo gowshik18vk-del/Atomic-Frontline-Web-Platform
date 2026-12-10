@@ -165,7 +165,7 @@ export const Navbar: React.FC<NavbarProps> = ({
       {mobileOpen && (
         <div className="lg:hidden bg-[#101114] border-t border-[#F3F3F3]/10 px-5 py-6 space-y-6">
           <nav className="flex flex-col" aria-label="Mobile navigation">
-            {[...NAV_ITEMS, { path: '/download' as RoutePath, label: 'DOWNLOAD' }].map((item) => {
+            {NAV_ITEMS.map((item) => {
               const active = currentRoute === item.path;
               return (
                 <a

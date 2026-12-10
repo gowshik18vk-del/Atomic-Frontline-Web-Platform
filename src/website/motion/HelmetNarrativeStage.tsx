@@ -139,7 +139,8 @@ export const HelmetNarrativeStage: React.FC<HelmetNarrativeStageProps> = ({
       {/* Layer 1: Looping deployment video + subtle camera push-in backdrop */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <video
-          autoPlay
+          autoPlay={isDesktop}
+          preload={isDesktop ? 'auto' : 'metadata'}
           muted
           loop
           playsInline
@@ -226,7 +227,7 @@ export const HelmetNarrativeStage: React.FC<HelmetNarrativeStageProps> = ({
             <button
               type="button"
               onClick={onPlayBrowser}
-              className="af-btn-primary h-12 px-7 inline-flex items-center gap-2.5 text-base"
+              className="af-btn-primary h-12 px-7 inline-flex w-full sm:w-auto justify-center items-center gap-2.5 text-base"
             >
               <Play className="w-4 h-4 fill-current" />
               PLAY IN BROWSER
@@ -235,7 +236,7 @@ export const HelmetNarrativeStage: React.FC<HelmetNarrativeStageProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/download')}
-              className="af-btn-secondary h-12 px-6 inline-flex items-center gap-2.5 text-base"
+              className="af-btn-secondary h-12 px-6 inline-flex w-full sm:w-auto justify-center items-center gap-2.5 text-base"
             >
               <Download className="w-4 h-4 text-[#D6A34A]" />
               DOWNLOAD GAME
@@ -244,7 +245,7 @@ export const HelmetNarrativeStage: React.FC<HelmetNarrativeStageProps> = ({
             <button
               type="button"
               onClick={onExploreClick}
-              className="h-12 px-4 inline-flex items-center gap-2 font-tactical text-sm font-semibold uppercase tracking-[0.16em] text-[#A0A3A8] hover:text-[#F3F3F3] transition-colors"
+              className="h-12 px-4 inline-flex w-full sm:w-auto justify-center items-center gap-2 font-tactical text-sm font-semibold uppercase tracking-[0.16em] text-[#A0A3A8] hover:text-[#F3F3F3] transition-colors"
             >
               <span>BRIEFING</span>
               <ArrowDown className="w-4 h-4 text-[#D6A34A]" />
@@ -269,7 +270,7 @@ export const HelmetNarrativeStage: React.FC<HelmetNarrativeStageProps> = ({
         {/* Right Helmet Key Visual Stage with Mouse-Reactive Depth & Tactical Frame */}
         <div className="lg:col-span-5 relative flex items-center justify-center">
           <div
-            className="relative w-full max-w-md lg:max-w-none aspect-[4/5] sm:aspect-[5/5.4] overflow-hidden bg-[#14161B] border border-[#D6A34A]/35 shadow-[0_32px_90px_rgba(0,0,0,0.85)] transition-transform duration-300 ease-out"
+            className="relative w-full max-w-md lg:max-w-none aspect-[16/10] sm:aspect-[4/5] lg:aspect-[5/5.4] overflow-hidden bg-[#14161B] border border-[#D6A34A]/35 shadow-[0_32px_90px_rgba(0,0,0,0.85)] transition-transform duration-300 ease-out"
             style={{
               transform: reducedMotion
                 ? undefined

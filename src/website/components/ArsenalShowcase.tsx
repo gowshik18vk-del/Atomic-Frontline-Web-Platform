@@ -161,8 +161,8 @@ export const ArsenalShowcase: React.FC = () => {
         {tab === 'weapons' ? (
           <div className="grid lg:grid-cols-12 gap-8 items-start">
             {/* Weapon Roster Selector */}
-            <div className="lg:col-span-4 bg-[#14161B] border border-[#F3F3F3]/10 p-4 space-y-2 max-h-[540px] overflow-y-auto af-scroll">
-              <div className="px-2 pb-2 border-b border-[#F3F3F3]/10 flex items-center justify-between text-[11px] font-tactical uppercase tracking-[0.2em] text-[#A0A3A8]">
+            <div className="lg:col-span-4 bg-[#14161B] border border-[#F3F3F3]/10 p-4 flex lg:flex-col gap-2 overflow-x-auto lg:overflow-x-visible lg:overflow-y-auto lg:max-h-[540px] af-scroll snap-x snap-mandatory lg:snap-none">
+              <div className="hidden lg:flex px-2 pb-2 border-b border-[#F3F3F3]/10 items-center justify-between text-[11px] font-tactical uppercase tracking-[0.2em] text-[#A0A3A8] shrink-0">
                 <span>FIREARM ROSTER (12)</span>
                 <span>+ COMBAT KNIFE</span>
               </div>
@@ -175,7 +175,7 @@ export const ArsenalShowcase: React.FC = () => {
                     aria-pressed={active}
                     aria-label={`View ${w.name}, ${w.cls}, ${w.rpm} RPM`}
                     onClick={() => setSelectedId(w.id)}
-                    className={`w-full text-left px-3.5 py-3 border transition-colors flex items-center justify-between ${
+                    className={`shrink-0 snap-start min-w-[196px] lg:min-w-0 lg:w-full text-left px-3.5 py-3 border transition-colors flex items-center justify-between ${
                       active
                         ? 'bg-[#D6A34A]/14 border-[#D6A34A] text-[#F3F3F3]'
                         : 'bg-[#0C0D10]/65 border-[#F3F3F3]/8 text-[#A0A3A8] hover:text-[#F3F3F3] hover:border-[#F3F3F3]/25'

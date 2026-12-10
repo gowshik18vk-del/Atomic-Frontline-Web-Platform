@@ -72,7 +72,7 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
             type="button"
             disabled={!build.available || downloading}
             onClick={() => onRequestDownload(build)}
-            className="af-btn-primary h-12 px-7 text-base inline-flex items-center justify-center gap-2"
+            className="af-btn-primary h-12 px-7 text-base inline-flex w-full md:w-auto items-center justify-center gap-2"
           >
             {!build.available ? (
               'COMING SOON'

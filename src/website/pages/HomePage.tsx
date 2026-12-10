@@ -343,7 +343,7 @@ export const HomePage: React.FC<HomePageProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(idx)}
-                  className={`px-4 py-2.5 font-tactical text-xs font-bold uppercase tracking-[0.18em] border transition-colors ${
+                  className={`px-4 py-3 sm:py-2.5 font-tactical text-xs font-bold uppercase tracking-[0.18em] border transition-colors ${
                     active
                       ? 'bg-[#D6A34A] border-[#D6A34A] text-[#0C0D10]'
                       : 'bg-[#14161B] border-[#F3F3F3]/12 text-[#A0A3A8] hover:text-[#F3F3F3]'

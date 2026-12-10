@@ -62,7 +62,7 @@ export const WeeklyEngagementBanner: React.FC<WeeklyEngagementBannerProps> = ({
             <button
               type="button"
               onClick={onOpenBriefing}
-              className="inline-flex items-center gap-2 px-2.5 py-1 bg-[#D6A34A]/15 border border-[#D6A34A]/50 hover:border-[#EBC06D] text-[#EBC06D] font-tactical text-[11px] font-bold uppercase tracking-[0.18em] shrink-0 transition-colors"
+              className="inline-flex items-center gap-2 px-2.5 py-2 sm:py-1 bg-[#D6A34A]/15 border border-[#D6A34A]/50 hover:border-[#EBC06D] text-[#EBC06D] font-tactical text-[11px] font-bold uppercase tracking-[0.18em] shrink-0 transition-colors"
             >
               <span className="relative flex h-2 w-2" aria-hidden="true">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#D6A34A] opacity-75" />
@@ -96,7 +96,7 @@ export const WeeklyEngagementBanner: React.FC<WeeklyEngagementBannerProps> = ({
           {/* Right: Next Drop Countdown + Engaging CTAs + Dismiss */}
           <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2.5 shrink-0">
             <div
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#0C0D10]/80 border border-[#F3F3F3]/12 font-tactical text-[11px] font-semibold uppercase tracking-[0.16em] text-[#A0A3A8]"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#0C0D10]/80 border border-[#F3F3F3]/12 font-tactical text-[11px] font-semibold uppercase tracking-[0.16em] text-[#A0A3A8]"
               title="Next automated banner refresh: Saturday 6:00 PM IST"
             >
               <Clock className="w-3 h-3 text-[#D6A34A]" />
@@ -107,7 +107,7 @@ export const WeeklyEngagementBanner: React.FC<WeeklyEngagementBannerProps> = ({
             <button
               type="button"
               onClick={onOpenBriefing}
-              className="af-btn-secondary h-8 px-3.5 text-xs inline-flex items-center gap-1.5"
+              className="af-btn-secondary h-10 sm:h-8 px-3.5 text-xs hidden sm:inline-flex items-center gap-1.5"
             >
               <span>BRIEFING</span>
               <ArrowRight className="w-3.5 h-3.5 text-[#D6A34A]" />
@@ -118,7 +118,7 @@ export const WeeklyEngagementBanner: React.FC<WeeklyEngagementBannerProps> = ({
               onClick={() =>
                 executeBannerCta(WEEKLY_BANNER_CONFIG.primaryCta, onPlayBrowser, onNavigate)
               }
-              className="af-btn-primary h-8 px-4 text-xs inline-flex items-center gap-1.5"
+              className="af-btn-primary h-10 sm:h-8 px-4 text-xs inline-flex items-center gap-1.5"
             >
               <Play className="w-3 h-3 fill-current" />
               <span>{WEEKLY_BANNER_CONFIG.primaryCta.label}</span>
@@ -128,7 +128,7 @@ export const WeeklyEngagementBanner: React.FC<WeeklyEngagementBannerProps> = ({
               type="button"
               onClick={onDismiss}
               aria-label="Dismiss featured weekend banner"
-              className="p-1.5 text-[#A0A3A8] hover:text-[#F3F3F3] hover:bg-[#1E2128] border border-transparent hover:border-[#F3F3F3]/15 transition-colors"
+              className="p-2.5 sm:p-1.5 text-[#A0A3A8] hover:text-[#F3F3F3] hover:bg-[#1E2128] border border-transparent hover:border-[#F3F3F3]/15 transition-colors"
             >
               <X className="w-3.5 h-3.5" />
             </button>

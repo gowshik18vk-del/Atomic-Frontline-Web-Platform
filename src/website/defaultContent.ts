@@ -216,12 +216,12 @@ export const EMPTY_BUILDS_STATE: BuildsState = {
     comingSoon: false,
     fileName: 'Atomic-Frontline-1.0.2.apk',
     version: '1.0.2',
-    sizeBytes: 115594672,
-    sizeLabel: '110.24 MB',
+    sizeBytes: 115706056,
+    sizeLabel: '110.34 MB',
     releaseDate: '2026-12-10',
-    minRequirement: 'Android 8.0+ (API 26) · ARM64 / WebGL2 / 4 GB RAM recommended',
+    minRequirement: 'Android 7.0+ (API 24) · ARM64 / WebGL2 / 4 GB RAM recommended',
     systemRequirements: {
-      minimum: ['Android 8.0 (Oreo) or higher', 'Snapdragon 720G / Dimensity 700 class GPU', '4 GB RAM', '500 MB free storage'],
+      minimum: ['Android 7.0 (Nougat) or higher', 'Snapdragon 720G / Dimensity 700 class GPU', '4 GB RAM', '500 MB free storage'],
       recommended: ['Android 12 or higher', 'Snapdragon 865+ / Adreno 650 class GPU', '6 GB+ RAM', '1 GB free storage'],
     },
     releaseNotes: [
@@ -361,8 +361,8 @@ export const INITIAL_RELEASES: ReleaseRecord[] = [
     formatLabel: '.apk',
     version: '1.0.2',
     fileName: 'Atomic-Frontline-1.0.2.apk',
-    sizeBytes: 115594672,
-    sizeLabel: '110.24 MB',
+    sizeBytes: 115706056,
+    sizeLabel: '110.34 MB',
     releaseDate: '2026-12-10',
     releaseNotes: [
       'Free Fire / PUBG-style movable orange Fire button, Left/Right quick-turn buttons, and Q/E directional tactical slides.',

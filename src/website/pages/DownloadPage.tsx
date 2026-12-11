@@ -189,6 +189,12 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
             decoding="async"
             className="w-full aspect-video object-cover bg-[#181A1E]"
           />
+          <p className="text-xs leading-relaxed text-[#A0A3A8] border border-[#F3F3F3]/10 bg-[#14161B] p-3.5">
+            <span className="font-tactical font-bold uppercase tracking-[0.14em] text-[#EBC06D]">Install help: </span>
+            Requires Android 7.0 or newer. When prompted, allow installs from your browser or Files app. If Android
+            says “App not installed” or “problem parsing the package”, the download was likely interrupted — delete
+            the file and download again on Wi-Fi (the APK is about 110 MB).
+          </p>
         </div>
         <div className="lg:col-span-8 divide-y divide-[#F3F3F3]/10">
           {renderBuildRow('Android Package v1.0.2 (Latest · Free Fire Controller + Q/E Slide)', 'DOWNLOAD NEW APK (v1.0.2)', builds.android)}

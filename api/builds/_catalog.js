@@ -8,7 +8,7 @@ export const BUILD_SLOTS = {
     tag: process.env.GITHUB_LATEST_RELEASE_TAG || 'v1.0.2',
     assetName: 'Atomic-Frontline-1.0.2.apk',
     fileName: 'Atomic-Frontline-1.0.2.apk',
-    sizeBytes: 115594672,
+    sizeBytes: 115706056,
     contentType: 'application/vnd.android.package-archive',
   },
   'android-1-0-1': {

@@ -161,6 +161,18 @@ export class HUD {
         <div class="khp"><span>KILLER HEALTH</span><div class="kbar"><i></i></div><b></b></div>
         <div class="deploy"><div class="dbar"><i></i></div><div class="dtxt"></div></div>
       </div>
+      <!-- Ultra Clash Squad: knocked-down operator overlay. -->
+      <div id="downed" hidden>
+        <div class="dn-vignette"></div>
+        <div class="dn-panel">
+          <div class="dn-tag">CRITICAL STATE</div>
+          <h2 class="dn-title">YOU ARE DOWN</h2>
+          <div class="dn-timer"><span class="dn-seconds">30</span><small>SECONDS TO BLEED OUT</small></div>
+          <div class="dn-bar"><i></i></div>
+          <div class="dn-revive"><span class="dn-revive-label">REVIVE IN PROGRESS</span><div class="dn-rbar"><i></i></div></div>
+          <div class="dn-hint">A SQUADMATE MUST REACH YOU AND HOLD THE REVIVE</div>
+        </div>
+      </div>
       <div id="spawnfade"></div>
       <div id="scoreboard"><div class="sbhead"><div class="mname"></div><div class="mtime"></div></div><div class="cols"></div><div class="sbfoot"></div></div>
       <div id="voiceComms" class="voice-comms-indicator" style="display:none">
@@ -212,6 +224,9 @@ export class HUD {
       scoreA: $('#score .a .num', r), scoreB: $('#score .b .num', r), lblA: $('#score .a .lbl', r), lblB: $('#score .b .lbl', r),
       progA: $('#score .a .prog i', r), progB: $('#score .b .prog i', r), timer: $('#score .timer', r), goal: $('#score .goal', r),
       sb: $('#scoreboard', r), death: $('#death', r), fps: $('#fps', r),
+      downed: $('#downed', r),
+      dnSeconds: $('#downed .dn-seconds', r), dnBar: $('#downed .dn-bar i', r),
+      dnRevive: $('#downed .dn-revive', r), dnRBar: $('#downed .dn-rbar i', r),
       whiz: $('#whiz', r), fxDebug: $('#fxDebug', r),
       compass: $('#compass .strip', r), pings: $('#compass .pings', r), hdg: $('#compass .hdg', r),
       minimap: $('#minimap canvas', r), mmWrap: $('#minimap', r), north: $('#minimap .north', r),
@@ -385,6 +400,22 @@ export class HUD {
     if (el) el.style.display = show ? 'block' : 'none';
   }
 
+  /**
+   * Ultra Clash Squad: show / hide the knocked-down overlay.
+   * The standard edition never calls this, so the overlay stays hidden there.
+   */
+  setDowned(show) {
+    const el = this.el.downed;
+    if (!el) return;
+    el.hidden = !show;
+    el.classList.toggle('on', !!show);
+    this.root.classList.toggle('downed', !!show);
+    if (show) {
+      this.el.dnRevive?.classList.remove('active');
+      if (this.el.dnRBar) this.el.dnRBar.style.transform = 'scaleX(0)';
+    }
+  }
+
   /** Clear transient state at match start. */
   reset() {
     this.el.feed.innerHTML = ''; this.feedRows.length = 0;
@@ -486,7 +517,7 @@ export class HUD {
     const g = this.game;
     const team = (a) => (g.mode.teams ? (a?.team === g.player.team ? 'ally' : 'enemy') : a === g.player ? 'ally' : 'enemy');
     const nm = (a) => `<span class="${team(a)}${a === g.player ? ' you' : ''}">${esc(a.name)}</span>`;
-    const icon = type === 'grenade' ? '<b class="ic frag"></b>' : type === 'melee' ? '<b class="ic knife"></b>' : '';
+    const icon = type === 'grenade' ? '<b class="ic frag"></b>' : type === 'melee' ? '<b class="ic knife"></b>' : type === 'knock' ? '<b class="ic knock" title="Knocked down"></b>' : '';
     const row = h(`<div class="row ${mine ? 'mine' : ''}">
       ${killer ? nm(killer) : ''}
       <span class="wpn">${icon}${esc(weapon)}</span>${headshot ? '<span class="hs" title="Headshot"></span>' : ''}
@@ -797,6 +828,23 @@ export class HUD {
       this.el.deathfx.classList.remove('on');
     }
     this.root.classList.toggle('dead', !p.alive);
+
+    // Ultra Clash Squad: knocked-down operator overlay (bleed-out clock + revive channel).
+    const revive = g.ultraRevive;
+    if (revive && revive.playerDowned) {
+      const left = revive.timeLeft(p);
+      const prog = revive.progressOf(p);
+      this._set(this.el.dnSeconds, 'dns', 'text', String(Math.ceil(left)));
+      if (this.el.dnBar) this.el.dnBar.style.transform = `scaleX(${(left / 30).toFixed(3)})`;
+      const rescuer = revive.rescuerOf(p);
+      this.el.dnRevive?.classList.toggle('active', prog > 0);
+      if (this.el.dnRBar) this.el.dnRBar.style.transform = `scaleX(${prog.toFixed(3)})`;
+      const label = this.el.dnRevive?.querySelector('.dn-revive-label');
+      if (label) label.textContent = rescuer ? `${rescuer.name || 'SQUADMATE'} IS REVIVING YOU` : 'WAITING FOR A SQUADMATE';
+      this.el.downed?.classList.toggle('urgent', left <= 10);
+    } else if (this.el.downed && !this.el.downed.hidden) {
+      this.setDowned(false);
+    }
 
     // Keep the scoreboard live while held.
     if (this.el.sb.classList.contains('on') && (this._sbT = (this._sbT || 0) - dt) <= 0) { this._sbT = 0.5; this.scoreboard(true); }

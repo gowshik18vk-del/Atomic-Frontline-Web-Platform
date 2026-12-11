@@ -30,9 +30,209 @@
     }
     .ultra-edition-badge b { color: #fff; font-weight: 800; }
     .ultra-edition-badge span { color: #d6a34a; }
+    .ultra-lobby-active .ultra-edition-badge { display: none; }
+
+    /* Pre-bundle Ultra boot screen. This is intentionally inline so it renders before the module bundle. */
+    #ultraBootOverlay {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      color: #edf3f4;
+      background:
+        radial-gradient(circle at 50% 44%, rgba(39, 75, 84, 0.20), transparent 30%),
+        linear-gradient(180deg, #081015, #030608 72%);
+      font-family: "Rajdhani", "Bahnschrift", "Arial Narrow", system-ui, sans-serif;
+      opacity: 1;
+      transition: opacity 420ms cubic-bezier(0.16, 1, 0.3, 1), visibility 420ms;
+    }
+    #ultraBootOverlay::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background:
+        linear-gradient(90deg, transparent 49.95%, rgba(101, 201, 212, 0.06) 50%, transparent 50.05%),
+        linear-gradient(0deg, transparent 49.95%, rgba(101, 201, 212, 0.045) 50%, transparent 50.05%);
+      background-size: 360px 360px;
+      mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.85), transparent 80%);
+    }
+    #ultraBootOverlay::after {
+      content: "";
+      position: absolute;
+      inset: 18px;
+      border: 1px solid rgba(168, 203, 210, 0.10);
+      clip-path: polygon(0 0, 22px 0, 22px 1px, calc(100% - 22px) 1px, calc(100% - 22px) 0, 100% 0, 100% calc(100% - 22px), calc(100% - 1px) calc(100% - 22px), calc(100% - 1px) 100%, 22px 100%, 22px calc(100% - 1px), 0 calc(100% - 1px), 0 22px, 1px 22px, 1px 1px, 0 1px);
+      pointer-events: none;
+    }
+    .ultra-boot-core {
+      position: relative;
+      z-index: 2;
+      width: min(620px, calc(100vw - 48px));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+    .ultra-boot-emblem {
+      position: relative;
+      width: 72px;
+      height: 72px;
+      display: grid;
+      place-items: center;
+      color: #ffd276;
+      background: linear-gradient(135deg, rgba(228, 173, 77, 0.18), rgba(101, 201, 212, 0.05));
+      clip-path: polygon(22% 0, 78% 0, 100% 22%, 100% 78%, 78% 100%, 22% 100%, 0 78%, 0 22%);
+      box-shadow: inset 0 0 0 1px rgba(228, 173, 77, 0.48);
+      font: 700 20px/1 "Barlow Condensed", "Arial Narrow", sans-serif;
+      letter-spacing: 0.14em;
+    }
+    .ultra-boot-emblem::after {
+      content: "";
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      bottom: 8px;
+      height: 1px;
+      background: #65c9d4;
+      box-shadow: 0 0 9px rgba(101, 201, 212, 0.75);
+    }
+    .ultra-boot-kicker {
+      margin-top: 18px;
+      color: rgba(224, 235, 237, 0.42);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.44em;
+    }
+    .ultra-boot-title {
+      margin: 7px 0 0;
+      color: #f6f8f8;
+      font: 600 clamp(25px, 4vw, 48px)/1 "Barlow Condensed", "Arial Narrow", sans-serif;
+      letter-spacing: 0.16em;
+      text-shadow: 0 2px 20px rgba(0, 0, 0, 0.65);
+    }
+    .ultra-boot-title b {
+      color: #ffd276;
+      font-weight: 600;
+    }
+    .ultra-boot-status {
+      min-height: 18px;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-top: 24px;
+      color: rgba(224, 235, 237, 0.68);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.23em;
+    }
+    .ultra-boot-status i {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #82dc83;
+      box-shadow: 0 0 9px rgba(130, 220, 131, 0.68);
+      animation: ultraBootPulse 1.6s ease-in-out infinite;
+    }
+    .ultra-boot-progress {
+      position: relative;
+      width: 100%;
+      height: 3px;
+      margin-top: 12px;
+      overflow: hidden;
+      background: rgba(224, 235, 237, 0.09);
+    }
+    .ultra-boot-progress::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 36%;
+      background: linear-gradient(90deg, transparent, #65c9d4 35%, #ffd276 72%, transparent);
+      box-shadow: 0 0 12px rgba(101, 201, 212, 0.45);
+      animation: ultraBootSweep 1.8s ease-in-out infinite;
+    }
+    .ultra-boot-progress::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 1px;
+      background: #fff;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.72);
+      animation: ultraBootSweep 1.8s ease-in-out infinite;
+    }
+    .ultra-boot-build {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      margin-top: 15px;
+      padding-top: 9px;
+      border-top: 1px solid rgba(224, 235, 237, 0.10);
+      color: rgba(224, 235, 237, 0.34);
+      font-size: 8px;
+      font-weight: 700;
+      letter-spacing: 0.19em;
+    }
+    #ultraBootOverlay.is-complete {
+      visibility: hidden;
+      opacity: 0;
+      pointer-events: none;
+    }
+    @keyframes ultraBootPulse {
+      50% { opacity: 0.28; }
+    }
+    @keyframes ultraBootSweep {
+      from { transform: translateX(-110%); }
+      to { transform: translateX(390%); }
+    }
+    #loading .ultra-engine-status {
+      position: absolute;
+      z-index: 4;
+      left: 50%;
+      top: 40%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border: 1px solid rgba(101, 201, 212, 0.20);
+      color: rgba(236, 243, 244, 0.72);
+      background: rgba(4, 9, 12, 0.62);
+      clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
+      font: 700 9px/1 "Rajdhani", "Arial Narrow", sans-serif;
+      letter-spacing: 0.19em;
+      transform: translateX(-50%);
+      text-shadow: 0 1px 6px #000;
+    }
+    #loading .ultra-engine-status i {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #82dc83;
+      box-shadow: 0 0 8px rgba(130, 220, 131, 0.72);
+      animation: ultraBootPulse 1.6s ease-in-out infinite;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #ultraBootOverlay,
+      #ultraBootOverlay *,
+      #loading .ultra-engine-status,
+      #loading .ultra-engine-status * { animation: none !important; transition: none !important; }
+    }
   </style>
 </head>
 <body>
+  <div id="ultraBootOverlay" role="status" aria-label="Initialising Atomic Frontline Ultra">
+    <div class="ultra-boot-core">
+      <div class="ultra-boot-emblem" aria-hidden="true">AF</div>
+      <span class="ultra-boot-kicker">PREMIUM TACTICAL COMMAND NETWORK</span>
+      <h1 class="ultra-boot-title">ATOMIC FRONTLINE <b>// ULTRA</b></h1>
+      <div class="ultra-boot-status" aria-live="polite"><i aria-hidden="true"></i><span id="ultraBootStatus">INITIALISING RENDER PIPELINE</span></div>
+      <div class="ultra-boot-progress" aria-hidden="true"></div>
+      <footer class="ultra-boot-build"><span>ULTRA 1.0.0</span><span>PC // CINEMATIC BUILD</span></footer>
+    </div>
+  </div>
   <canvas id="game"></canvas>
   <div id="fpsCounter" class="fps-counter" aria-hidden="true">-- FPS</div>
   <div class="ultra-edition-badge" aria-hidden="true"><b>ULTRA</b><span>//</span> ₹500 · $5</div>
@@ -91,6 +291,7 @@
         <div class="loader-detail" id="loaderStageDetail">Preparing the battlefield…</div>
       </section>
       <span class="lf-version" id="loaderVersion" aria-hidden="true">ULTRA 1.0.0</span>
+      <div class="ultra-engine-status" aria-live="polite"><i aria-hidden="true"></i><span id="ultraEngineStatus">INITIALISING RENDER PIPELINE</span></div>
 
       <!-- Error state with retry -->
       <div class="lf-error" id="loaderErrorBox" style="display:none">
@@ -114,6 +315,66 @@
   </div>
 
   <script>window.__ATOMIC_EDITION__ = 'ultra';</script>
+  <script>
+    (() => {
+      const boot = document.getElementById('ultraBootOverlay');
+      const status = document.getElementById('ultraBootStatus');
+      const engineStatus = document.getElementById('ultraEngineStatus');
+      const states = [
+        'INITIALISING RENDER PIPELINE',
+        'LOADING HD TEXTURE PACK',
+        'CALIBRATING PHYSICS SOLVER',
+        'SYNCING OPERATOR PROFILE',
+      ];
+      let bootStateIndex = 0;
+      let engineStateIndex = 0;
+      let removed = false;
+      const bootRotation = setInterval(() => {
+        if (!status) return;
+        bootStateIndex = (bootStateIndex + 1) % states.length;
+        status.textContent = states[bootStateIndex];
+      }, 1350);
+      const engineRotation = setInterval(() => {
+        if (!engineStatus?.isConnected) return;
+        engineStateIndex = (engineStateIndex + 1) % states.length;
+        engineStatus.textContent = states[engineStateIndex];
+      }, 1550);
+      const stopEngineRotation = () => clearInterval(engineRotation);
+
+      const dismissBoot = () => {
+        if (!boot || removed) return;
+        removed = true;
+        clearInterval(bootRotation);
+        boot.classList.add('is-complete');
+        setTimeout(() => boot.remove(), 440);
+      };
+
+      // The engine loader is the authoritative ready signal. Its removal dismisses any remaining boot shell.
+      const engineLoader = document.getElementById('loading');
+      if (engineLoader) {
+        const observer = new MutationObserver(() => {
+          if (!engineLoader.isConnected) {
+            stopEngineRotation();
+            dismissBoot();
+          }
+        });
+        observer.observe(engineLoader.parentNode || document.body, { childList: true, subtree: true });
+      }
+
+      // Resource-load fallback hands off to the persistent engine loader after a short, deliberate beat.
+      window.addEventListener('load', () => setTimeout(dismissBoot, 420), { once: true });
+
+      window.__ATOMIC_ULTRA_HIDE_BOOT__ = () => {
+        dismissBoot();
+        stopEngineRotation();
+        const loader = document.getElementById('loading');
+        if (!loader || !loader.isConnected) return;
+        loader.classList.add('is-finishing');
+        loader.style.transition = 'opacity 400ms cubic-bezier(0.16, 1, 0.3, 1)';
+        setTimeout(() => loader.remove(), 440);
+      };
+    })();
+  </script>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

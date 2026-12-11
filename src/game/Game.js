@@ -44,6 +44,8 @@ import { Inventory } from './Inventory.js';
 import { SpawnManager } from './SpawnManager.js';
 import { ZoneCircle } from './ZoneCircle.js';
 import { isBattleRoyaleMap } from '../config/lobby.js';
+import { IS_ULTRA } from '../config/edition.js';
+import { UltraReviveSystem, REVIVE } from '../ultra/UltraRevive.js';
 
 const SAMPLE_SETS = ['m4a1', 'ak74', 'scarl', 'mp5a5', 'vss', 'awm', 'm24', 'p226', 'm1911', 'shotgun', 'deserteagle'];
 // Grenades are short-lived and visually identical: share the sphere/material so throwing one never creates GPU
@@ -84,6 +86,19 @@ export class Game {
     this.inventorySystem = null;
     this.spawnManager = null;
     this.zoneCircle = null;
+
+    // ---- Ultra-only rules -------------------------------------------------
+    // The standard edition never gets these: `ultraRevive` stays undefined and every call site
+    // uses optional chaining, so the original match flow is unchanged.
+    if (IS_ULTRA) {
+      this.ultraRules = {
+        // Ultra removes passive health regeneration: healing must come from a medkit / armour plate.
+        noPassiveRegen: true,
+        // Clash Squad knockdown + NPC revival.
+        revive: true,
+      };
+      this.ultraRevive = new UltraReviveSystem(this);
+    }
   }
 
   async init(onProgress) {
@@ -651,6 +666,8 @@ export class Game {
     this.hud?.closeLootDrawer?.();
     this.hud?.toggleTacticalMap?.(false);
     this.hud?.setClashShop?.(false);
+    // Ultra: clear any downed / revive state left over from the previous match.
+    this.ultraRevive?.reset();
     if (mapKey) this.selectedMap = mapKey;
     this.level.setMap(this.selectedMap);
     // Ensure rigs are streaming in background without stalling synchronous startup
@@ -895,6 +912,53 @@ export class Game {
       this.deathTime = this.time;
       this.player.velocity.set(0, 0, 0);
       this.audio.ui('hurt');
+    }
+  }
+
+  /**
+   * Ultra Clash Squad: the player holds the interact key (F) next to a downed squadmate to revive
+   * them. The channel takes 2 seconds and is dropped if the player lets go or walks out of range.
+   */
+  _updatePlayerRevive(dt, inp, downed) {
+    const sys = this.ultraRevive;
+    if (!sys) return;
+    const p = this.player;
+    if (downed) {
+      sys.playerChannel = 0;
+      sys.playerChannelTarget = null;
+      return;
+    }
+    // Closest downed squadmate in range.
+    let target = null, bestD = Infinity;
+    for (const st of sys.list()) {
+      const a = st.actor;
+      if (!a || a === p || a.team !== p.team) continue;
+      const d = p.position.distanceTo(a.position);
+      if (d <= REVIVE.RANGE && d < bestD) { bestD = d; target = a; }
+    }
+    if (!target) {
+      if (sys.playerChannelTarget) {
+        sys.playerChannel = 0;
+        sys.playerChannelTarget = null;
+        this.hud?.prompt?.('');
+      }
+      return;
+    }
+    if (!inp.is('interact')) {
+      sys.playerChannel = 0;
+      sys.playerChannelTarget = null;
+      this.hud?.prompt?.(`<span class="revive-hint">HOLD <kbd>F</kbd> TO REVIVE ${target.name || 'SQUADMATE'}</span>`);
+      return;
+    }
+    sys.playerChannelTarget = target;
+    sys.playerChannel += dt;
+    const pct = Math.min(1, sys.playerChannel / REVIVE.CHANNEL);
+    this.hud?.prompt?.(`<span class="revive-hint active">REVIVING ${target.name || 'SQUADMATE'} <i style="--p:${(pct * 100).toFixed(0)}%"></i></span>`);
+    if (sys.playerChannel >= REVIVE.CHANNEL) {
+      sys.playerChannel = 0;
+      sys.playerChannelTarget = null;
+      sys.completeRevive(target);
+      this.hud?.prompt?.('');
     }
   }
 
@@ -1166,6 +1230,8 @@ export class Game {
       this.match.update(dt);
       const w = this.currentWeapon;
       if (p.alive) {
+        // Ultra Clash Squad: a knocked-down operator can still look around and crawl, but cannot fight.
+        const downed = p.downed === true;
         // Look with ADS-relative sensitivity (zoom-normalised).
         const zoomK = w.adsT > 0 ? Math.tan((this.renderer.camera.fov * DEG) / 2) / Math.tan((this.fpcam.vfov(s.fov, this.renderer.camera.aspect) * DEG) / 2) : 1;
         const sens = s.sensitivity * (1 + (zoomK * s.adsSensMult - 1) * w.adsT);
@@ -1224,10 +1290,15 @@ export class Game {
         if (s.holdCrouch && inp.justReleased('crouch') && p.crouching && !p.sliding && p.canStand()) p.crouching = false;
         // Aboard aircraft or vehicle, their fixed-timestep physics owns the player's transform.
         if ((!ad || ad.phase !== 'aircraft') && !this.vehicles?.activeVehicle) {
-          p.update(dt, cmd, w);
-          p.regen(dt);
+          if (downed) p.updateDowned(dt, cmd);
+          else {
+            p.update(dt, cmd, w);
+            p.regen(dt);
+          }
         }
-        if (!ad?.active) {
+        // Ultra: the player can pick up a downed squadmate by holding the interact key.
+        if (this.ultraRevive) this._updatePlayerRevive(dt, inp, downed);
+        if (!ad?.active && !downed) {
           if (inp.justPressed('medkit')) this.inventorySystem?.startUse('medkit');
           if (inp.justPressed('bandage')) this.inventorySystem?.startUse('bandage');
           if (inp.justPressed('armor')) this.inventorySystem?.startUse('armor');
@@ -1270,10 +1341,10 @@ export class Game {
           // fire/aim would otherwise flip it back to idle and shoot / ADS from a gun that is being lowered.
           // The virtual cursor also blocks both, so clicking a HUD button never fires the weapon.
           // Weapons stay holstered for the whole insertion; they come back automatically on landing.
-          fire: !deploying && !cursorUp && !this.match.clashBuying && inp.is('fire'), firePressed: !deploying && !cursorUp && !this.match.clashBuying && inp.justPressed('fire'),
-          aim: !deploying && !cursorUp && cmd.aim && !p.mantle && !this.viewmodel.holstering,
+          fire: !deploying && !cursorUp && !downed && !this.match.clashBuying && inp.is('fire'), firePressed: !deploying && !cursorUp && !downed && !this.match.clashBuying && inp.justPressed('fire'),
+          aim: !deploying && !cursorUp && !downed && cmd.aim && !p.mantle && !this.viewmodel.holstering,
           sprinting: p.sprinting || !!p.mantle, reloadPressed: !deploying && inp.justPressed('reload'), mantling: !!p.mantle,
-          canFire: !deploying && !p.mantle && p.spawnProtect <= 1.3 && !this.viewmodel.holstering,
+          canFire: !deploying && !downed && !p.mantle && p.spawnProtect <= 1.3 && !this.viewmodel.holstering,
           crouched: p.crouching && !p.sliding, moveF: Math.hypot(p.velocity.x, p.velocity.z) / 4.6, airborne: !p.grounded,
         };
         if (winput.firePressed && p.spawnProtect > 0) p.spawnProtect = 0; // firing cancels spawn protection
@@ -1313,6 +1384,7 @@ export class Game {
 
       // Bots & world simulation.
       for (const b of this.bots) b.update(dt);
+      this.ultraRevive?.update(dt);
       this.nav.update(dt);
       this.ballistics.update(dt);
       this._updateGrenades(dt);

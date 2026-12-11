@@ -132,3 +132,26 @@ export function verifyHmacToken(token) {
   const res = inspectHmacToken(token);
   return res.ok ? res.data : null;
 }
+
+/**
+ * Verify a local admin session token (the one the dev/desktop server issues from
+ * /api/admin/verify-code). It is signed with LOCAL_ADMIN_SECRET, which is separate from the
+ * download-ticket secret, so it needs its own verifier.
+ */
+export function inspectAdminSession(token) {
+  const secret = process.env.LOCAL_ADMIN_SECRET;
+  if (!secret || !token || typeof token !== 'string' || !token.includes('.')) return null;
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return null;
+  const expected = createHmac('sha256', secret).update(payload).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (data?.role !== 'admin' || !data?.exp || Date.now() > data.exp) return null;
+    return data;
+  } catch {
+    return null;
+  }
+}

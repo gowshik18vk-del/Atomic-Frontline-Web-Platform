@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 import { clamp } from '../core/MathUtil.js';
+import { IS_ULTRA } from '../config/edition.js';
+// Side-effect-free static import: Standard never enters the Ultra builder branch.
+import { buildUltraAircraftBody } from '../ultra/UltraAircraftModels.js';
 
 /**
  * Generates procedural PBR aircraft fuselage skin textures (riveted aluminum panels,
@@ -136,7 +139,7 @@ function getSkin() {
  * retractable tricycle landing gear with spinning tires, cargo ramp, and nav/landing lights.
  */
 export class AircraftModel {
-  constructor(kind = 'c130', unifyFn = null) {
+  constructor(kind = 'c130', unifyFn = null, settings = null) {
     this.kind = kind;
     this.root = new THREE.Group();
     this.root.name = kind === 'c130' ? 'C130J_Aircraft' : 'AF29_Peregrine';
@@ -229,8 +232,34 @@ export class AircraftModel {
     }
 
     this.mats = { matBody, matBelly, matWing, matDark, matTire, matStrut, matGlass, matInterior, matStripe };
-    if (kind === 'c130') this._buildC130();
-    else this._buildRecon();
+    if (IS_ULTRA) {
+      const quality = Math.max(1, Math.min(3, Number(settings?.quality) || (settings?.physicsHz >= 120 ? 2 : 1)));
+      const ultraBody = buildUltraAircraftBody({
+        profile: kind,
+        mats: this.mats,
+        highQuality: Number(settings?.physicsHz) >= 120 || quality >= 2,
+        quality,
+      });
+      this.root.add(ultraBody);
+      const parts = ultraBody.userData.ultraAircraftParts || {};
+      this.propellers = parts.propellers || [];
+      this.propDiscs = parts.propDiscs || [];
+      this.strobes = parts.strobes || [];
+      this.navLights = parts.navLights || [];
+      this.landingLight = parts.landingLight || null;
+      this.jumpLights = parts.jumpLights || [];
+      this.wheels = parts.wheels || [];
+      this.gearAssemblies = parts.gearAssemblies || [];
+      this.ailerons = parts.ailerons || [];
+      this.flaps = parts.flaps || [];
+      this.elevators = parts.elevators || [];
+      this.rudder = parts.rudder || null;
+      this.ramp = parts.ramp || null;
+    } else if (kind === 'c130') {
+      this._buildC130();
+    } else {
+      this._buildRecon();
+    }
 
     this._buildContrails();
   }

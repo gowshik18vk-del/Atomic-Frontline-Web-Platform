@@ -4,6 +4,7 @@ import '@fontsource/rajdhani/700.css';
 import '@fontsource/barlow-condensed/600.css';
 import './ui/hud.css';
 import './ui/hud_editor.css';
+import './ui/ultra-hud.css';
 import { Game } from './game/Game.js';
 import { Multiplayer } from './game/Multiplayer.js';
 import { Menu, loadSettings, saveSettings } from './ui/Menu.js';

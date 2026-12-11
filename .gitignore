@@ -49,3 +49,6 @@ __pycache__/
 .env*
 
 electron-dist-clean/
+release/
+/probe-*.png
+/probe-*.mjs

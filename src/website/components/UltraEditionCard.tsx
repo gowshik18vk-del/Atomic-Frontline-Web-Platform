@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, CreditCard, Download, Lock, ShieldCheck, Zap } from 'lucide-react';
+import { CheckCircle2, Clock3, CreditCard, Download, Lock, ShieldCheck, Zap } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import type { AdminAuthState } from '../types';
 import {
   ULTRA_BUILDS,
   createUltraCheckout,
@@ -16,6 +17,10 @@ import {
 interface UltraEditionCardProps {
   user: User | null;
   onOpenAuth: (reason?: string) => void;
+  /** Admin auth lets the owner download the build before it goes on sale. */
+  adminAuth?: AdminAuthState | null;
+  /** When true the buy buttons are replaced by a "Coming Soon" button. */
+  comingSoon?: boolean;
 }
 
 function loadRazorpaySdk(): Promise<boolean> {
@@ -29,13 +34,20 @@ function loadRazorpaySdk(): Promise<boolean> {
   });
 }
 
-export const UltraEditionCard: React.FC<UltraEditionCardProps> = ({ user, onOpenAuth }) => {
+export const UltraEditionCard: React.FC<UltraEditionCardProps> = ({
+  user,
+  onOpenAuth,
+  adminAuth = null,
+  comingSoon = true,
+}) => {
   const [pricing, setPricing] = useState<UltraPricing | null>(null);
   const [license, setLicense] = useState<string | null>(() => getUltraLicense());
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
 
   const unlocked = licenseMatchesUser(license, user?.uid);
+  const isAdmin = !!adminAuth?.isAdmin;
+  const canDownload = unlocked || isAdmin;
   const hasForeignLicense = !!license && !!user && !unlocked;
 
   useEffect(() => {
@@ -117,16 +129,21 @@ export const UltraEditionCard: React.FC<UltraEditionCardProps> = ({ user, onOpen
       onOpenAuth('Sign in to download Atomic Frontline Ultra.');
       return;
     }
-    if (!license) {
+    if (!canDownload) {
       setStatus('Purchase Atomic Frontline Ultra to unlock the download.');
       return;
     }
     setBusy(true);
     setStatus('Authorizing paid download…');
     try {
-      const { downloadUrl, fileName } = await requestUltraDownload(slot, license, user);
+      const { downloadUrl, fileName, admin } = await requestUltraDownload(
+        slot,
+        license,
+        user,
+        adminAuth?.localSessionToken ?? null,
+      );
       triggerBrowserDownload(downloadUrl, fileName);
-      setStatus('Download authorized. Check your browser downloads.');
+      setStatus(admin && !unlocked ? 'Admin download authorized. Check your browser downloads.' : 'Download authorized. Check your browser downloads.');
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Ultra download is locked.');
     } finally {
@@ -183,11 +200,17 @@ export const UltraEditionCard: React.FC<UltraEditionCardProps> = ({ user, onOpen
             <ShieldCheck className="w-9 h-9 text-[#D6A34A]" />
           </div>
 
-          {unlocked ? (
+          {canDownload ? (
             <div className="space-y-3">
               <p className="inline-flex items-center gap-2 text-sm text-[#7dff6a]">
-                <CheckCircle2 className="w-4 h-4" /> Ultra license active on this account
+                <CheckCircle2 className="w-4 h-4" />
+                {unlocked ? 'Ultra license active on this account' : 'Admin access — download unlocked'}
               </p>
+              {isAdmin && !unlocked && (
+                <p className="inline-flex items-center gap-2 text-[11px] font-tactical uppercase tracking-[0.2em] text-[#D6A34A]">
+                  <ShieldCheck className="w-3.5 h-3.5" /> Owner / admin build
+                </p>
+              )}
               {ULTRA_BUILDS.map((build) => (
                 <button
                   key={build.slot}
@@ -200,6 +223,20 @@ export const UltraEditionCard: React.FC<UltraEditionCardProps> = ({ user, onOpen
                   {build.label} · {build.sizeLabel}
                 </button>
               ))}
+            </div>
+          ) : comingSoon ? (
+            <div className="space-y-3">
+              <button
+                type="button"
+                onClick={() => setStatus('Atomic Frontline Ultra is in final preparation. The paid PC build goes live shortly — check back soon.')}
+                className="af-btn-secondary w-full h-12 px-5 text-sm inline-flex items-center justify-center gap-2"
+              >
+                <Clock3 className="w-4 h-4" /> COMING SOON
+              </button>
+              <p className="text-[11px] text-[#A0A3A8] leading-relaxed">
+                The separate Ultra .exe is being finalised. The free Atomic Frontline builds stay
+                available now — Ultra launches at ₹{pricing?.baseInr ?? 500} / ${pricing?.usdAmount ?? 5}.
+              </p>
             </div>
           ) : (
             <div className="space-y-3">

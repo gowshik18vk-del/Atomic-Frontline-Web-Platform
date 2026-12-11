@@ -56,6 +56,10 @@ export class Player {
     this.spawnProtect = 0;
     this.deploymentState = 'on-foot';
     this.deploymentImmunity = 0;
+    // Ultra Clash Squad knockdown state. Always false in the standard edition.
+    this.downed = false;
+    this.downedTimer = 0;
+    this.reviveProgress = 0;
 
     this.position = new THREE.Vector3(); // feet
     this.velocity = new THREE.Vector3();
@@ -117,6 +121,9 @@ export class Player {
     this.yaw = yaw; this.pitch = 0;
     this.health = this.maxHealth;
     this.alive = true;
+    this.downed = false;
+    this.downedTimer = 0;
+    this.reviveProgress = 0;
     this.crouching = this.sliding = false;
     this.mantle = null;
     this.stepOffset = 0; this.lean = 0; this.tacSprint = false; this.sprinting = false; this.slideCooldown = 0;
@@ -633,6 +640,12 @@ export class Player {
   // ---------------- Combat ----------------
   takeDamage(amount, attacker, info = {}) {
     if (!this.alive) return 0;
+    // Ultra Clash Squad: a lethal hit knocks the operator down instead of killing them, and any
+    // further damage on a downed operator finishes them. The standard edition has no `ultraRevive`.
+    if (this.downed) {
+      this.game.ultraRevive?.finish?.(this, attacker, info);
+      return 0;
+    }
     const airborne = ['aircraft', 'deployment', 'airborne'].includes(this.deploymentState);
     if (airborne && info.type !== 'storm') return 0;
     if (info.type === 'fall' && (['aircraft', 'deployment', 'airborne', 'landing'].includes(this.deploymentState) || (this.deploymentImmunity ?? 0) > 0)) {
@@ -657,6 +670,8 @@ export class Player {
     this.game.onPlayerDamaged?.(effective, attacker, info);
     if (this.health <= 0) {
       this.health = 0;
+      // Ultra Clash Squad turns this into a knockdown; the system reports back when it handled it.
+      if (this.game.ultraRevive?.knockDown?.(this, attacker, info)) return effective;
       this.alive = false;
       this.game.onActorKilled(this, attacker, info);
     }
@@ -665,9 +680,45 @@ export class Player {
 
   regen(dt) {
     if (!this.alive) return;
+    // Ultra removes passive health regeneration: health only comes from medkits / armour plates.
+    if (this.game.ultraRules?.noPassiveRegen) return;
     if (this.time - this.lastDamageTime > 4 && this.health < this.maxHealth) {
       this.health = Math.min(this.maxHealth, this.health + 25 * dt);
     }
+  }
+
+  /**
+   * Ultra Clash Squad: the knocked-down operator can only crawl and look around.
+   * No shooting, no jumping, no sliding — the camera drops to ground level.
+   */
+  updateDowned(dt, cmd) {
+    this.time += dt;
+    if (this.spawnProtect > 0) this.spawnProtect -= dt;
+    this.slideCooldown = Math.max(0, this.slideCooldown - dt);
+    if (this.mantle) { this._updateMantle(dt); return; }
+
+    const fwd = this.forward(_uf), right = this.right(_ur);
+    const wish = _wish.set(0, 0, 0)
+      .addScaledVector(fwd, cmd.moveY)
+      .addScaledVector(right, cmd.moveX);
+    if (wish.lengthSq() > 1) wish.normalize();
+    this.moveIntent.set(cmd.moveX, cmd.moveY);
+
+    // A slow crawl: enough to reach a squadmate, never enough to break contact.
+    const speed = 0.85;
+    const target = _vh.copy(wish).multiplyScalar(speed);
+    this.velocity.x = damp(this.velocity.x, target.x, 10, dt);
+    this.velocity.z = damp(this.velocity.z, target.z, 10, dt);
+    if (this.grounded) this.velocity.y = Math.max(this.velocity.y, -2);
+    else this.velocity.y -= MOVE.gravity * dt;
+
+    this.crouching = true;
+    this.sprinting = false;
+    this.sliding = false;
+    this.eyeHeight.target = 0.55;
+    this.eyeHeight.update(dt);
+    // Reuse the character controller so a downed operator still collides with the world.
+    this._move(dt);
   }
 
   // Hitboxes for bot bullets: head sphere + body capsule (+ legs).

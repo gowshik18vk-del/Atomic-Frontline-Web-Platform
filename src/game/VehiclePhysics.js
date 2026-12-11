@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { clamp } from '../core/MathUtil.js';
 import { G } from '../core/Physics.js';
 import { simplifiedGeometry } from '../render/Lod.js';
+import { IS_ULTRA } from '../config/edition.js';
+// Static import is deliberate: the Ultra model builder is side-effect free and the runtime guard
+// below leaves the Standard vehicle path untouched.
+import { buildUltraVehicleBody, buildUltraVehicleWheel } from '../ultra/UltraVehicleModels.js';
 
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -111,7 +115,89 @@ export class TacticalVehicle {
     this.syncMesh();
   }
 
+  _buildUltraMesh() {
+    const root = new THREE.Group();
+    root.name = this.variant === 'buggy' ? 'Tactical_Buggy_Ultra' : 'Tactical_4x4_Ultra';
+    const quality = Math.max(1, Math.min(3, Number(this.game.settings?.quality) || (this.highQuality ? 2 : 1)));
+    const body = buildUltraVehicleBody({
+      variant: this.variant,
+      mats: this.game.materials,
+      highQuality: this.highQuality || quality >= 2,
+      quality,
+    });
+    const materials = body.userData.materials;
+    root.add(body);
+    this.chassis = body;
+    this._brakeMat = body.userData.brakeMaterial || null;
+
+    this.wheelMeshes = [];
+    for (const w of this.wheels) {
+      const steerGrp = new THREE.Group();
+      steerGrp.position.copy(w.local);
+      const spinGrp = new THREE.Group();
+      const wheelModel = buildUltraVehicleWheel({
+        diameter: this.wheelRadius * 2,
+        width: this.variant === 'buggy' ? 0.29 : 0.32,
+        highQuality: this.highQuality || quality >= 2,
+        quality,
+        materials,
+        variant: this.variant,
+      });
+      if (w.local.x < 0) wheelModel.rotation.y = Math.PI;
+      spinGrp.add(wheelModel);
+      steerGrp.add(spinGrp);
+
+      // Visible coilover, damper and triangulated wishbone links.
+      const inward = w.local.x < 0 ? 0.24 : -0.24;
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.55, 8), materials.chrome);
+      strut.position.set(inward, 0.18, 0);
+      strut.rotation.z = w.local.x < 0 ? -0.63 : 0.63;
+      strut.castShadow = true;
+      steerGrp.add(strut);
+
+      const springPoints = [];
+      for (let i = 0; i <= 28; i++) {
+        const t = i / 28;
+        const angle = t * Math.PI * 8;
+        springPoints.push(new THREE.Vector3(
+          inward + Math.cos(angle) * 0.075,
+          0.04 + t * 0.38,
+          Math.sin(angle) * 0.075,
+        ));
+      }
+      const spring = new THREE.Mesh(
+        new THREE.TubeGeometry(new THREE.CatmullRomCurve3(springPoints), 28, 0.012, 5, false),
+        materials.frame,
+      );
+      spring.castShadow = true;
+      steerGrp.add(spring);
+
+      for (const dz of [-0.24, 0.24]) {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.34, 6), materials.frame);
+        arm.position.set(inward * 0.55, -0.11, dz * 0.5);
+        arm.rotation.z = w.local.x < 0 ? -1.1 : 1.1;
+        arm.rotation.y = dz > 0 ? 0.45 : -0.45;
+        arm.castShadow = true;
+        steerGrp.add(arm);
+      }
+
+      root.add(steerGrp);
+      this.wheelMeshes.push({ steerGrp, spinGrp });
+    }
+
+    this.root = root;
+    this.scene.add(root);
+  }
+
   _buildMesh() {
+    // Ultra's budget profile runs 60 Hz physics but still receives the reduced-detail model kit.
+    // The Standard branch below remains the original implementation unchanged.
+    const ultraQuality = Math.max(0, Number(this.game.settings?.quality) || 0);
+    if (IS_ULTRA && (this.highQuality || ultraQuality >= 1)) {
+      this._buildUltraMesh();
+      return;
+    }
+
     const root = new THREE.Group();
     root.name = this.variant === 'buggy' ? 'Tactical_Buggy' : 'Tactical_4x4';
 

@@ -286,6 +286,35 @@ export class Match {
     return { pos, yaw: best.yaw };
   }
 
+  /**
+   * Ultra Clash Squad: a lethal hit that knocked an operator down instead of eliminating them.
+   * The kill is NOT scored here — the operator is still in the round and can be revived. Only a
+   * real elimination (bleed-out or finish) goes through `onKill`.
+   */
+  onKnock(victim, killer, info) {
+    const g = this.game, hud = g.hud;
+    const weaponName = info?.weapon ? (WEAPONS[info.weapon]?.name ?? info.weapon) : info?.type === 'grenade' ? 'FRAG' : info?.type === 'melee' ? 'MELEE' : info?.type === 'fall' ? 'FALL' : '';
+    hud?.killfeed?.(killer && killer !== victim ? killer : null, victim, weaponName, info?.headshot, killer === g.player || victim === g.player, 'knock');
+    if (killer === g.player && victim !== g.player) {
+      killer.stats.score += 50;
+      hud?.score?.('ENEMY KNOCKED', 50);
+      hud?.banner?.('ENEMY KNOCKED', 'FINISH THEM OR LET THEM BLEED OUT', 2.0, 'ally');
+    } else if (victim === g.player) {
+      hud?.banner?.('KNOCKED DOWN', 'HOLD ON — A SQUADMATE CAN REVIVE YOU', 2.6, 'enemy');
+    }
+  }
+
+  /**
+   * Ultra Clash Squad: the downed operator was finally eliminated (bleed-out or a finish kill).
+   * The full kill is scored by `onKill`, which runs right after this through `onActorKilled`.
+   */
+  onKnockResolved(victim, killer, info) {
+    const g = this.game;
+    if (victim === g.player) {
+      g.hud?.banner?.('ELIMINATED', info?.type === 'bleedout' ? 'YOU BLEEDED OUT' : 'FINISHED BY THE ENEMY', 2.6, 'enemy');
+    }
+  }
+
   onKill(victim, killer, info) {
     const g = this.game, mode = g.mode, hud = g.hud;
     victim.stats.deaths++;

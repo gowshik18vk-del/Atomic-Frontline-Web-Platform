@@ -5,6 +5,7 @@
  * desktop shell (window.__ATOMIC_EDITION__) or by ?edition=ultra, so the original build is never
  * modified at runtime unless it explicitly asks for Ultra.
  */
+import { getUltraAutoProfile } from '../ultra/UltraHardware.js';
 
 export const ULTRA_PRICE = Object.freeze({ inr: 500, usd: 5 });
 
@@ -94,23 +95,32 @@ export const EDITION = detectEdition();
 export const IS_ULTRA = EDITION === 'ultra';
 
 /**
- * Apply the Ultra first-run defaults. A saved ultraPreset means the player has already chosen a
- * profile, so their settings are left alone.
+ * Apply the Ultra first-run defaults. AUTO is re-evaluated on every launch so a laptop GPU or RAM
+ * change is honoured. A preset the player explicitly selected stays untouched.
  */
 export function applyEditionDefaults(settings) {
   if (!IS_ULTRA || !settings) return settings;
   settings.edition = 'ultra';
-  if (!settings.ultraPreset) {
+  if (!settings.ultraPresetUserSelected) {
+    settings.ultraPreset = 'auto';
+    Object.assign(settings, getUltraAutoProfile());
+  } else if (!settings.ultraPreset) {
     settings.ultraPreset = 'cinematic';
-    Object.assign(settings, ULTRA_PRESETS.cinematic);
   }
   return settings;
 }
 
-/** Apply one of the three Ultra profiles in place. */
+/** Apply AUTO or one of the three manual Ultra profiles in place. */
 export function applyUltraPreset(settings, presetId) {
+  if (presetId === 'auto') {
+    settings.ultraPreset = 'auto';
+    settings.ultraPresetUserSelected = false;
+    Object.assign(settings, getUltraAutoProfile());
+    return settings;
+  }
   const preset = ULTRA_PRESETS[presetId] || ULTRA_PRESETS.cinematic;
   settings.ultraPreset = presetId in ULTRA_PRESETS ? presetId : 'cinematic';
+  settings.ultraPresetUserSelected = true;
   for (const [key, value] of Object.entries(preset)) {
     if (key === 'label' || key === 'detail') continue;
     settings[key] = value;

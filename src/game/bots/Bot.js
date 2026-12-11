@@ -87,6 +87,11 @@ export class Bot {
     this.moveTarget = null;
     this.coverPos = null;
     this.peekTimer = 0;
+    // Ultra Clash Squad knockdown state. Always false in the standard edition.
+    this.downed = false;
+    this.downedTimer = 0;
+    this.reviveProgress = 0;
+    this.reviveTarget = null;
     this.repathTimer = 0;
     this.stuckTimer = 0;
     this.lastPos = new THREE.Vector3();
@@ -117,6 +122,10 @@ export class Bot {
     this.health = this.maxHealth;
     this.armor = 0;
     this.alive = true;
+    this.downed = false;
+    this.downedTimer = 0;
+    this.reviveProgress = 0;
+    this.reviveTarget = null;
     this.brState = 'on-foot';
     this.deploymentState = 'on-foot';
     this.hasGun = true;
@@ -310,6 +319,8 @@ export class Bot {
     let best = null, bestScore = -Infinity;
     for (const [a, rec] of this.memory) {
       if (!a.alive) continue;
+      // Ultra: a downed operator is no longer a valid target — nobody shoots at a picked-up body.
+      if (a.downed) continue;
       if ((a.brState && a.brState !== 'on-foot') || (a.deploymentState && a.deploymentState !== 'on-foot')) continue;
       const d = a.position.distanceTo(this.position);
       const isHuman = (a === g.player || a.isPlayer || a.isRemote);
@@ -359,11 +370,22 @@ export class Bot {
       reload: !visible && w.ammo < w.stats.mag * 0.4 && w.reserve > 0 ? 0.7 : 0,
       grenade: rec && !visible && this.grenades > 0 && w.state !== 'reload' && this.game.time - rec.lastTime < 3 && rec.lastPos.distanceTo(this.position) < 28 && rec.lastPos.distanceTo(this.position) > 8 ? 0.65 : 0,
     };
+    // Ultra Clash Squad: picking up a downed squadmate outranks patrol, but a bot that can see an
+    // enemy fights first. Once a revive channel is under way the bot commits to finishing it.
+    const reviveTarget = this.game.ultraRevive?.findReviveTarget?.(this) || null;
+    const reviveCommitted = this.goal === 'revive' && !!reviveTarget
+      && (this.game.ultraRevive?.progressOf?.(reviveTarget) || 0) > 0;
+    scores.revive = reviveTarget ? (reviveCommitted ? 1.2 : visible ? 0.6 : 0.99) : 0;
     if (this.diffKey === 'recruit') scores.cover *= 0.5;
     if (scores[this.goal] !== undefined) scores[this.goal] += 0.1;
     let best = 'patrol', bs = -1;
     for (const k in scores) if (scores[k] > bs) { bs = scores[k]; best = k; }
     if (best !== this.goal) this.setGoal(best);
+    // Keep the revive target fresh while the goal is active.
+    if (this.goal === 'revive' && !this.game.ultraRevive?.isDowned?.(this.reviveTarget)) {
+      this.reviveTarget = reviveTarget;
+      if (!reviveTarget) this.setGoal('patrol');
+    }
   }
 
   setGoal(goal) {
@@ -372,6 +394,8 @@ export class Bot {
     if (goal === 'cover') this.coverPos = this.findCover();
     if (goal === 'patrol') this.moveTarget = null;
     if (goal === 'grenade') this.throwGrenade();
+    if (goal === 'revive') this.reviveTarget = this.game.ultraRevive?.findReviveTarget?.(this) || null;
+    if (goal !== 'revive') this.reviveTarget = null;
   }
 
   findCover() {
@@ -421,6 +445,13 @@ export class Bot {
       this.spareModel.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.game.materials?.applyIndoor?.(m); });
     }
     if (!this.alive) { if (pDistSq < 165 * 165) this.model?.update(dt, this); return; }
+    // Ultra Clash Squad: a downed bot lies still until somebody picks it up or it bleeds out.
+    if (this.downed) {
+      this.velocity.set(0, 0, 0);
+      if (this.agent) this.agent.requestMoveVelocity({ x: 0, y: 0, z: 0 });
+      this.model?.update(dt, this);
+      return;
+    }
     if (this.brState && this.brState !== 'on-foot') {
       if (this.model?.root?.visible && pDistSq < 600 * 600) this.model.update(dt, this);
       return;
@@ -552,6 +583,25 @@ export class Bot {
       }
       case 'grenade': {
         if (this.goalTimer > 0.6) this.setGoal('investigate');
+        break;
+      }
+      case 'revive': {
+        // Ultra Clash Squad: run to the downed squadmate and hold the revive channel.
+        const target = this.reviveTarget;
+        if (!target || !this.game.ultraRevive?.isDowned?.(target)) {
+          this.setGoal('patrol');
+          break;
+        }
+        this.moveTarget = target.position;
+        lookAt = target.position.clone().setY(target.position.y + 0.5);
+        const d = this.position.distanceTo(target.position);
+        if (d <= 2.8) {
+          // In range: stop, kneel and channel the revive.
+          desiredVel = new THREE.Vector3();
+          crouchT = 1;
+          this.game.ultraRevive?.channelRevive?.(this, target, dt);
+        }
+        if (this.goalTimer > 20) this.setGoal('patrol');
         break;
       }
     }
@@ -757,6 +807,12 @@ export class Bot {
 
   takeDamage(amount, attacker, info = {}) {
     if (!this.alive) return 0;
+    // Ultra Clash Squad: a lethal hit knocks the bot down instead of killing it, and further damage
+    // on a downed bot finishes it. The standard edition has no `ultraRevive`.
+    if (this.downed) {
+      this.game.ultraRevive?.finish?.(this, attacker, info);
+      return 0;
+    }
     if (this.brState && this.brState !== 'on-foot' && info.type !== 'storm') return 0;
     if (this.spawnProtect > 0 && info.type !== 'storm') return 0;
     let effective = amount;
@@ -772,6 +828,8 @@ export class Bot {
     this.model?.onHit(this, info);
     if (this.health <= 0) {
       this.health = 0;
+      // Ultra Clash Squad turns this into a knockdown; the system reports back when it handled it.
+      if (this.game.ultraRevive?.knockDown?.(this, attacker, info)) return effective;
       this.alive = false;
       if (this.agent) this.agent.requestMoveVelocity({ x: 0, y: 0, z: 0 });
       this.game.onActorKilled(this, attacker, info);

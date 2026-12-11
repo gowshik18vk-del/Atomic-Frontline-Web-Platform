@@ -1,7 +1,7 @@
 import React from 'react';
 import { AlertCircle, CheckCircle2, Download, Lock, Play } from 'lucide-react';
 import type { User } from 'firebase/auth';
-import type { BuildArtifact, BuildsState, DownloadProgressState, ReleaseRecord } from '../types';
+import type { AdminAuthState, BuildArtifact, BuildsState, DownloadProgressState, ReleaseRecord } from '../types';
 import { formatBytes } from '../services/siteService';
 import { UltraEditionCard } from '../components/UltraEditionCard';
 
@@ -9,6 +9,7 @@ interface DownloadPageProps {
   builds: BuildsState;
   releases: ReleaseRecord[];
   user: User | null;
+  adminAuth?: AdminAuthState | null;
   downloadProgress: DownloadProgressState;
   onRequestDownload: (build: BuildArtifact) => void;
   onPlayBrowser: () => void;
@@ -19,6 +20,7 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
   builds,
   releases,
   user,
+  adminAuth = null,
   downloadProgress,
   onRequestDownload,
   onPlayBrowser,
@@ -152,7 +154,7 @@ export const DownloadPage: React.FC<DownloadPageProps> = ({
       )}
 
       {/* PAID PC EDITION — separate Ultra build, gated by a server-verified license. */}
-      <UltraEditionCard user={user} onOpenAuth={onOpenAuth} />
+      <UltraEditionCard user={user} onOpenAuth={onOpenAuth} adminAuth={adminAuth} comingSoon />
 
       {/* WINDOWS PC (.EXE) */}
       <section className="grid lg:grid-cols-12 gap-10 border-t border-[#F3F3F3]/10 pt-12 mt-16">

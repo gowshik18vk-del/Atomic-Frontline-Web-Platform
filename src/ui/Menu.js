@@ -12,7 +12,10 @@ import { LOBBY_CONFIG, WEEKLY_EVENT, isBattleRoyaleMap } from '../config/lobby.j
 import { ICONS } from './Icons.js';
 import { detectDevice, getSavedDeviceChoice } from '../core/Device.js';
 import { IS_ULTRA, ULTRA_PRESETS, ULTRA_PRICE, applyUltraPreset } from '../config/edition.js';
+import { ultraHardwareSummary } from '../ultra/UltraHardware.js';
+import { UltraMenu } from '../ultra/UltraMenu.js';
 import { hasUltraLicense, openUltraStoreModal } from './UltraStore.js';
+import '../ultra/ultra.css';
 
 const isNativeGameShell = () => !!(
   window.atomicDesktop?.isDesktop ||
@@ -72,7 +75,7 @@ export function loadSettings() {
       if (!WEAPONS[merged.loadout.secondary]) merged.loadout.secondary = 'p226';
       if (merged.cursorMode !== 'toggle') merged.cursorMode = 'hold';
       if (!CURSOR_KEYS.some((k) => k.code === merged.cursorKey)) merged.cursorKey = 'AltLeft';
-      if (!['cinematic', 'performance', 'realism'].includes(merged.ultraPreset)) merged.ultraPreset = null;
+      if (!['auto', 'cinematic', 'performance', 'realism'].includes(merged.ultraPreset)) merged.ultraPreset = null;
       merged.physicsHz = Math.min(240, Math.max(60, Number(merged.physicsHz) || 60));
       merged.physicsIterations = Math.min(16, Math.max(1, Number(merged.physicsIterations) || 4));
       merged.ultraHdTier = Math.min(2, Math.max(0, Number(merged.ultraHdTier) || 0));
@@ -138,6 +141,7 @@ export class Menu {
     this.pendingPrivateRoomCode = new URLSearchParams(location.search).get('room')?.trim() || '';
     this.eventsTab = 'draw';
     this.armoryTab = 'primary'; // 'primary' | 'secondary'
+    this.ultraMenu = IS_ULTRA ? new UltraMenu(this) : null;
 
     this.el = h(`<div class="menu" id="menu">
       <div class="bgfx"></div>
@@ -622,6 +626,7 @@ export class Menu {
     this._eventCountdownTimer = null;
     const isHomeLobby = (this.page === 'home' || this.page === 'private-room') && !this.paused;
     this.el.classList.toggle('is-home-lobby', isHomeLobby);
+    this.el.classList.toggle('is-ultra-home', IS_ULTRA && !this.paused && this.page === 'home');
     this.el.classList.toggle('is-armory-screen', this.page === 'gunsmith');
     this.el.classList.toggle('is-auth-screen', this.page === 'login' || this.page === 'create-profile');
 
@@ -640,7 +645,9 @@ export class Menu {
     // Only the pause home page is the pause card. Settings/Controls must still render while the
     // simulation is paused; previously every action kept drawing pauseHtml(), so those buttons
     // appeared to do nothing.
-    if (this.paused && this.page === 'home') {
+    if (IS_ULTRA && !this.paused && this.page === 'home') {
+      m.innerHTML = this.ultraMenu.render();
+    } else if (this.paused && this.page === 'home') {
       m.innerHTML = this.pauseHtml();
     } else {
       const pages = {
@@ -660,6 +667,9 @@ export class Menu {
       m.innerHTML = fn.call(this);
     }
     this.bindPage();
+    if (IS_ULTRA && !this.paused && this.page === 'home') {
+      this.ultraMenu?.bind?.(m);
+    }
     if (this.page === 'private-room') {
       const joinEl = m.querySelector('#prJoinInput');
       const chatEl = m.querySelector('#prRoomChatInput');
@@ -2062,7 +2072,8 @@ export class Menu {
         ${range('fov', 'Field of view', 70, 120, 1)}${range('viewmodelFov', 'Viewmodel FOV', 40, 70, 1)}
         ${sel('quality', 'Quality', [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']])}
         ${sel('fxQuality', 'Visual effects', [[0, 'Low'], [1, 'Medium'], [2, 'High'], [3, 'Ultra']])}
-        ${IS_ULTRA ? sel('ultraPreset', 'Ultra preset', Object.entries(ULTRA_PRESETS).map(([k, p]) => [k, p.label])) : ''}
+        ${IS_ULTRA ? sel('ultraPreset', 'Ultra preset', [['auto', 'AUTO'], ...Object.entries(ULTRA_PRESETS).map(([k, p]) => [k, p.label])]) : ''}
+        ${IS_ULTRA ? `<label>Hardware</label><span class="val">${ultraHardwareSummary().label}</span><span></span>` : ''}
         ${IS_ULTRA ? `<label>Edition</label><span class="val">ULTRA · ₹${ULTRA_PRICE.inr} / $${ULTRA_PRICE.usd}</span><span></span>` : ''}
         ${IS_ULTRA ? sel('physicsHz', 'Physics rate', [[60, '60 Hz'], [120, '120 Hz'], [144, '144 Hz']]) : ''}
         ${IS_ULTRA ? sel('physicsIterations', 'Solver iterations', [[4, '4'], [8, '8'], [12, '12']]) : ''}

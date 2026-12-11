@@ -22,6 +22,9 @@
     "app:build:ultra": "npm run build && node scripts/bundle-desktop-server.mjs && electron-builder --win --config electron-builder.ultra.yml",
     "ultra:hd": "python scripts/build-ultra-hd-pack.py",
     "ultra:release": "node scripts/package-ultra-release.mjs",
+    "ultra:test": "node scripts/test-ultra-revive.mjs && node scripts/test-ultra-api.mjs",
+    "ultra:probe": "node scripts/probe-editions.mjs",
+    "ultra:shot": "node scripts/shoot-ultra-lobby.mjs",
     "apk:sync": "npm run build && cap sync android",
     "apk:build": "npm run apk:sync && cd android && gradlew.bat assembleRelease"
   },

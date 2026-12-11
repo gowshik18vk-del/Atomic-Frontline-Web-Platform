@@ -110,23 +110,26 @@ export async function verifyUltraPayment(payload: Record<string, unknown>): Prom
 
 export async function requestUltraDownload(
   slot: UltraBuildSlot['slot'],
-  license: string,
+  license: string | null,
   user: User,
-): Promise<{ downloadUrl: string; fileName: string }> {
+  adminToken?: string | null,
+): Promise<{ downloadUrl: string; fileName: string; admin?: boolean }> {
   const idToken = await user.getIdToken();
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    authorization: `Bearer ${idToken}`,
+  };
+  if (adminToken) headers['x-admin-session'] = adminToken;
   const res = await fetch('/api/ultra/ticket', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      authorization: `Bearer ${idToken}`,
-    },
-    body: JSON.stringify({ slot, ultraLicense: license }),
+    headers,
+    body: JSON.stringify({ slot, ultraLicense: license || '' }),
   });
   const data = await res.json();
   if (!res.ok || !data?.downloadUrl) {
     throw new Error(data?.error || 'Ultra download is locked.');
   }
-  return { downloadUrl: data.downloadUrl as string, fileName: data.fileName as string };
+  return { downloadUrl: data.downloadUrl as string, fileName: data.fileName as string, admin: !!data.admin };
 }
 
 export function triggerBrowserDownload(url: string, fileName: string): void {

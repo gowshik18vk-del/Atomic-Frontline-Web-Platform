@@ -1,0 +1,180 @@
+/* =====================================================================================
+   ULTRA — Clash Squad knocked-down / revival overlay.
+   Scoped to the `#downed` element so the standard build is unaffected (it never sets it).
+   ===================================================================================== */
+#downed {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+  font-family: var(--font);
+}
+#downed[hidden] { display: none; }
+
+#downed .dn-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 28%, rgba(28, 4, 6, 0.55) 72%, rgba(10, 2, 3, 0.92) 100%);
+  animation: dn-pulse 1.6s ease-in-out infinite;
+}
+
+#downed .dn-panel {
+  position: relative;
+  width: min(560px, 76vw);
+  padding: 26px 30px 22px;
+  text-align: center;
+  background: linear-gradient(180deg, rgba(12, 8, 10, 0.9), rgba(6, 4, 5, 0.94));
+  border: 1px solid rgba(255, 77, 90, 0.42);
+  clip-path: var(--cut);
+  box-shadow: 0 0 48px rgba(255, 77, 90, 0.18), var(--ts);
+  animation: dn-rise 0.24s var(--ease) both;
+}
+
+#downed .dn-tag {
+  font: 700 11px var(--font);
+  letter-spacing: 0.42em;
+  color: var(--enemy);
+  opacity: 0.85;
+}
+#downed .dn-title {
+  margin: 6px 0 14px;
+  font: 700 34px/1 var(--font);
+  letter-spacing: 0.16em;
+  color: #fff;
+  text-shadow: 0 0 22px rgba(255, 77, 90, 0.55);
+}
+#downed .dn-timer {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+#downed .dn-seconds {
+  font: 700 56px/1 var(--font);
+  color: var(--enemy);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 26px rgba(255, 77, 90, 0.5);
+}
+#downed .dn-timer small {
+  font: 600 11px var(--font);
+  letter-spacing: 0.22em;
+  color: var(--dim);
+}
+#downed .dn-bar {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+#downed .dn-bar i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left;
+  background: linear-gradient(90deg, var(--enemy), #ff9a5a);
+  transition: transform 0.12s linear;
+}
+#downed.urgent .dn-seconds { animation: pulse 0.7s ease-in-out infinite; }
+#downed.urgent .dn-bar i { background: var(--enemy); }
+
+#downed .dn-revive {
+  margin-top: 16px;
+  opacity: 0.35;
+  transition: opacity 0.18s var(--ease);
+}
+#downed .dn-revive.active { opacity: 1; }
+#downed .dn-revive-label {
+  display: block;
+  margin-bottom: 6px;
+  font: 700 11px var(--font);
+  letter-spacing: 0.24em;
+  color: var(--ally);
+}
+#downed .dn-rbar {
+  height: 6px;
+  background: rgba(76, 181, 255, 0.14);
+  border: 1px solid rgba(76, 181, 255, 0.3);
+  overflow: hidden;
+}
+#downed .dn-rbar i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  transform-origin: left;
+  transform: scaleX(0);
+  background: linear-gradient(90deg, var(--ally), #9ee2ff);
+  transition: transform 0.1s linear;
+}
+#downed .dn-hint {
+  margin-top: 14px;
+  font: 600 11px var(--font);
+  letter-spacing: 0.18em;
+  color: var(--faint);
+}
+
+/* Revive prompt shown to the player at the bottom of the screen. */
+#prompt .revive-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px;
+  font: 700 12px var(--font);
+  letter-spacing: 0.18em;
+  color: var(--ally);
+  background: rgba(6, 14, 20, 0.78);
+  border: 1px solid rgba(76, 181, 255, 0.35);
+  clip-path: var(--cut-s);
+}
+#prompt .revive-hint.active { color: #fff; border-color: rgba(76, 181, 255, 0.7); }
+#prompt .revive-hint kbd {
+  font: 700 11px var(--font);
+  padding: 2px 6px;
+  color: #06121a;
+  background: var(--ally);
+  border-radius: 2px;
+}
+#prompt .revive-hint i {
+  display: inline-block;
+  width: 44px;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.16);
+  position: relative;
+  overflow: hidden;
+}
+#prompt .revive-hint i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: var(--p, 0%);
+  background: var(--ally);
+  transition: width 0.08s linear;
+}
+
+/* Knock-down marker in the kill feed. */
+#killfeed .ic.knock {
+  width: 12px;
+  height: 12px;
+  margin-right: 4px;
+  background: var(--enemy);
+  clip-path: polygon(50% 0, 100% 42%, 78% 100%, 22% 100%, 0 42%);
+}
+
+@keyframes dn-pulse {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 1; }
+}
+@keyframes dn-rise {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #downed .dn-vignette,
+  #downed .dn-panel,
+  #downed.urgent .dn-seconds { animation: none; }
+  #downed .dn-bar i,
+  #downed .dn-rbar i { transition: none; }
+}

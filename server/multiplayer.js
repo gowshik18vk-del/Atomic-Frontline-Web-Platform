@@ -6,6 +6,13 @@ import { createServer } from 'node:http';
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, resolve } from 'node:path';
 import { OAuth2Client } from 'google-auth-library';
+// Paid Atomic Frontline Ultra endpoints. These are the SAME serverless handlers Vercel runs, so
+// the local dev server and the Electron desktop relay enforce exactly the same paid gate.
+import ultraPricingHandler from '../api/ultra/pricing.js';
+import ultraTicketHandler from '../api/ultra/ticket.js';
+import ultraDownloadHandler from '../api/ultra/download/[slot].js';
+import { ULTRA_BUILD_SLOTS } from '../api/ultra/_catalog.js';
+import { inspectHmacToken } from '../api/_lib/auth.js';
 const PORT = Number(process.env.PORT || 8081);
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID;
 const FIREBASE_API_KEY = process.env.VITE_FIREBASE_API_KEY || '';
@@ -211,6 +218,74 @@ const OFFICIAL_BUILD_SLOTS = {
   'pc-portable-legacy': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline-1.0.0-Portable.exe', defaultVersion: '1.0.0', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
 };
 
+/**
+ * Local copy of the paid Ultra binaries. The `release/` folder holds the exact asset names the
+ * paid endpoints expect; `dist-electron-ultra/` is the raw electron-builder output and is used as
+ * a fallback so a local dev run works before the release folder is populated.
+ */
+const ULTRA_LOCAL_BUILD_SLOTS = {
+  'pc-ultra-installer': {
+    contentType: 'application/vnd.microsoft.portable-executable',
+    canonicalFile: 'Atomic-Frontline-Ultra-1.0.0-Setup.exe',
+    candidates: [
+      { dir: resolve('release'), file: 'Atomic-Frontline-Ultra-1.0.0-Setup.exe' },
+      { dir: resolve('dist-electron-ultra'), file: 'Atomic Frontline Ultra Setup 1.0.0.exe' },
+    ],
+  },
+  'pc-ultra-portable': {
+    contentType: 'application/vnd.microsoft.portable-executable',
+    canonicalFile: 'Atomic-Frontline-Ultra-1.0.0-Portable.exe',
+    candidates: [
+      { dir: resolve('release'), file: 'Atomic-Frontline-Ultra-1.0.0-Portable.exe' },
+      { dir: resolve('dist-electron-ultra'), file: 'Atomic Frontline Ultra-1.0.0-Portable.exe' },
+    ],
+  },
+};
+
+async function resolveLocalUltraBuildFile(slot) {
+  const spec = ULTRA_LOCAL_BUILD_SLOTS[slot];
+  if (!spec) return null;
+  for (const candidate of spec.candidates) {
+    const fullPath = resolve(candidate.dir, candidate.file);
+    if (!fullPath.startsWith(candidate.dir)) continue;
+    try {
+      const info = await stat(fullPath);
+      if (!info.isFile() || info.size <= 0) continue;
+      return {
+        slot,
+        fileName: spec.canonicalFile,
+        fullPath,
+        sizeBytes: info.size,
+        updatedAt: info.mtime.toISOString(),
+        contentType: spec.contentType,
+      };
+    } catch {
+      // Try the next candidate.
+    }
+  }
+  return null;
+}
+
+/**
+ * The Vercel handlers use `res.status(code).json(data)`, which a bare Node ServerResponse does
+ * not have. Add those two helpers instead of rewriting the handlers, so the local server and the
+ * deployed endpoints always agree on the response shape.
+ */
+function vercelLikeResponse(res) {
+  if (!res.status) {
+    res.status = (code) => {
+      res.statusCode = code;
+      return res;
+    };
+    res.json = (data) => {
+      if (!res.getHeader('content-type')) res.setHeader('content-type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify(data));
+      return res;
+    };
+  }
+  return res;
+}
+
 async function readLocalBuildsMeta() {
   try {
     return JSON.parse(await readFile(localBuildsMetaPath, 'utf8'));
@@ -365,8 +440,74 @@ export async function handleApi(req, res) {
     }
     return reply(res, 200, { authorized: true, uid: verified.uid, sessionId: verified.sessionId, expiresAt: verified.exp });
   }
-  if (req.method === 'POST' && pathname === '/api/builds/ticket') {
-    try {
+  // ------------------------------------------------------------------ paid Ultra
+  // Atomic Frontline Ultra is a SEPARATE paid product. These routes never touch the free build
+  // slots above, so the standard Atomic Frontline download flow is untouched.
+  if (req.method === 'GET' && pathname === '/api/ultra/pricing') {
+    return ultraPricingHandler(req, vercelLikeResponse(res));
+  }
+  if (req.method === 'POST' && pathname === '/api/ultra/ticket') {
+    return ultraTicketHandler(req, vercelLikeResponse(res));
+  }
+  if ((req.method === 'GET' || req.method === 'HEAD') && pathname.startsWith('/api/ultra/download/')) {
+    const slot = decodeURIComponent(pathname.slice('/api/ultra/download/'.length));
+    if (!ULTRA_BUILD_SLOTS[slot]) {
+      return reply(res, 404, { error: 'Ultra build not available.' });
+    }
+    req.query = {
+      ...Object.fromEntries(parsedUrl.searchParams.entries()),
+      slot,
+    };
+
+    // Paid gate: a signed Ultra download ticket is mandatory. There is NO bearer-token fallback
+    // here, unlike the free build endpoint.
+    const rawTicket = String(req.query.ticket || req.headers['x-download-ticket'] || '').trim();
+    const ticketData = rawTicket ? inspectHmacToken(rawTicket) : null;
+    if (!ticketData || ticketData.role !== 'download' || ticketData.slot !== slot || ticketData.ultra !== true) {
+      res.setHeader('x-auth-reason', `${rawTicket ? 'invalid_ticket' : 'missing_ticket'}`);
+      return reply(res, 402, { error: 'A paid Atomic Frontline Ultra download ticket is required.' });
+    }
+
+    // Serve the local binary when it exists (dev server / desktop relay); otherwise fall back to
+    // the GitHub release asset through the shared Vercel handler.
+    const local = await resolveLocalUltraBuildFile(slot);
+    if (local) {
+      const rangeHeader = req.headers.range;
+      if (rangeHeader) {
+        const m = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+        if (m) {
+          const start = m[1] ? Number.parseInt(m[1], 10) : 0;
+          const end = m[2] ? Math.min(Number.parseInt(m[2], 10), local.sizeBytes - 1) : local.sizeBytes - 1;
+          if (!Number.isNaN(start) && !Number.isNaN(end) && start <= end && start < local.sizeBytes) {
+            res.writeHead(206, {
+              'content-type': local.contentType,
+              'content-range': `bytes ${start}-${end}/${local.sizeBytes}`,
+              'accept-ranges': 'bytes',
+              'content-length': String(end - start + 1),
+              'content-disposition': `attachment; filename="${local.fileName.replace(/"/g, '')}"`,
+              'cache-control': 'no-store',
+            });
+            if (req.method === 'HEAD') return res.end();
+            createReadStream(local.fullPath, { start, end }).pipe(res);
+            return;
+          }
+        }
+      }
+      res.writeHead(200, {
+        'content-type': local.contentType,
+        'accept-ranges': 'bytes',
+        'content-length': String(local.sizeBytes),
+        'content-disposition': `attachment; filename="${local.fileName.replace(/"/g, '')}"`,
+        'cache-control': 'no-store',
+      });
+      if (req.method === 'HEAD') return res.end();
+      createReadStream(local.fullPath).pipe(res);
+      return;
+    }
+    return ultraDownloadHandler(req, vercelLikeResponse(res));
+  }
+
+  if (req.method === 'POST' && pathname === '/api/builds/ticket') {    try {
       const user = await requireAuthenticatedUser(req);
       const input = await bodyJson(req);
       const slot = String(input?.slot || '').trim();

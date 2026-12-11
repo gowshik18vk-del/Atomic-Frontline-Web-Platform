@@ -470,6 +470,7 @@ export const App: React.FC = () => {
               builds={builds}
               releases={releases}
               user={user}
+              adminAuth={adminAuth}
               downloadProgress={downloadProgress}
               onRequestDownload={handleRequestDownload}
               onPlayBrowser={launchBrowserGame}

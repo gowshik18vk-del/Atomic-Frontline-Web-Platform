@@ -1,8 +1,8 @@
 {
-  "name": "atomic-frontline",
+  "name": "atomic-frontline-ultra",
   "version": "1.0.2",
-  "description": "3D tactical FPS with LAN multiplayer and WebRTC voice",
-  "main": "electron/main.cjs",
+  "description": "Atomic Frontline Ultra - paid cinematic PC edition with HD assets, 120-144 Hz physics and Ultra-only gameplay",
+  "main": "electron/main-ultra.cjs",
   "author": "",
   "homepage": "https://atomic-frontline.vercel.app",
   "scripts": {
@@ -80,8 +80,9 @@
   },
   "type": "module",
   "build": {
-    "appId": "com.atomicfrontline.game",
-    "productName": "Atomic Frontline",
+    "appId": "com.atomicfrontline.ultra",
+    "productName": "Atomic Frontline Ultra",
+    "copyright": "Copyright © 2026 Atomic Frontline",
     "asar": true,
     "asarUnpack": [
       "electron/server-bundle.mjs",
@@ -90,7 +91,17 @@
     ],
     "directories": {
       "buildResources": "build",
-      "output": "dist-electron"
+      "output": "dist-electron-ultra"
+    },
+    "extraResources": [
+      {
+        "from": "ultra-assets",
+        "to": "ultra-assets"
+      }
+    ],
+    "extraMetadata": {
+      "main": "electron/main-ultra.cjs",
+      "version": "1.0.0"
     },
     "files": [
       "dist/**/*",
@@ -123,12 +134,13 @@
       "runAfterFinish": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "Atomic Frontline",
+      "shortcutName": "Atomic Frontline Ultra",
       "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico"
+      "uninstallerIcon": "build/icon.ico",
+      "artifactName": "Atomic-Frontline-Ultra-1.0.0-Setup.exe"
     },
     "portable": {
-      "artifactName": "Atomic Frontline-${version}-Portable.exe"
+      "artifactName": "Atomic-Frontline-Ultra-1.0.0-Portable.exe"
     }
   }
 }

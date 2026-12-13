@@ -1,9 +1,9 @@
 /**
- * Edition configuration.
+ * Atomic Frontline Ultra edition configuration.
  *
- * The standard game and Atomic Frontline Ultra share one engine. The edition is selected by the
- * desktop shell (window.__ATOMIC_EDITION__) or by ?edition=ultra, so the original build is never
- * modified at runtime unless it explicitly asks for Ultra.
+ * This project is the paid Ultra edition only. The free Atomic Frontline game lives in a
+ * separate project (`../AtomicFrontline`) and never imports this file or any `src/ultra/*`
+ * module. Ultra starts from the free game's source, then adds the paid-only layer defined here.
  */
 import { getUltraAutoProfile } from '../ultra/UltraHardware.js';
 
@@ -79,16 +79,9 @@ export const ULTRA_PRESETS = Object.freeze({
 });
 
 export function detectEdition() {
-  if (typeof window === 'undefined') return 'standard';
-  const fromShell = window.__ATOMIC_EDITION__ || window.atomicDesktop?.edition;
-  if (fromShell === 'ultra') return 'ultra';
-  try {
-    const q = new URLSearchParams(window.location.search);
-    if (q.get('edition') === 'ultra') return 'ultra';
-  } catch {
-    // ignore malformed query strings
-  }
-  return 'standard';
+  // This project is the paid edition. Do not fall back to the standard edition here: the
+  // free game has its own project and source tree.
+  return 'ultra';
 }
 
 export const EDITION = detectEdition();
@@ -98,6 +91,15 @@ export const IS_ULTRA = EDITION === 'ultra';
  * Apply the Ultra first-run defaults. AUTO is re-evaluated on every launch so a laptop GPU or RAM
  * change is honoured. A preset the player explicitly selected stays untouched.
  */
+/** True in the Electron/Capacitor shells; false for the browser (play.html) client. */
+function isNativeShell() {
+  if (typeof window === 'undefined') return false;
+  return !!(
+    window.atomicDesktop?.isDesktop ||
+    (window.Capacitor?.isNativePlatform?.() && window.Capacitor?.getPlatform?.() === 'android')
+  );
+}
+
 export function applyEditionDefaults(settings) {
   if (!IS_ULTRA || !settings) return settings;
   settings.edition = 'ultra';
@@ -106,6 +108,25 @@ export function applyEditionDefaults(settings) {
     Object.assign(settings, getUltraAutoProfile());
   } else if (!settings.ultraPreset) {
     settings.ultraPreset = 'cinematic';
+  }
+  // Browser play is not the desktop Ultra product: a background tab / vsync-capped rAF cannot
+  // drive 120-144 Hz physics, and a saved Cinematic preset (quality 3, adaptive off) makes the
+  // browser version lag with no self-tuning. In the browser only: cap physics at 60 Hz, keep
+  // adaptive quality + dynamic resolution on so the renderer sheds cost instead of stalling,
+  // and (for AUTO profiles) let Renderer.autoQuality pick quality/upscaling from the real GPU.
+  // Desktop boots are untouched. A quality level the player picked manually is preserved.
+  if (!isNativeShell()) {
+    settings.physicsHz = Math.min(Number(settings.physicsHz) || 60, 60);
+    settings.physicsIterations = Math.min(Number(settings.physicsIterations) || 4, 4);
+    settings.adaptiveQuality = true;
+    settings.dynamicRes = true;
+    settings.fxIntensity = Math.min(Number(settings.fxIntensity) || 1, 1);
+    if (!settings.ultraPresetUserSelected) {
+      settings.qualityAuto = true;
+      settings.fxQualityAuto = true;
+      settings.upscalingAuto = true;
+      settings.botCountAuto = true;
+    }
   }
   return settings;
 }

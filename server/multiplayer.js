@@ -12,6 +12,7 @@ import ultraPricingHandler from '../api/ultra/pricing.js';
 import ultraTicketHandler from '../api/ultra/ticket.js';
 import ultraDownloadHandler from '../api/ultra/download/[slot].js';
 import { ULTRA_BUILD_SLOTS } from '../api/ultra/_catalog.js';
+import { BUILD_SLOTS, resolveReleaseAsset } from '../api/builds/_catalog.js';
 import { inspectHmacToken } from '../api/_lib/auth.js';
 const PORT = Number(process.env.PORT || 8081);
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID;
@@ -209,13 +210,13 @@ const DEFAULT_ADMIN_CODE_HASH = 'b4e5359e6bc03c9587aaa3d100ba22d92664c1fde934e83
 const LOCAL_ADMIN_HMAC_SECRET = process.env.LOCAL_ADMIN_SECRET || randomBytes(32).toString('hex');
 const localBuildsMetaPath = resolve('data/local-builds.json');
 const OFFICIAL_BUILD_SLOTS = {
-  android: { dir: resolve('dist-android'), defaultFile: 'Atomic Frontline-1.0.2.apk', defaultVersion: '1.0.2', ext: '.apk', contentType: 'application/vnd.android.package-archive' },
-  'android-1-0-1': { dir: resolve('dist-android'), defaultFile: 'Atomic Frontline-1.0.1.apk', defaultVersion: '1.0.1', ext: '.apk', contentType: 'application/vnd.android.package-archive' },
-  'android-legacy': { dir: resolve('dist-android'), defaultFile: 'Atomic Frontline-1.0.0.apk', defaultVersion: '1.0.0', ext: '.apk', contentType: 'application/vnd.android.package-archive' },
-  'pc-installer': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline Setup 1.0.2.exe', defaultVersion: '1.0.2', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
-  'pc-installer-legacy': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline Setup 1.0.0.exe', defaultVersion: '1.0.0', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
-  'pc-portable': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline-1.0.2-Portable.exe', defaultVersion: '1.0.2', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
-  'pc-portable-legacy': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline-1.0.0-Portable.exe', defaultVersion: '1.0.0', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
+  android: { dir: resolve('dist-android'), defaultFile: 'Atomic Frontline-1.0.2.apk', altFile: 'Atomic-Frontline-1.0.2.apk', defaultVersion: '1.0.2', ext: '.apk', contentType: 'application/vnd.android.package-archive' },
+  'android-1-0-1': { dir: resolve('dist-android'), defaultFile: 'Atomic Frontline-1.0.1.apk', altFile: 'Atomic-Frontline-1.0.1.apk', defaultVersion: '1.0.1', ext: '.apk', contentType: 'application/vnd.android.package-archive' },
+  'android-legacy': { dir: resolve('dist-android'), defaultFile: 'Atomic Frontline-1.0.0.apk', altFile: 'Atomic-Frontline-1.0.0.apk', defaultVersion: '1.0.0', ext: '.apk', contentType: 'application/vnd.android.package-archive' },
+  'pc-installer': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline Setup 1.0.2.exe', altFile: 'Atomic-Frontline-1.0.2-Setup.exe', defaultVersion: '1.0.2', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
+  'pc-installer-legacy': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline Setup 1.0.0.exe', altFile: 'Atomic-Frontline-1.0.0-Setup.exe', defaultVersion: '1.0.0', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
+  'pc-portable': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline-1.0.2-Portable.exe', altFile: 'Atomic-Frontline-1.0.2-Portable.exe', defaultVersion: '1.0.2', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
+  'pc-portable-legacy': { dir: resolve('dist-electron'), defaultFile: 'Atomic Frontline-1.0.0-Portable.exe', altFile: 'Atomic-Frontline-1.0.0-Portable.exe', defaultVersion: '1.0.0', ext: '.exe', contentType: 'application/vnd.microsoft.portable-executable' },
 };
 
 /**
@@ -229,6 +230,7 @@ const ULTRA_LOCAL_BUILD_SLOTS = {
     canonicalFile: 'Atomic-Frontline-Ultra-1.0.0-Setup.exe',
     candidates: [
       { dir: resolve('release'), file: 'Atomic-Frontline-Ultra-1.0.0-Setup.exe' },
+      { dir: resolve('dist-electron-ultra'), file: 'Atomic-Frontline-Ultra-1.0.0-Setup.exe' },
       { dir: resolve('dist-electron-ultra'), file: 'Atomic Frontline Ultra Setup 1.0.0.exe' },
     ],
   },
@@ -237,6 +239,7 @@ const ULTRA_LOCAL_BUILD_SLOTS = {
     canonicalFile: 'Atomic-Frontline-Ultra-1.0.0-Portable.exe',
     candidates: [
       { dir: resolve('release'), file: 'Atomic-Frontline-Ultra-1.0.0-Portable.exe' },
+      { dir: resolve('dist-electron-ultra'), file: 'Atomic-Frontline-Ultra-1.0.0-Portable.exe' },
       { dir: resolve('dist-electron-ultra'), file: 'Atomic Frontline Ultra-1.0.0-Portable.exe' },
     ],
   },
@@ -307,26 +310,38 @@ async function resolveOfficialBuildFile(slot) {
   const meta = await readLocalBuildsMeta();
   const entry = meta[slot];
   if (entry?.disabled) return null;
-  const fileName = entry?.fileName ? basename(entry.fileName) : spec.defaultFile;
-  if (extname(fileName).toLowerCase() !== spec.ext) return null;
-  const fullPath = resolve(spec.dir, fileName);
-  if (!fullPath.startsWith(spec.dir)) return null;
-  try {
-    const info = await stat(fullPath);
-    if (!info.isFile() || info.size <= 0) return null;
-    return {
-      slot,
-      fileName,
-      fullPath,
-      sizeBytes: info.size,
-      updatedAt: info.mtime.toISOString(),
-      version: entry?.version || spec.defaultVersion || '1.0.0',
-      contentType: spec.contentType,
-      downloadUrl: `/api/builds/download/${encodeURIComponent(slot)}`,
-    };
-  } catch {
-    return null;
+  // electron-builder writes spaced names; the release folder uses hyphenated names. Try both,
+  // in the slot dir first and then release/, so a fresh build is downloadable without a rename step.
+  const wanted = [];
+  if (entry?.fileName) wanted.push(basename(entry.fileName));
+  wanted.push(spec.defaultFile);
+  if (spec.altFile && spec.altFile !== spec.defaultFile) wanted.push(spec.altFile);
+  const dirs = [spec.dir, resolve('release')];
+  for (const dir of dirs) {
+    for (const fileName of wanted) {
+      if (extname(fileName).toLowerCase() !== spec.ext) continue;
+      if (/ultra/i.test(fileName)) continue; // free slots must never serve the paid Ultra binary
+      const fullPath = resolve(dir, fileName);
+      if (!fullPath.startsWith(dir)) continue;
+      try {
+        const info = await stat(fullPath);
+        if (!info.isFile() || info.size <= 0) continue;
+        return {
+          slot,
+          fileName,
+          fullPath,
+          sizeBytes: info.size,
+          updatedAt: info.mtime.toISOString(),
+          version: entry?.version || spec.defaultVersion || '1.0.0',
+          contentType: spec.contentType,
+          downloadUrl: `/api/builds/download/${encodeURIComponent(slot)}`,
+        };
+      } catch {
+        // Try the next candidate name/dir.
+      }
+    }
   }
+  return null;
 }
 
 async function verifiedFirebaseToken(idToken) {
@@ -462,7 +477,9 @@ export async function handleApi(req, res) {
     // Paid gate: a signed Ultra download ticket is mandatory. There is NO bearer-token fallback
     // here, unlike the free build endpoint.
     const rawTicket = String(req.query.ticket || req.headers['x-download-ticket'] || '').trim();
-    const ticketData = rawTicket ? inspectHmacToken(rawTicket) : null;
+    // inspectHmacToken returns { ok, reason, data } — unwrap .data or every valid ticket is rejected.
+    const inspectedTicket = rawTicket ? inspectHmacToken(rawTicket) : null;
+    const ticketData = inspectedTicket?.ok ? inspectedTicket.data : null;
     if (!ticketData || ticketData.role !== 'download' || ticketData.slot !== slot || ticketData.ultra !== true) {
       res.setHeader('x-auth-reason', `${rawTicket ? 'invalid_ticket' : 'missing_ticket'}`);
       return reply(res, 402, { error: 'A paid Atomic Frontline Ultra download ticket is required.' });
@@ -512,12 +529,15 @@ export async function handleApi(req, res) {
       const input = await bodyJson(req);
       const slot = String(input?.slot || '').trim();
       const resolved = await resolveOfficialBuildFile(slot);
-      if (!resolved) return reply(res, 404, { error: 'Requested build file is not available.' });
+      // No local binary (fresh checkout): still issue the ticket — the download handler below
+      // falls back to the GitHub release asset, exactly like the Vercel endpoint does.
+      const spec = BUILD_SLOTS[slot];
+      if (!resolved && !spec) return reply(res, 404, { error: 'Requested build file is not available.' });
       const ticket = signDownloadTicket(user.uid, slot);
       return reply(res, 200, {
         slot,
-        fileName: resolved.fileName,
-        sizeBytes: resolved.sizeBytes,
+        fileName: resolved?.fileName || spec.fileName,
+        sizeBytes: resolved?.sizeBytes || spec.sizeBytes,
         downloadUrl: `/api/builds/download/${encodeURIComponent(slot)}?ticket=${encodeURIComponent(ticket)}`,
       });
     } catch (err) {
@@ -536,7 +556,47 @@ export async function handleApi(req, res) {
       }
     }
     const resolved = await resolveOfficialBuildFile(slot);
-    if (!resolved) return reply(res, 404, { error: 'Build file not available.' });
+    if (!resolved) {
+      // Fall back to the GitHub release asset (same behaviour as the Vercel endpoint) so the
+      // download works on a fresh checkout with no local electron-builder output.
+      const spec = BUILD_SLOTS[slot];
+      if (!spec) return reply(res, 404, { error: 'Build file not available.' });
+      try {
+        const { asset, token } = await resolveReleaseAsset(spec);
+        const sizeBytes = Number(asset.size) || spec.sizeBytes;
+        const safeName = spec.fileName.replace(/"/g, '');
+        if (req.method === 'HEAD') {
+          res.writeHead(200, {
+            'content-type': spec.contentType,
+            'content-length': String(sizeBytes),
+            'content-disposition': `attachment; filename="${safeName}"`,
+            'cache-control': 'no-store',
+          });
+          return res.end();
+        }
+        const redirectRes = await fetch(asset.url, {
+          method: 'GET',
+          redirect: 'manual',
+          headers: {
+            Accept: 'application/octet-stream',
+            'User-Agent': 'AtomicFrontline-Builds',
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        });
+        const cdnUrl = redirectRes.headers.get('location');
+        if ((redirectRes.status === 301 || redirectRes.status === 302) && cdnUrl) {
+          res.writeHead(302, { location: cdnUrl, 'cache-control': 'no-store' });
+          return res.end();
+        }
+        if (redirectRes.ok && redirectRes.url) {
+          res.writeHead(302, { location: redirectRes.url, 'cache-control': 'no-store' });
+          return res.end();
+        }
+        return reply(res, 502, { error: `Unable to initiate CDN download (${redirectRes.status}).` });
+      } catch (err) {
+        return reply(res, err?.status || 502, { error: err?.message || 'Unable to serve build download.' });
+      }
+    }
     const rangeHeader = req.headers.range;
     if (rangeHeader) {
       const m = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());

@@ -49,20 +49,30 @@ export function detectUltraHardware() {
   const integrated = /intel.*(uhd|hd graphics|iris)|radeon\s*\(tm\)\s*graphics|radeon graphics|vega\s*\d+|apple m\d|apple gpu|mali|adreno|powervr/.test(n);
   const extreme = /rtx\s*(3060|3070|3080|3090|4060|4070|4080|4090|5060|5070|5080|5090)|rx\s*(6700|6800|6900|7600|7700|7800|7900|8700|8800|9600|9700)|arc\s*a7|arc\s*b5|rtx\s*a\d{4}|quadro rtx/i.test(n);
   const high = /rtx\s*(20\d0|30\d0|40\d0|50\d0)|gtx\s*(1060|1070|1080|1650|1660)|rx\s*(580|590|5600|5700|6600|7600)|arc\s*a3|arc\s*a5|radeon pro|tesla/i.test(n);
+  // Chrome caps navigator.deviceMemory at 8 GB and Firefox/Safari may not report it at all,
+  // so ">= 12 GB" never passed in a browser and every integrated-GPU laptop fell to 'budget'
+  // (Medium quality + FSR Performance = laggy-then-blurry). Treat 8 GB reported as ample.
+  const ampleMemory = info.memoryGb >= 8;
   const veryLimited = info.cores <= 4 || info.memoryGb <= 4 || software;
 
   if (software || veryLimited) {
     info.tier = 'budget';
     info.reason = software ? 'software rendering detected' : 'limited CPU threads or system memory';
-  } else if (extreme && info.cores >= 8 && info.memoryGb >= 12) {
+  } else if (extreme && info.cores >= 8 && ampleMemory) {
     info.tier = 'extreme';
     info.reason = 'high-end discrete GPU with ample CPU/RAM';
   } else if (high || (extreme && info.cores >= 6)) {
     info.tier = 'high';
     info.reason = 'discrete GPU detected';
-  } else if (integrated && info.cores >= 8 && info.memoryGb >= 12) {
+  } else if (integrated && info.cores >= 6 && ampleMemory) {
     info.tier = 'mid';
     info.reason = 'modern integrated GPU with good CPU/RAM';
+  } else if (integrated) {
+    // Integrated GPU with fewer threads: still mid-tier visuals at Medium quality — dropping
+    // to budget here forced FSR Performance (0.5x internal res), which players see as a
+    // sudden quality collapse. Renderer.autoQuality/adaptive quality trim cost from there.
+    info.tier = 'mid';
+    info.reason = 'integrated GPU — balanced profile, renderer auto-quality trims cost';
   } else {
     info.tier = 'budget';
     info.reason = 'conservative profile for this GPU/CPU';
@@ -84,7 +94,7 @@ export function ultraHardwareSummary() {
 export function getUltraAutoProfile() {
   const { tier } = detectUltraHardware();
   const base = {
-    qualityAuto: false,
+    qualityAuto: true,
     fxQualityAuto: false,
     upscalingAuto: false,
     renderScale: 1,
@@ -142,7 +152,7 @@ export function getUltraAutoProfile() {
       fxIntensity: 1.0,
       physicsHz: 120,
       physicsIterations: 6,
-      ultraHdTier: 0,
+      ultraHdTier: 1,
       botCount: 6,
       botDifficulty: 'hardened',
     };
@@ -160,7 +170,7 @@ export function getUltraAutoProfile() {
     fxIntensity: 1.15,
     physicsHz: 120,
     physicsIterations: 8,
-    ultraHdTier: 1,
+    ultraHdTier: 2,
     botCount: 8,
     botDifficulty: 'veteran',
   };

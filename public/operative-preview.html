@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Atomic Frontline — Sculta NPC 3D Model & Gait Preview</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #0b0f14; color: #e2e8f0; font-family: system-ui, -apple-system, sans-serif; overflow: hidden; }
+    #hud {
+      position: fixed; top: 16px; left: 16px; z-index: 10;
+      background: rgba(15, 23, 42, 0.85); border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 10px; padding: 14px 16px; backdrop-filter: blur(8px); width: 290px;
+    }
+    h1 { font-size: 14px; font-weight: 700; letter-spacing: 0.06em; color: #38bdf8; text-transform: uppercase; margin-bottom: 10px; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+    button {
+      flex: 1; min-width: 72px; padding: 7px 10px; border-radius: 6px; border: 1px solid #334155;
+      background: #1e293b; color: #e2e8f0; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    #meta { font-size: 11px; color: #94a3b8; line-height: 1.4; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <h1>Atomic Frontline NPC</h1>
+    <div class="row">
+      <button id="btn-idle" onclick="setMode('idle')">Idle</button>
+      <button id="btn-walk" class="active" onclick="setMode('walk')">Walk</button>
+      <button id="btn-run" onclick="setMode('run')">Run</button>
+      <button id="btn-crouch" onclick="setMode('crouch')">Crouch</button>
+    </div>
+    <div class="row">
+      <button id="btn-friendly" class="active" onclick="setTeam('friendly')">Friendly</button>
+      <button id="btn-enemy" onclick="setTeam('enemy')">Enemy</button>
+    </div>
+    <div id="meta">Drag to orbit · Scroll to zoom · Pure-Rust Sculta GLB + Biomechanical Gait</div>
+  </div>
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { buildScultaOperativeRig, OperativeGaitAnimator } from '/src/game/bots/ScultaOperative.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x0d131a);
+    scene.fog = new THREE.Fog(0x0d131a, 8, 25);
+
+    const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 100);
+    camera.position.set(2.1, 1.45, 2.3);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+    document.body.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0.95, 0);
+    controls.update();
+
+    scene.add(new THREE.HemisphereLight(0xbbe1ff, 0x1e293b, 1.1));
+    const key = new THREE.DirectionalLight(0xffffff, 2.2);
+    key.position.set(3, 5, 4);
+    key.castShadow = true;
+    scene.add(key);
+    const rim = new THREE.DirectionalLight(0x38bdf8, 1.0);
+    rim.position.set(-3, 2.5, -3);
+    scene.add(rim);
+
+    const grid = new THREE.GridHelper(14, 28, 0x334155, 0x1e293b);
+    scene.add(grid);
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    let gltfScene = null;
+    let rig = null;
+    let gait = null;
+    let mode = 'walk';
+    let team = 'friendly';
+    let frozen = false;
+
+    const loader = new GLTFLoader();
+    loader.load('/assets/models/characters/operative_sculta.glb', (gltf) => {
+      gltfScene = gltf.scene;
+      spawnRig();
+      window.__SCULTA_READY__ = true;
+    });
+
+    function spawnRig() {
+      if (rig) scene.remove(rig.root);
+      rig = buildScultaOperativeRig(gltfScene, team);
+      gait = new OperativeGaitAnimator(rig);
+      scene.add(rig.root);
+    }
+
+    window.setMode = (m) => {
+      mode = m;
+      for (const id of ['idle', 'walk', 'run', 'crouch']) {
+        document.getElementById(`btn-${id}`).classList.toggle('active', id === m);
+      }
+    };
+    window.setTeam = (t) => {
+      team = t;
+      for (const id of ['friendly', 'enemy']) {
+        document.getElementById(`btn-${id}`).classList.toggle('active', id === t);
+      }
+      if (gltfScene) spawnRig();
+    };
+    window.setPoseAt = (m, phaseRad) => {
+      frozen = true;
+      mode = m;
+      const speed = m === 'idle' ? 0 : m === 'walk' ? 1.65 : m === 'crouch' ? 1.0 : 4.8;
+      const crouch = m === 'crouch' ? 1 : 0;
+      gait.moveBlend = m === 'idle' ? 0 : 1;
+      gait.runBlend = m === 'run' ? 1 : 0;
+      gait.phase = phaseRad;
+      gait.update(0.0001, speed, crouch, 0, false);
+      renderer.render(scene, camera);
+    };
+
+    let last = performance.now();
+    function tick(now) {
+      requestAnimationFrame(tick);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      if (gait && !frozen) {
+        const speed = mode === 'idle' ? 0 : mode === 'walk' ? 1.65 : mode === 'crouch' ? 1.0 : 4.8;
+        const crouch = mode === 'crouch' ? 1 : 0;
+        gait.update(dt, speed, crouch, 0, false);
+        grid.position.z = ((grid.position.z - speed * dt) % 0.5);
+      }
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

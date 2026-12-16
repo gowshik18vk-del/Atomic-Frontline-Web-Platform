@@ -698,6 +698,10 @@ export class Bot {
       if (this.crouch > 0.5) maxSpeed = Math.min(maxSpeed, 1.5); // crouch-walk pace
       if (Math.abs(this.agent.maxSpeed - maxSpeed) > 0.1) this.agent.updateParameters({ maxSpeed });
       if (desiredVel) {
+        if (g.yukaSquad) {
+          g.yukaSquad.getSteeringOffset(this, _w);
+          desiredVel.addScaledVector(_w, 0.35);
+        }
         this.agent.requestMoveVelocity({ x: desiredVel.x, y: 0, z: desiredVel.z });
         this._velMode = true;
       } else if (this.moveTarget) {

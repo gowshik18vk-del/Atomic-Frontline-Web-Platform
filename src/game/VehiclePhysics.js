@@ -14,6 +14,29 @@ const _q1 = new THREE.Quaternion();
 const _invQ = new THREE.Quaternion();
 const _up = new THREE.Vector3(0, 1, 0);
 
+const SURFACE_GRIP = Object.freeze({
+  concrete: 1.08,
+  dirt: 0.92,
+  sand: 0.72,
+  water: 0.42,
+  metal: 0.66,
+  wood: 0.78,
+  glass: 0.58,
+  gravel: 0.8,
+});
+
+/** Resolve longitudinal and lateral tire forces against one shared friction budget. */
+export function constrainTireForces(longitudinal, lateral, maxForce, out = {}) {
+  const safeLongitudinal = Number.isFinite(longitudinal) ? longitudinal : 0;
+  const safeLateral = Number.isFinite(lateral) ? lateral : 0;
+  const limit = Math.max(0, Number.isFinite(maxForce) ? maxForce : 0);
+  const magnitude = Math.hypot(safeLongitudinal, safeLateral);
+  const scale = magnitude > limit && magnitude > 1e-8 ? limit / magnitude : 1;
+  out.longitudinal = safeLongitudinal * scale;
+  out.lateral = safeLateral * scale;
+  return out;
+}
+
 /** Helper to normalize, decimate for runtime FPS, and center any Poly Haven cached prop onto an oriented mesh group. */
 function buildNormalizedProp(propData, targetSize, axisAlign = null, matOverride = null, maxTris = 420) {
   if (!propData?.parts?.length) return null;
@@ -53,7 +76,7 @@ function buildNormalizedProp(propData, targetSize, axisAlign = null, matOverride
 
 /**
  * 4x4 Tactical Vehicle with fixed-timestep (60 Hz) 4-wheel raycast suspension,
- * anti-roll bars, Pacejka-inspired lateral slip & handbrake drift, turbo boost,
+ * surface-aware combined-slip tire forces, anti-roll bars, lateral slip & handbrake drift, turbo boost,
  * horizontal hull collision sweeps, brake/headlights, and two detailed PBR chassis variants:
  *   - 'mrap': Armored 4x4 Tactical Humvee / MRAP w/ sloped armor panels, turret mount, spare tyre & jerrycan
  *   - 'buggy': Open-Frame Fast Attack Recon Buggy w/ tubular exoskeleton rollcage, coilovers & V6 bay
@@ -549,6 +572,7 @@ export class TacticalVehicle {
 
       let hitDist = Infinity;
       const gSample = this.game.level?.sampleGround?.(worldMount.x, worldMount.z);
+      let surface = gSample?.surface || 'dirt';
       if (gSample) {
         const dTerr = worldMount.y - gSample.height;
         if (dTerr <= maxLen) hitDist = Math.min(hitDist, Math.max(0.05, dTerr));
@@ -556,6 +580,7 @@ export class TacticalVehicle {
       const rayHit = this.game.physics?.raycast(worldMount, rayDir, maxLen, G.WORLD);
       if (rayHit && rayHit.distance < hitDist) {
         hitDist = rayHit.distance;
+        surface = rayHit.data?.surface || surface;
       }
 
       if (hitDist <= maxLen) {
@@ -590,10 +615,17 @@ export class TacticalVehicle {
           fLong = clamp(-vLong * 180, -fn * 0.12, fn * 0.12);
         }
 
-        // Handbrake releases rear lateral bite for responsive drift; normal driving keeps strong cornering grip
+        // Handbrake releases rear lateral bite for responsive drift; normal driving keeps strong cornering grip.
+        // Both axes still share the contact patch's friction budget: a tire that is braking/accelerating hard
+        // cannot also produce unlimited cornering force (the old independent clamps allowed >2x grip).
         const latGrip = (brake && !w.front ? 520 : 3200) * gripScale;
         const maxLatF = (brake && !w.front ? fn * 0.42 : fn * 1.22) * gripScale;
-        const fLat = clamp(-vLat * latGrip, -maxLatF, maxLatF);
+        let fLat = clamp(-vLat * latGrip, -maxLatF, maxLatF);
+        const tireLimit = fn * (SURFACE_GRIP[surface] ?? SURFACE_GRIP.dirt) * gripScale;
+        w._tireForceResult ||= { longitudinal: 0, lateral: 0 };
+        const tireForce = constrainTireForces(fLong, fLat, tireLimit, w._tireForceResult);
+        fLong = tireForce.longitudinal;
+        fLat = tireForce.lateral;
         const fWheel = up.clone().multiplyScalar(fn)
           .addScaledVector(wFwd, fLong)
           .addScaledVector(wRight, fLat);

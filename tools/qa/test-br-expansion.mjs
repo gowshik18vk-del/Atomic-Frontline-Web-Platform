@@ -66,7 +66,9 @@ const mockGameSpawn = {
   started: true,
   settings: { botCount: 4 },
   match: { state: 'live' },
-  selectedMap: 'airdrop',
+  // Wave progression is intentionally disabled on both Battle Royale maps.
+  // Use the classic dockyard map here to test the separate wave-spawn mode.
+  selectedMap: 'dockyard',
   mode: { teams: false },
   bots: [
     { alive: true, spawn: () => {}, model: {} },

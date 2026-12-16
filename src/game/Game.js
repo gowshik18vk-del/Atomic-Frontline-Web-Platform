@@ -25,6 +25,8 @@ import { ViewModel } from './weapons/ViewModel.js';
 import { Ballistics, applySpread } from './Ballistics.js';
 import { Bot, BOT_LOADOUTS } from './bots/Bot.js';
 import { CharacterTemplate } from './bots/Character.js';
+import { ScultaCharacterTemplate } from './bots/ScultaOperative.js';
+import { YukaSquadCoordinator } from './bots/YukaTacticalAI.js';
 import { PlayerBody } from './PlayerBody.js';
 import { Navigation } from './bots/Navigation.js';
 import { Match, resolveModeKey } from './Match.js';
@@ -138,6 +140,7 @@ export class Game {
       this.gunModels.load([this.settings.loadout.primary, this.settings.loadout.secondary].map((id) => WEAPONS[id]?.model).filter(Boolean)),
       this.assets.model('soldier', 'models/characters/soldier.glb'),
       this.assets.model('soldierTac', 'models/characters/soldier_tac.glb'),
+      this.assets.model('operativeSculta', 'models/characters/operative_sculta.glb'),
       lodReady,
       lodCacheLoad(),
     ]);
@@ -193,8 +196,13 @@ export class Game {
     this.player.stats = { kills: 0, deaths: 0, assists: 0, score: 0 };
     this.fpcam = new FPCamera(this.renderer.camera, this.renderer.viewCamera, s);
     this.viewmodel = new ViewModel(this, this.gunModels);
-    this.charTemplate = new CharacterTemplate(this.assets.models.soldier, this.gunModels, this.assets.models.soldierTac);
+    this.lobbyCharTemplate = new CharacterTemplate(this.assets.models.soldier, this.gunModels, this.assets.models.soldierTac);
+    this.lobbyCharTemplate.camera = this.renderer.camera;
+    this.charTemplate = this.assets.models.operativeSculta
+      ? new ScultaCharacterTemplate(this.assets.models.operativeSculta, this.gunModels)
+      : this.lobbyCharTemplate;
     this.charTemplate.camera = this.renderer.camera; // perf: render-time body LOD (Lod.DistanceLod)
+    this.yukaSquad = new YukaSquadCoordinator();
     this.botOcclusion = new BotOcclusion(this);
     this.hud = new HUD(this);
     this.hud.show(false);
@@ -228,7 +236,7 @@ export class Game {
     this.zoneCircle = new ZoneCircle(this);
     this._wirePlayerEvents();
     this.buildLoadout();
-    this.lobby.initCharacters(this.charTemplate, this.gunModels);
+    this.lobby.initCharacters(this.lobbyCharTemplate, this.gunModels);
     this.perf.tag(this.renderer.scene, 'effects+viewmodel');
     // Perf: N physical point lights (by quality) stand in for every logical PointLight (render/LightPool.js).
     this.lightPool = new LightPool(this.renderer.scene, this.renderer.camera, 8);
@@ -805,6 +813,7 @@ export class Game {
     bot.model.root.traverse((o) => { if (o.isMesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) this.materials.applyIndoor(m); });
     this.bots.push(bot);
     this.actors.push(bot);
+    this.yukaSquad?.register(bot);
     return bot;
   }
 
@@ -1383,6 +1392,7 @@ export class Game {
       if (inp.justReleased('scoreboard')) this.hud.scoreboard(false);
 
       // Bots & world simulation.
+      this.yukaSquad?.update(dt);
       for (const b of this.bots) b.update(dt);
       this.ultraRevive?.update(dt);
       this.nav.update(dt);
